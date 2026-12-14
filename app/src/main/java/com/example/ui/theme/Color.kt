@@ -17,20 +17,14 @@ val BrandInputBorderUnfocused = Color(0xFF2A4237) // Restrained non-text contras
 val DarkBg = BrandDeepForest
 val DarkSurface = BrandSecondaryForest
 val DarkSurfaceSecondary = BrandGreenHover
-val BrandSurfaceElevated = BrandGreenHover
 
 // Primary Operational Tokens (Calm, understated & professional)
 // Gold is reserved ONLY as an accent (BrandGold, BrandGoldLight).
 // General operational components use calm forest tones, off-white, and sage.
-val OperationalPrimary = BrandGreenHover
-val OperationalAccent = BrandTextMuted
 
 // Legacy compatibility aliases - mapped to calm neutral/brand values to prevent gold flood
 val TealPrimary = BrandOffWhite // Clean, calm primary foreground / text / icon
 val TealAccent = BrandTextMuted // Calm secondary sage accent
-
-val GoldPrimary = BrandGold
-val GoldAccent = BrandGoldLight
 
 val TextPrimary = BrandOffWhite
 val TextSecondary = BrandTextMuted
@@ -44,4 +38,3 @@ val StatusAmber = Color(0xFFC8923C) // Warm muted amber for break/mola state
 val ErrorColor = StatusRed
 val BrandBorderSubtle = Color(0xFF243D32) // Low-contrast deep forest border (organic & calm)
 val BorderColor = BrandBorderSubtle
-val InputBorderUnfocused = BrandInputBorderUnfocused

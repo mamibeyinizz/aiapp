@@ -307,11 +307,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _activeShiftBreaks.value = emptyList()
     }
 
-    fun stopShiftListener() {
-        shiftListenerRegistration?.remove()
-        shiftListenerRegistration = null
-    }
-
     fun login(kullaniciAdi: String, sifre: String) {
         if (kullaniciAdi.isBlank() || sifre.isBlank()) {
             _loginState.value = LoginState.Error("Kullanıcı adı ve şifre boş olamaz.")
@@ -393,10 +388,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _loginState.value = LoginState.Idle
 
         auth.signOut()
-    }
-
-    fun resetLoginState() {
-        _loginState.value = LoginState.Idle
     }
 
     private fun startForegroundServiceIfNeeded() {

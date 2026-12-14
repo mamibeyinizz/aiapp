@@ -90,19 +90,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // --- UTILS ---
-fun formatElapsedTime(timestamp: Timestamp?): String {
-    if (timestamp == null) return "az önce"
-    val diffMs = System.currentTimeMillis() - timestamp.toDate().time
-    val diffSec = diffMs / 1000
-    if (diffSec < 0) return "az önce"
-    if (diffSec < 60) return "az önce"
-    val diffMin = diffSec / 60
-    if (diffMin < 60) return "$diffMin dk önce"
-    val diffHrs = diffMin / 60
-    if (diffHrs < 24) return "$diffHrs saat önce"
-    val diffDays = diffHrs / 24
-    return "$diffDays gün önce"
-}
 
 fun formatPendingCallTime(createdAt: Timestamp?, nowMs: Long): String {
     if (createdAt == null) return "az önce çağrıldı"
@@ -8376,34 +8363,6 @@ fun WaitersTab(viewModel: AppViewModel) {
 
 enum class StaffDateFilter {
     TODAY, WEEK, MONTH, CUSTOM
-}
-
-fun getRangeStartTimestamp(filter: StaffDateFilter): Long {
-    val cal = java.util.Calendar.getInstance()
-    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
-    cal.set(java.util.Calendar.MINUTE, 0)
-    cal.set(java.util.Calendar.SECOND, 0)
-    cal.set(java.util.Calendar.MILLISECOND, 0)
-
-    when (filter) {
-        StaffDateFilter.TODAY -> {
-            // Today 00:00
-        }
-        StaffDateFilter.WEEK -> {
-            cal.firstDayOfWeek = java.util.Calendar.MONDAY
-            cal.set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY)
-            if (cal.timeInMillis > System.currentTimeMillis()) {
-                cal.add(java.util.Calendar.DAY_OF_MONTH, -7)
-            }
-        }
-        StaffDateFilter.MONTH -> {
-            cal.set(java.util.Calendar.DAY_OF_MONTH, 1)
-        }
-        StaffDateFilter.CUSTOM -> {
-            // Custom handled in composable
-        }
-    }
-    return cal.timeInMillis
 }
 
 @Composable

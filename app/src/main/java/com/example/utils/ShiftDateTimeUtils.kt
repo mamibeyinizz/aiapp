@@ -18,24 +18,7 @@ object ShiftDateTimeUtils {
     // Maximum realistic single shift duration (30 hours) to prevent impossible values like 735 hours.
     const val MAX_VALID_SHIFT_DURATION_MS = 30 * 3600 * 1000L
 
-    /**
-     * Checks if two dates fall on the same calendar day in Europe/Istanbul timezone.
-     */
-    fun isSameCalendarDay(d1: Date, d2: Date, tz: TimeZone = TURKEY_TIMEZONE): Boolean {
-        val cal1 = Calendar.getInstance(tz).apply { time = d1 }
-        val cal2 = Calendar.getInstance(tz).apply { time = d2 }
-        return cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR) &&
-                cal1.get(Calendar.DAY_OF_YEAR) == cal2.get(Calendar.DAY_OF_YEAR)
-    }
 
-    /**
-     * Checks if two dates fall in the same calendar year in Europe/Istanbul timezone.
-     */
-    fun isSameYear(d1: Date, d2: Date, tz: TimeZone = TURKEY_TIMEZONE): Boolean {
-        val cal1 = Calendar.getInstance(tz).apply { time = d1 }
-        val cal2 = Calendar.getInstance(tz).apply { time = d2 }
-        return cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR)
-    }
 
     /**
      * Formats the header date for a shift card, e.g. "2 Eylül 2026, Çarşamba".
@@ -259,13 +242,5 @@ object ShiftDateTimeUtils {
         return "$startStr → $endStr ($durationStr)"
     }
 
-    /**
-     * Backward-compatible delegation.
-     */
-    fun formatDurationMs(diffMs: Long): String = formatDurationDetailed(diffMs)
 
-    /**
-     * Backward-compatible delegation.
-     */
-    fun formatBreakDurationMs(diffMs: Long): String = formatDurationDetailed(diffMs)
 }

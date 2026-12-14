@@ -35,15 +35,6 @@ data class AddressDetails(
     val hasDetails: Boolean
         get() = city.isNotBlank() || district.isNotBlank() || neighborhood.isNotBlank() || street.isNotBlank() || fullAddress.isNotBlank()
 
-    fun getFormattedShort(): String {
-        val parts = listOfNotNull(
-            neighborhood.takeIf { it.isNotBlank() },
-            district.takeIf { it.isNotBlank() },
-            city.takeIf { it.isNotBlank() }
-        )
-        return if (parts.isNotEmpty()) parts.joinToString(", ") else fullAddress
-    }
-
     /**
      * Returns structured hierarchical address:
      * Line 1: İl · İlçe · Mahalle
