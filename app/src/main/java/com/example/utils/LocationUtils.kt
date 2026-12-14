@@ -215,6 +215,7 @@ object LocationUtils {
                     }
                 }
             } else {
+                @Suppress("DEPRECATION") // Yalnızca API < 30 dalı; yeni API (getCurrentLocation) yukarıda.
                 locationManager.requestSingleUpdate(
                     provider,
                     object : android.location.LocationListener {
@@ -249,7 +250,7 @@ object LocationUtils {
         // 1. Android Geocoder
         if (Geocoder.isPresent()) {
             try {
-                val geocoder = Geocoder(context, Locale("tr", "TR"))
+                val geocoder = Geocoder(context, Locale.forLanguageTag("tr-TR"))
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val details = suspendCancellableCoroutine<AddressDetails?> { cont ->
                         try {

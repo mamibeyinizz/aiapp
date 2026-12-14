@@ -291,7 +291,7 @@ fun BranchLocationAddressCard(
                     }
 
                     if (addressDetails.fullAddress.isNotBlank()) {
-                        Divider(
+                        HorizontalDivider(
                             color = BorderColor.copy(alpha = 0.3f),
                             thickness = 0.5.dp,
                             modifier = Modifier.padding(vertical = 8.dp)

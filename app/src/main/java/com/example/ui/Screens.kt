@@ -4269,7 +4269,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                             val actionTime = remember(call) {
                                 val t = call.onaylandiAt?.toDate() ?: call.iptalAt?.toDate() ?: call.createdAt?.toDate()
                                 if (t != null) {
-                                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale("tr")).format(t)
+                                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.forLanguageTag("tr")).format(t)
                                 } else ""
                             }
 
@@ -5236,7 +5236,7 @@ fun WaiterAnnouncementsScreen(
                         val isManagementItem = item.isManagement()
                         val dateStr = remember(item.createdAt) {
                             item.createdAt?.toDate()?.let {
-                                java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale("tr")).format(it)
+                                java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.forLanguageTag("tr")).format(it)
                             } ?: ""
                         }
 
@@ -5639,7 +5639,7 @@ fun ManagerAnnouncementsScreen(
                             val isPersonal = item.targetType == "user"
                             val dateStr = remember(item.createdAt) {
                                 item.createdAt?.toDate()?.let {
-                                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale("tr")).format(it)
+                                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.forLanguageTag("tr")).format(it)
                                 } ?: ""
                             }
 
@@ -5821,7 +5821,7 @@ fun ManagerAnnouncementsScreen(
                             val isPersonal = item.targetType == "user"
                             val dateStr = remember(item.createdAt) {
                                 item.createdAt?.toDate()?.let {
-                                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale("tr")).format(it)
+                                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.forLanguageTag("tr")).format(it)
                                 } ?: ""
                             }
                             val targetDesc = if (isPersonal) {
@@ -7724,8 +7724,8 @@ fun CallHistoryTab(viewModel: AppViewModel) {
     }
 
     val customRangeStr = remember(customStartCal, customEndCal) {
-        val startFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale("tr")).format(customStartCal.time)
-        val endFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale("tr")).format(customEndCal.time)
+        val startFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale.forLanguageTag("tr")).format(customStartCal.time)
+        val endFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale.forLanguageTag("tr")).format(customEndCal.time)
         "$startFormatted – $endFormatted"
     }
 
@@ -7858,7 +7858,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                 }
             }
         } else {
-            val dateTimeFormat = remember { java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale("tr")) }
+            val dateTimeFormat = remember { java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.forLanguageTag("tr")) }
 
             LazyColumn(
                 modifier = Modifier
@@ -8637,8 +8637,8 @@ fun GarsonShiftDetailContent(
     }
 
     val customRangeStr = remember(customStartCal, customEndCal) {
-        val startFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale("tr")).format(customStartCal.time)
-        val endFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale("tr")).format(customEndCal.time)
+        val startFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale.forLanguageTag("tr")).format(customStartCal.time)
+        val endFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale.forLanguageTag("tr")).format(customEndCal.time)
         "$startFormatted – $endFormatted"
     }
 
@@ -9130,7 +9130,7 @@ fun CustomDateRangePickerDialog(
         })
     }
 
-    val dateFormatter = remember { java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("tr")) }
+    val dateFormatter = remember { java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.forLanguageTag("tr")) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -9370,8 +9370,8 @@ fun AnalyticsTab(
     }
 
     val customRangeStr = remember(customStartCal, customEndCal) {
-        val startFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale("tr")).format(customStartCal.time)
-        val endFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale("tr")).format(customEndCal.time)
+        val startFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale.forLanguageTag("tr")).format(customStartCal.time)
+        val endFormatted = java.text.SimpleDateFormat("d MMM", java.util.Locale.forLanguageTag("tr")).format(customEndCal.time)
         "$startFormatted – $endFormatted"
     }
 
@@ -9773,7 +9773,7 @@ fun AnalyticsTableOrdersSection(
 ) {
     val context = LocalContext.current
     var expandedMasaNos by remember { mutableStateOf(setOf<String>()) }
-    val dateTimeFormat = remember { java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale("tr")) }
+    val dateTimeFormat = remember { java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.forLanguageTag("tr")) }
 
     Card(
         modifier = Modifier

@@ -16,6 +16,9 @@ import com.google.firebase.messaging.RemoteMessage
 
 class MyFirebaseMessagingService : FirebaseMessagingService() {
 
+    // firebase-messaging 25.1.0 bu API'yi deprecated işaretledi ama sınıfta yerine geçen bir API yok;
+    // token yenileme hâlâ bu callback ile geliyor. Kaldırılırsa AUDIT.md'deki notu takip edin.
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         try {

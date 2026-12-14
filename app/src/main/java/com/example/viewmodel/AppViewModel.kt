@@ -1020,7 +1020,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
 
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+            // firebase-messaging 25.1.0: getToken() deprecated, yerine geçen public API yok.
+            @Suppress("DEPRECATION")
+            val tokenTask = com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+            tokenTask
                 .addOnCompleteListener { task ->
                     if (task.isSuccessful) {
                         val token = task.result
