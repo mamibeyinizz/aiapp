@@ -11,12 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract project source
-        run: |
-          rm -rf work
-          mkdir work
-          unzip -q project-source.zip -d work
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -25,12 +19,9 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 9.3.1
 
       - name: Build release AAB
-        working-directory: work
-        run: gradle bundleRelease --no-daemon
+        run: ./gradlew bundleRelease --no-daemon
 
       - name: Sign AAB
         run: |
@@ -40,10 +31,10 @@ jobs:
             -storepass "${{ secrets.KEYSTORE_PASSWORD }}" \
             -keypass "${{ secrets.KEY_PASSWORD }}" \
             -sigalg SHA256withRSA -digestalg SHA-256 \
-            work/app/build/outputs/bundle/release/*.aab upload
+            app/build/outputs/bundle/release/*.aab upload
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-release-aab
-          path: work/app/build/outputs/bundle/release/*.aab
+          path: app/build/outputs/bundle/release/*.aab
