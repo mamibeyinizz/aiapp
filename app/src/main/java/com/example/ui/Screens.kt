@@ -35,6 +35,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -759,7 +765,7 @@ fun AdminMainScreen(
                         },
                         modifier = Modifier.testTag("logout_button")
                     ) {
-                        Icon(Icons.Default.ExitToApp, contentDescription = "Çıkış Yap", tint = TextSecondary)
+                        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Çıkış Yap", tint = TextSecondary)
                     }
                 }
             )
@@ -1981,7 +1987,7 @@ fun BranchDetailScreen(
                             onBackClick()
                         }
                     }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextPrimary)
                     }
                 }
             )
@@ -3735,7 +3741,7 @@ fun ManagerMainScreen(
                         },
                         modifier = Modifier.testTag("logout_button")
                     ) {
-                        Icon(Icons.Default.ExitToApp, contentDescription = "Çıkış Yap", tint = TextSecondary)
+                        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Çıkış Yap", tint = TextSecondary)
                     }
                 }
             )
@@ -4921,7 +4927,7 @@ fun WaiterProfileTab(
 
                 // Sound & Notification Settings option
                 ProfileMenuRow(
-                    icon = Icons.Default.VolumeUp,
+                    icon = Icons.AutoMirrored.Filled.VolumeUp,
                     title = "Ses ve Bildirim Ayarları",
                     subtitle = "Zil sesleri, ses seviyesi ve titreşim",
                     onClick = onNavigateToSettings,
@@ -4943,7 +4949,7 @@ fun WaiterProfileTab(
 
                 // Logout option
                 ProfileMenuRow(
-                    icon = Icons.Default.ExitToApp,
+                    icon = Icons.AutoMirrored.Filled.ExitToApp,
                     title = "Çıkış Yap",
                     subtitle = "Hesaptan güvenli çıkış yapın",
                     titleColor = StatusRed,
@@ -5078,7 +5084,7 @@ fun WaiterAnnouncementsScreen(
                 title = { Text("Duyurular", fontWeight = FontWeight.Bold, color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick, modifier = Modifier.testTag("announcements_back_button")) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
@@ -5447,7 +5453,7 @@ fun ManagerAnnouncementsScreen(
                 title = { Text("Duyurular", fontWeight = FontWeight.Bold, color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick, modifier = Modifier.testTag("manager_announcements_back_button")) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
                     }
                 },
                 actions = {
@@ -7887,7 +7893,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                     val iconVector = when {
                         isCancelled -> Icons.Default.Cancel
                         isSiparis -> Icons.Default.Restaurant
-                        isHesap -> Icons.Default.ReceiptLong
+                        isHesap -> Icons.AutoMirrored.Filled.ReceiptLong
                         else -> Icons.Default.Notifications
                     }
 
@@ -8763,7 +8769,7 @@ fun GarsonShiftDetailContent(
                     modifier = Modifier.testTag("back_to_personel_list")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Geri",
                         tint = BrandOffWhite
                     )
@@ -9714,7 +9720,7 @@ fun AnalyticsTab(
                         item {
                             AnalyticsProductListSection(
                                 title = "En Çok İlgi Gören Ürünler",
-                                icon = Icons.Default.TrendingUp,
+                                icon = Icons.AutoMirrored.Filled.TrendingUp,
                                 items = data.enCok.take(10)
                             )
                         }
@@ -9725,7 +9731,7 @@ fun AnalyticsTab(
                         item {
                             AnalyticsProductListSection(
                                 title = "En Az İlgi Gören Ürünler",
-                                icon = Icons.Default.TrendingDown,
+                                icon = Icons.AutoMirrored.Filled.TrendingDown,
                                 items = data.enAz.take(10)
                             )
                         }

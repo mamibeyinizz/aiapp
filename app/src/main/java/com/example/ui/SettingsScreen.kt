@@ -11,6 +11,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.VolumeMute
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -113,7 +116,7 @@ fun SettingsScreen(
             CallTypeSoundCard(
                 title = "Hesap İsteği Sesi",
                 description = "Masa hesap istediğinde çalacak ses",
-                icon = Icons.Default.ReceiptLong,
+                icon = Icons.AutoMirrored.Filled.ReceiptLong,
                 selectedSoundId = hesapSound,
                 volume = volume.toInt(),
                 testTagPrefix = "hesap",
@@ -174,7 +177,7 @@ fun SettingsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (volume == 0f) Icons.Default.VolumeMute else Icons.Default.VolumeUp,
+                                imageVector = if (volume == 0f) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
                                 contentDescription = null,
                                 tint = BrandOffWhite
                             )
@@ -441,7 +444,7 @@ private fun CallTypeSoundCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = if (selectedSoundId == "silent") Icons.Default.VolumeMute else Icons.Default.MusicNote,
+                            imageVector = if (selectedSoundId == "silent") Icons.AutoMirrored.Filled.VolumeMute else Icons.Default.MusicNote,
                             contentDescription = null,
                             tint = if (selectedSoundId == "silent") TextSecondary else BrandOffWhite,
                             modifier = Modifier.size(18.dp)
