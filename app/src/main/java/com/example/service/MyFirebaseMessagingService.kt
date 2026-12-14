@@ -51,9 +51,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         val rawRole = remoteMessage.data["senderRole"] ?: remoteMessage.data["source"] ?: ""
         val targetType = remoteMessage.data["targetType"] ?: ""
         val branchId = remoteMessage.data["branchId"] ?: ""
-        val isManagement = rawRole.trim().lowercase() in listOf("admin", "yonetici", "yönetici", "administrator", "sistem", "kurucu", "patron") ||
-                targetType == "all_staff" ||
-                (branchId == "all" && rawRole.trim().lowercase() !in listOf("mudur", "müdür", "manager"))
+        val isManagement = com.example.utils.Roles.isManagementAnnouncement(rawRole, targetType, branchId)
         val sourceCategory = if (isManagement) "Yönetim Duyurusu" else "Müdür Duyurusu"
 
         val rawTitle = remoteMessage.data["title"] ?: remoteMessage.notification?.title

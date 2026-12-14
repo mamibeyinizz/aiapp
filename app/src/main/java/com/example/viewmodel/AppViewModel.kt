@@ -12,6 +12,7 @@ import com.example.data.*
 import com.example.service.CallsForegroundService
 import com.example.utils.ErrorUtils
 import com.example.utils.ShiftDateTimeUtils
+import com.example.utils.Roles
 import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -142,7 +143,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val currentUser = auth.currentUser
         if (currentUser != null) {
             val prefs = context.getSharedPreferences("qr_servis_prefs", Context.MODE_PRIVATE)
-            val role = prefs.getString("rol", "") ?: ""
+            val role = Roles.normalize(prefs.getString("rol", ""))
             val branchId = prefs.getString("branch_id", "") ?: ""
             val ad = prefs.getString("ad", "") ?: ""
             val kullaniciAdi = prefs.getString("kullanici_adi", "") ?: ""
@@ -164,12 +165,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             db.collection("users").document(currentUser.uid).get()
                 .addOnSuccessListener { doc ->
                     if (doc.exists()) {
-                        val rawRole = (doc.getString("rol")?.takeIf { it.isNotBlank() } ?: doc.getString("role") ?: "")
-                        val realRole = when (rawRole.trim().lowercase()) {
-                            "admin", "yonetici", "yönetici", "administrator", "sistem", "kurucu", "patron" -> "admin"
-                            "mudur", "müdür", "manager" -> "mudur"
-                            "garson", "waiter" -> "garson"
-                            else -> rawRole.trim().lowercase()
+                        // Yalnızca "rol" alanı ve tam eşleşme (firestore.rules ile aynı).
+                        val realRole = Roles.normalize(doc.getString("rol"))
+                        if (realRole.isEmpty()) {
+                            // Rol geçersiz hale gelmiş (veya migrasyon yapılmamış): oturumu kapat.
+                            logout()
+                            auth.signOut()
+                            return@addOnSuccessListener
                         }
                         val realBranchId = doc.getString("branchId") ?: ""
                         val realAd = doc.getString("ad") ?: ""
@@ -322,12 +324,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 db.collection("users").document(uid).get()
                     .addOnSuccessListener { doc ->
                         if (doc.exists()) {
-                            val rawRole = (doc.getString("rol")?.takeIf { it.isNotBlank() } ?: doc.getString("role") ?: "")
-                            val role = when (rawRole.trim().lowercase()) {
-                                "admin", "yonetici", "yönetici", "administrator", "sistem", "kurucu", "patron" -> "admin"
-                                "mudur", "müdür", "manager" -> "mudur"
-                                "garson", "waiter" -> "garson"
-                                else -> rawRole.trim().lowercase()
+                            // Yalnızca "rol" alanı ve tam eşleşme (firestore.rules ile aynı).
+                            val role = Roles.normalize(doc.getString("rol"))
+                            if (role.isEmpty()) {
+                                // Rolü admin/mudur/garson dışında olan hesap: kurallar her okumayı reddeder.
+                                auth.signOut()
+                                _loginState.value = LoginState.Error("Hesabınıza geçerli bir rol atanmamış. Lütfen yöneticinize başvurun.")
+                                return@addOnSuccessListener
                             }
                             val branchId = doc.getString("branchId") ?: ""
                             val ad = doc.getString("ad") ?: ""
@@ -822,18 +825,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val uid = currentUser.uid
 
         // Robust role determination
-        val storedRole = _userRole.value.trim().lowercase()
-        val userEmail = currentUser.email?.lowercase() ?: ""
-        val role = when {
-            storedRole in listOf("admin", "yonetici", "yönetici", "administrator", "sistem", "kurucu", "patron") ||
-            userEmail == "admin@qrservis.local" ||
-            userEmail == "muhammedulusoyresmi@gmail.com" ||
-            userEmail.contains("admin") ||
-            userEmail.contains("yonetici") -> "admin"
-            storedRole in listOf("mudur", "müdür", "manager") -> "mudur"
-            storedRole in listOf("garson", "waiter") -> "garson"
-            else -> if (_userBranchId.value.isEmpty()) "admin" else "mudur"
-        }
+        // Rol yalnızca users/{uid}.rol'den gelir; e-posta veya boş şube admin yetkisi VERMEZ.
+        val role = Roles.normalize(_userRole.value)
 
         // Role authorization check
         if (role == "garson") {

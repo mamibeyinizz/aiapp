@@ -152,9 +152,7 @@ class CallsForegroundService : Service() {
                             val senderName = doc.getString("senderName") ?: "Yönetim"
                             val senderRole = doc.getString("senderRole") ?: "mudur"
                             val docBranchId = doc.getString("branchId") ?: ""
-                            val isManagement = senderRole.trim().lowercase() in listOf("admin", "yonetici", "yönetici", "administrator", "sistem", "kurucu", "patron") ||
-                                    targetType == "all_staff" ||
-                                    (docBranchId == "all" && senderRole.trim().lowercase() !in listOf("mudur", "müdür", "manager"))
+                            val isManagement = com.example.utils.Roles.isManagementAnnouncement(senderRole, targetType, docBranchId)
                             val sourceCategory = if (isManagement) "Yönetim Duyurusu" else "Müdür Duyurusu"
                             showAnnouncementNotification(doc.id, title, message, senderName, sourceCategory)
                         }
@@ -190,9 +188,7 @@ class CallsForegroundService : Service() {
                                 val senderRole = doc.getString("senderRole") ?: "mudur"
                                 val docBranchId = doc.getString("branchId") ?: ""
                                 val targetType = doc.getString("targetType") ?: "user"
-                                val isManagement = senderRole.trim().lowercase() in listOf("admin", "yonetici", "yönetici", "administrator", "sistem", "kurucu", "patron") ||
-                                        targetType == "all_staff" ||
-                                        (docBranchId == "all" && senderRole.trim().lowercase() !in listOf("mudur", "müdür", "manager"))
+                                val isManagement = com.example.utils.Roles.isManagementAnnouncement(senderRole, targetType, docBranchId)
                                 val sourceCategory = if (isManagement) "Yönetim Duyurusu" else "Müdür Duyurusu"
                                 showAnnouncementNotification(doc.id, title, message, senderName, sourceCategory)
                             }

@@ -128,12 +128,7 @@ data class Announcement(
 ) {
     fun isRead(uid: String): Boolean = readUids.contains(uid)
 
-    fun isManagement(): Boolean {
-        val role = senderRole.trim().lowercase()
-        return role in listOf("admin", "yonetici", "yönetici", "administrator", "sistem", "kurucu", "patron") ||
-                targetType == "all_staff" ||
-                (branchId == "all" && role !in listOf("mudur", "müdür", "manager"))
-    }
+    fun isManagement(): Boolean = com.example.utils.Roles.isManagementAnnouncement(senderRole, targetType, branchId)
 
     fun isManager(): Boolean = !isManagement()
 

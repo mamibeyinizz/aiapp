@@ -1,6 +1,7 @@
 package com.example.ui
 
 
+import com.example.utils.Roles
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -967,14 +968,9 @@ fun SendAnnouncementDialog(
     val currentUserBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val currentAuthEmail = remember { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email?.lowercase() ?: "" }
-    val isAdmin = currentUserRole in listOf("admin", "yonetici", "yönetici", "administrator", "sistem", "kurucu", "patron") ||
-            currentAuthEmail == "admin@qrservis.local" ||
-            currentAuthEmail == "muhammedulusoyresmi@gmail.com" ||
-            currentAuthEmail.contains("admin") ||
-            currentAuthEmail.contains("yonetici") ||
-            (currentUserRole.isEmpty() && currentUserBranchId.isEmpty())
-    val isManager = !isAdmin && (currentUserRole in listOf("mudur", "müdür", "manager") || currentUserBranchId.isNotEmpty())
+    // Yetki yalnızca rolden gelir: e-posta, boş rol veya dolu branchId admin/müdür yapmaz.
+    val isAdmin = Roles.normalize(currentUserRole) == Roles.ADMIN
+    val isManager = Roles.normalize(currentUserRole) == Roles.MUDUR
 
     // Target Scope:
     // Admin: "all_staff" (Tüm Şubelerdeki Personel), "branch" (Belirli Şube - Tüm Garsonlar), "user" (Belirli Personel)
