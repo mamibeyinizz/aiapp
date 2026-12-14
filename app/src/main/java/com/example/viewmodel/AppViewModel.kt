@@ -1102,8 +1102,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         }
 
                         // Generate 32-character random alphanumeric apiKey
-                        val charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-                        val apiKey = (1..32).map { charset.random() }.joinToString("")
+                        val apiKey = generateApiKey()
 
                         val branchData = hashMapOf(
                             "ad" to cleanName,
@@ -1114,9 +1113,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                         )
 
-                        db.collection("branches").add(branchData)
-                            .addOnSuccessListener { docRef ->
-                                logAuditEvent(docRef.id, "Şube Oluşturuldu", "Şube: $cleanName ($cleanSlug)")
+                        // Geçiş dönemi: anahtar hem branches.apiKey'e (site hâlâ buradan okuyabilir)
+                        // hem branch_secrets/{id}'ye (yalnızca admin okur) aynı batch'te yazılır.
+                        val branchRef = db.collection("branches").document()
+                        db.batch()
+                            .set(branchRef, branchData)
+                            .set(branchSecretRef(branchRef.id), branchSecretData(apiKey))
+                            .commit()
+                            .addOnSuccessListener {
+                                logAuditEvent(branchRef.id, "Şube Oluşturuldu", "Şube: $cleanName ($cleanSlug)")
                                 onSuccess()
                             }
                             .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Şube eklenemedi.")) }
@@ -1204,6 +1209,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Şube durumu güncellenemedi.")) }
     }
 
+    private val secureRandom = java.security.SecureRandom()
+
+    /** 32 karakter, [A-Za-z0-9]; kriptografik rastgele (eski: kotlin.random, tahmin edilebilir). */
+    private fun generateApiKey(): String {
+        val charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+        return (1..32).map { charset[secureRandom.nextInt(charset.length)] }.joinToString("")
+    }
+
+    private fun branchSecretRef(branchId: String) = db.collection("branch_secrets").document(branchId)
+
+    private fun branchSecretData(apiKey: String) = hashMapOf(
+        "apiKey" to apiKey,
+        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+    )
+
     fun renewApiKey(branchId: String, onSuccess: (String) -> Unit, onError: (String) -> Unit) {
         if (_userRole.value != "admin") {
             onError("Bu ayarı değiştirme yetkiniz yok.")
@@ -1213,9 +1233,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             onError("Şube ID bulunamadı.")
             return
         }
-        val charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-        val newKey = (1..32).map { charset.random() }.joinToString("")
-        db.collection("branches").document(branchId).update("apiKey", newKey)
+        val newKey = generateApiKey()
+        // Geçiş dönemi: iki yere birden, atomik.
+        db.batch()
+            .update(db.collection("branches").document(branchId), "apiKey", newKey)
+            .set(branchSecretRef(branchId), branchSecretData(newKey))
+            .commit()
             .addOnSuccessListener {
                 logAuditEvent(branchId, "API Anahtarı Yenilendi", "API anahtarı yönetici tarafından yenilendi.")
                 onSuccess(newKey)
