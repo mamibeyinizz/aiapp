@@ -1,0 +1,12 @@
+{
+  "name": "qrservis-firestore-rules-tests",
+  "private": true,
+  "scripts": {
+    "test": "firebase --config ../firebase.json emulators:exec --only firestore --project demo-qrservis \"node --test rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^14.0.0"
+  }
+}

@@ -48,6 +48,77 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
+    // Alan değiştiyse yeni değeri sunucu zamanı olmalı (istemci saati kabul edilmez).
+    function timeOk(field) {
+      return !(field in changedKeys()) || request.resource.data[field] == request.time;
+    }
+
+    // Alan değiştiyse yeni değer null veya sunucu zamanı olmalı.
+    function timeOrNullOk(field) {
+      return !(field in changedKeys()) ||
+        request.resource.data[field] == null ||
+        request.resource.data[field] == request.time;
+    }
+
+    function shiftDoc(shiftId) {
+      return get(/databases/$(database)/documents/shifts/$(shiftId)).data;
+    }
+
+    function announcementDoc(announcementId) {
+      return get(/databases/$(database)/documents/announcements/$(announcementId)).data;
+    }
+
+    // Admin dışı personelin bir duyuruyu görebilmesi (şube veya kişi eşleşmesi).
+    function canSeeAnnouncement(a) {
+      return a.get('branchId', '') in [myBranch(), 'all'] ||
+        a.get('targetBranchId', '') in [myBranch(), 'all'] ||
+        a.get('targetType', '') == 'all_staff' ||
+        a.get('senderUid', '') == request.auth.uid ||
+        a.get('targetUserUid', '') == request.auth.uid ||
+        a.get('targetUserId', '') == request.auth.uid;
+    }
+
+    // Mola (molalar / breaks) erişimi: üst vardiyanın şubesi/sahibi ile sınırlı.
+    function canReadBreak(shiftId) {
+      return isAdmin() || (isStaff() && (
+        shiftDoc(shiftId).garsonUid == request.auth.uid ||
+        shiftDoc(shiftId).branchId == myBranch()
+      ));
+    }
+
+    function canCreateBreak(shiftId) {
+      return isAdmin() ||
+        (isManager() && shiftDoc(shiftId).branchId == myBranch()) ||
+        (isWaiter() &&
+          shiftDoc(shiftId).garsonUid == request.auth.uid &&
+          shiftDoc(shiftId).durum == 'acik' &&
+          request.resource.data.get('startAt', null) == request.time &&
+          request.resource.data.get('baslangic', null) == request.time &&
+          request.resource.data.get('endAt', null) == null &&
+          request.resource.data.get('bitis', null) == null);
+    }
+
+    function canUpdateBreak(shiftId) {
+      return isAdmin() ||
+        (isManager() && shiftDoc(shiftId).branchId == myBranch()) ||
+        (isWaiter() &&
+          shiftDoc(shiftId).garsonUid == request.auth.uid &&
+          shiftDoc(shiftId).durum == 'acik' &&
+          changedKeys().hasOnly(['bitis', 'endAt', 'sure', 'süre']) &&
+          timeOk('bitis') && timeOk('endAt'));
+    }
+
+    // TODO(sahibi): teslimDurumu / odemeYontemi için geçerli değer listesi repoda yok
+    // (uygulama bu alanları yazmıyor; WordPress Admin SDK yazıyor olabilir).
+    // Değerler bilinince aşağıdaki listeleri doldurun; boş liste = istemci yazamaz.
+    function validTeslimDurumu(v) {
+      return v in [];
+    }
+
+    function validOdemeYontemi(v) {
+      return v in [];
+    }
+
     // ───────── users ─────────
     // Kullanıcı oluşturma WordPress (Admin SDK) tarafından yapılır; istemci rol yazamaz.
     match /users/{userId} {
@@ -91,6 +162,13 @@ service cloud.firestore {
       );
     }
 
+    // ───────── branch_secrets ─────────
+    // branches.apiKey'in yeni yeri. Geçiş süresince uygulama iki yere birden yazar;
+    // site taşındıktan sonra branches.apiKey kaldırılacak (AUDIT.md: apiKey taşıma planı).
+    match /branch_secrets/{branchId} {
+      allow read, write: if isAdmin();
+    }
+
     // ───────── tables ─────────
     match /tables/{tableId} {
       allow read: if isAdmin() || (isStaff() && resource.data.branchId == myBranch());
@@ -117,99 +195,97 @@ service cloud.firestore {
         (resource.data.durum == 'bekliyor' &&
           request.resource.data.durum == 'onaylandi' &&
           request.resource.data.onaylayanUid == request.auth.uid &&
-          changedKeys().hasOnly(['durum', 'onaylayanUid', 'onaylayanAd', 'onaylandiAt'])) ||
+          changedKeys().hasOnly(['durum', 'onaylayanUid', 'onaylayanAd', 'onaylandiAt']) &&
+          timeOk('onaylandiAt')) ||
         // İptal (yalnızca sipariş çağrıları)
         (resource.data.durum == 'bekliyor' &&
           resource.data.tip == 'siparis' &&
           request.resource.data.durum == 'iptal' &&
-          changedKeys().hasOnly(['durum', 'iptalNedeni', 'iptalEdenAd', 'iptalAt'])) ||
+          changedKeys().hasOnly(['durum', 'iptalNedeni', 'iptalEdenAd', 'iptalAt']) &&
+          timeOk('iptalAt')) ||
         // Sipariş teslim aşaması
         (resource.data.durum == 'onaylandi' &&
           resource.data.tip == 'siparis' &&
-          changedKeys().hasOnly(['teslimDurumu', 'hazirlaniyorAt', 'teslimAt'])) ||
+          changedKeys().hasOnly(['teslimDurumu', 'hazirlaniyorAt', 'teslimAt']) &&
+          (!('teslimDurumu' in changedKeys()) || validTeslimDurumu(request.resource.data.teslimDurumu)) &&
+          timeOk('hazirlaniyorAt') && timeOk('teslimAt')) ||
         // Ödeme yöntemi
         (resource.data.durum == 'onaylandi' &&
           resource.data.tip == 'hesap' &&
-          changedKeys().hasOnly(['odemeYontemi', 'odemeAt']))
+          changedKeys().hasOnly(['odemeYontemi', 'odemeAt']) &&
+          (!('odemeYontemi' in changedKeys()) || validOdemeYontemi(request.resource.data.odemeYontemi)) &&
+          timeOk('odemeAt'))
       );
 
       allow delete: if isAdmin();
     }
 
     // ───────── shifts ─────────
-    // Müdürün "garsonUid" ile yaptığı sorgular şube filtresi içermediği için
-    // müdür okuması rol bazlı; garson yalnızca kendi vardiyası veya kendi şubesi.
+    // Müdür yalnızca kendi şubesinin vardiyalarını okur. Uygulamadaki garsonUid
+    // sorguları müdür için branchId filtresi de içerir (AppViewModel.listenGarsonShiftsWithBreaks).
     match /shifts/{shiftId} {
-      allow read: if isAdmin() || isManager() ||
-        (isStaff() && (resource.data.garsonUid == request.auth.uid ||
-                       resource.data.branchId == myBranch()));
+      allow read: if isAdmin() ||
+        (isManager() && resource.data.branchId == myBranch()) ||
+        (isWaiter() && (resource.data.garsonUid == request.auth.uid ||
+                        resource.data.branchId == myBranch()));
 
       allow create: if isWaiter() &&
         request.resource.data.garsonUid == request.auth.uid &&
         request.resource.data.branchId == myBranch() &&
-        request.resource.data.durum == 'acik';
+        request.resource.data.durum == 'acik' &&
+        request.resource.data.get('startAt', null) == request.time &&
+        request.resource.data.get('baslangic', null) == request.time &&
+        request.resource.data.get('endAt', null) == null &&
+        request.resource.data.get('bitis', null) == null &&
+        request.resource.data.get('molada', false) == false;
 
-      allow update: if isAdmin() || (
-        request.resource.data.garsonUid == resource.data.garsonUid &&
-        request.resource.data.branchId == resource.data.branchId && (
-          resource.data.garsonUid == request.auth.uid ||
-          (isManager() && resource.data.branchId == myBranch())
-        )
-      );
+      allow update: if isAdmin() ||
+        // Müdür: kendi şubesindeki vardiya; sahiplik ve şube değişemez
+        (isManager() &&
+          resource.data.branchId == myBranch() &&
+          request.resource.data.garsonUid == resource.data.garsonUid &&
+          request.resource.data.branchId == resource.data.branchId) ||
+        // Garson: yalnızca kendi AÇIK vardiyasında mola/kapatma alanları, sunucu saatiyle
+        (isWaiter() &&
+          resource.data.garsonUid == request.auth.uid &&
+          resource.data.durum == 'acik' &&
+          changedKeys().hasOnly(['molada', 'molaBaslangic', 'bitis', 'endAt', 'durum']) &&
+          request.resource.data.durum in ['acik', 'kapali'] &&
+          request.resource.data.get('molada', false) is bool &&
+          timeOrNullOk('molaBaslangic') &&
+          timeOk('bitis') && timeOk('endAt'));
 
       allow delete: if isAdmin();
 
       match /molalar/{breakId} {
-        allow read: if isStaff();
-        allow create, update: if isAdmin() || (isStaff() && (
-          get(/databases/$(database)/documents/shifts/$(shiftId)).data.garsonUid == request.auth.uid ||
-          (isManager() &&
-            get(/databases/$(database)/documents/shifts/$(shiftId)).data.branchId == myBranch())
-        ));
+        allow read: if canReadBreak(shiftId);
+        allow create: if canCreateBreak(shiftId);
+        allow update: if canUpdateBreak(shiftId);
         allow delete: if isAdmin();
       }
 
       // Eski veri uyumluluğu
       match /breaks/{breakId} {
-        allow read: if isStaff();
-        allow create, update: if isAdmin() || (isStaff() && (
-          get(/databases/$(database)/documents/shifts/$(shiftId)).data.garsonUid == request.auth.uid ||
-          (isManager() &&
-            get(/databases/$(database)/documents/shifts/$(shiftId)).data.branchId == myBranch())
-        ));
+        allow read: if canReadBreak(shiftId);
+        allow create: if canCreateBreak(shiftId);
+        allow update: if canUpdateBreak(shiftId);
         allow delete: if isAdmin();
       }
     }
 
     // ───────── announcements ─────────
     match /announcements/{announcementId} {
-      allow get: if signedIn() && (
-        isAdmin() ||
-        (isManager() && (
-          resource.data.branchId in [myBranch(), 'all'] ||
-          resource.data.get('targetBranchId', '') in [myBranch(), 'all'] ||
-          resource.data.get('targetType', '') == 'all_staff' ||
-          resource.data.senderUid == request.auth.uid
-        )) ||
-        (isWaiter() && (
-          resource.data.branchId in [myBranch(), 'all'] ||
-          resource.data.get('targetBranchId', '') in [myBranch(), 'all'] ||
-          resource.data.get('targetType', '') in ['all', 'all_staff', 'branch'] ||
-          resource.data.get('targetUserUid', '') == request.auth.uid ||
-          resource.data.get('targetUserId', '') == request.auth.uid
-        )) ||
-        resource.data.senderUid == request.auth.uid ||
-        resource.data.get('targetUserUid', '') == request.auth.uid ||
-        resource.data.get('targetUserId', '') == request.auth.uid
-      );
+      // 'all' / 'branch' hedef tipleri artık tek başına yetmez; şube eşleşmesi gerekir.
+      allow get: if isAdmin() || (isStaff() && canSeeAnnouncement(resource.data));
 
-      allow list: if signedIn() && (
-        isAdmin() ||
+      // Sorgular branchId in [myBranch, 'all'] + active == true, ya da
+      // targetUserUid/targetUserId/senderUid == uid filtresi kullanmalı.
+      allow list: if isAdmin() || (isStaff() && (
         resource.data.get('targetUserUid', '') == request.auth.uid ||
         resource.data.get('targetUserId', '') == request.auth.uid ||
-        resource.data.senderUid == request.auth.uid ||
-        (isStaff() && resource.data.branchId is string && resource.data.active == true)
-      );
+        resource.data.get('senderUid', '') == request.auth.uid ||
+        (resource.data.branchId in [myBranch(), 'all'] && resource.data.active == true)
+      ));
 
       allow create: if signedIn() &&
         request.resource.data.senderUid == request.auth.uid &&
@@ -228,22 +304,33 @@ service cloud.firestore {
           )
         );
 
-      allow update: if signedIn() && (
-        isAdmin() ||
-        resource.data.senderUid == request.auth.uid ||
+      allow update: if isAdmin() ||
+        // Gönderen: yalnızca metin ve aktiflik; şube/hedef değiştiremez
         (isStaff() &&
+          resource.data.senderUid == request.auth.uid &&
+          changedKeys().hasOnly(['title', 'message', 'active'])) ||
+        // Okundu: yalnızca kendi uid'ini ekleyebilir (silme/başkasını ekleme yok)
+        (isStaff() &&
+          canSeeAnnouncement(resource.data) &&
           changedKeys().hasOnly(['readUids']) &&
-          request.auth.uid in request.resource.data.readUids)
-      );
+          (
+            request.resource.data.readUids == resource.data.get('readUids', []) ||
+            (
+              !(request.auth.uid in resource.data.get('readUids', [])) &&
+              request.resource.data.readUids.hasAll(resource.data.get('readUids', [])) &&
+              request.resource.data.readUids.size() == resource.data.get('readUids', []).size() + 1 &&
+              request.auth.uid in request.resource.data.readUids
+            )
+          ));
 
-      allow delete: if signedIn() && (
-        isAdmin() ||
-        resource.data.senderUid == request.auth.uid
-      );
+      allow delete: if isAdmin() ||
+        (isStaff() && resource.data.senderUid == request.auth.uid);
 
       match /reads/{uid} {
-        allow read: if isStaff();
-        allow write: if isStaff() && request.auth.uid == uid;
+        allow read: if isAdmin() ||
+          (isStaff() && canSeeAnnouncement(announcementDoc(announcementId)));
+        allow write: if isStaff() && request.auth.uid == uid &&
+          (isAdmin() || canSeeAnnouncement(announcementDoc(announcementId)));
       }
     }
 
@@ -251,7 +338,10 @@ service cloud.firestore {
     match /audit_logs/{logId} {
       allow read: if isAdmin() ||
         (isManager() && resource.data.branchId == myBranch());
-      allow create: if isStaff() && request.resource.data.actorUid == request.auth.uid;
+      allow create: if isStaff() &&
+        request.resource.data.actorUid == request.auth.uid &&
+        (isAdmin() || request.resource.data.branchId == myBranch()) &&
+        request.resource.data.get('createdAt', null) == request.time;
       allow update, delete: if false;
     }
 

@@ -1,0 +1,158 @@
+// Firestore güvenlik kuralı testleri — yalnızca EMÜLATÖRDE çalışır (proje: demo-qrservis).
+// Çalıştırma: cd firestore-tests && npm install && npm test
+import { readFileSync } from 'node:fs';
+import { test, before, after, beforeEach } from 'node:test';
+import {
+  initializeTestEnvironment, assertFails, assertSucceeds,
+} from '@firebase/rules-unit-testing';
+import {
+  doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs,
+  serverTimestamp, Timestamp, arrayUnion, addDoc, writeBatch,
+} from 'firebase/firestore';
+
+let env;
+const T0 = Timestamp.fromMillis(Date.UTC(2026, 0, 1, 8));
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-qrservis',
+    firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') },
+  });
+});
+after(async () => { await env.cleanup(); });
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const users = {
+      admin: { rol: 'admin', branchId: '' },
+      m1: { rol: 'mudur', branchId: 'b1' },
+      g1: { rol: 'garson', branchId: 'b1' },
+      g2: { rol: 'garson', branchId: 'b2' },
+    };
+    for (const [uid, u] of Object.entries(users)) await setDoc(doc(db, 'users', uid), u);
+    await setDoc(doc(db, 'shifts', 's1'), {
+      garsonUid: 'g1', branchId: 'b1', durum: 'acik', baslangic: T0, startAt: T0,
+      bitis: null, endAt: null, molada: false, molaBaslangic: null,
+    });
+    await setDoc(doc(db, 'shifts', 's2'), {
+      garsonUid: 'g2', branchId: 'b2', durum: 'acik', baslangic: T0, startAt: T0,
+      bitis: null, endAt: null, molada: false, molaBaslangic: null,
+    });
+    await setDoc(doc(db, 'announcements', 'a1'), {
+      senderUid: 'm1', branchId: 'b1', targetBranchId: 'b1', targetType: 'branch',
+      title: 't', message: 'm', active: true, readUids: [],
+    });
+    await setDoc(doc(db, 'announcements', 'a2'), {
+      senderUid: 'admin', branchId: 'b2', targetBranchId: 'b2', targetType: 'branch',
+      title: 't', message: 'm', active: true, readUids: [],
+    });
+  });
+});
+
+const as = (uid) => env.authenticatedContext(uid).firestore();
+
+test('garson kendi vardiya saatini değiştiremez', async () => {
+  const db = as('g1');
+  await assertFails(updateDoc(doc(db, 'shifts', 's1'), { baslangic: Timestamp.fromMillis(0) }));
+  await assertFails(updateDoc(doc(db, 'shifts', 's1'), { startAt: serverTimestamp() }));
+  // Kapanış saati istemci saatiyle yazılamaz
+  await assertFails(updateDoc(doc(db, 'shifts', 's1'), {
+    durum: 'kapali', bitis: Timestamp.fromMillis(Date.now() + 3600e3), endAt: serverTimestamp(),
+  }));
+  // Kontrol: sunucu saatiyle mola başlatmak serbest
+  await assertSucceeds(updateDoc(doc(db, 'shifts', 's1'), { molada: true, molaBaslangic: serverTimestamp() }));
+});
+
+test('garson kapalı vardiyayı güncelleyemez', async () => {
+  const db = as('g1');
+  await assertSucceeds(updateDoc(doc(db, 'shifts', 's1'), {
+    durum: 'kapali', bitis: serverTimestamp(), endAt: serverTimestamp(), molada: false, molaBaslangic: null,
+  }));
+  await assertFails(updateDoc(doc(db, 'shifts', 's1'), { durum: 'acik', bitis: null, endAt: null }));
+});
+
+test('müdür başka şubenin vardiyasını okuyamaz', async () => {
+  const db = as('m1');
+  await assertFails(getDoc(doc(db, 'shifts', 's2')));
+  await assertFails(getDocs(query(collection(db, 'shifts'), where('garsonUid', '==', 'g2'))));
+  await assertFails(getDocs(collection(db, 'shifts', 's2', 'molalar')));
+  // Kontrol: kendi şubesi ve uygulamanın yeni (branchId filtreli) sorgusu
+  await assertSucceeds(getDoc(doc(db, 'shifts', 's1')));
+  await assertSucceeds(getDocs(query(collection(db, 'shifts'),
+    where('garsonUid', '==', 'g1'), where('branchId', '==', 'b1'))));
+});
+
+test('gönderen duyuruyu başka şubeye taşıyamaz', async () => {
+  const db = as('m1');
+  await assertFails(updateDoc(doc(db, 'announcements', 'a1'), { branchId: 'b2' }));
+  await assertFails(updateDoc(doc(db, 'announcements', 'a1'), { targetBranchId: 'all' }));
+  await assertSucceeds(updateDoc(doc(db, 'announcements', 'a1'), { title: 'yeni', active: false }));
+});
+
+test('garson başka şubenin duyurusunu okuyamaz', async () => {
+  const db = as('g1');
+  await assertFails(getDoc(doc(db, 'announcements', 'a2')));
+  await assertFails(getDocs(query(collection(db, 'announcements'),
+    where('branchId', 'in', ['b2', 'all']), where('active', '==', true))));
+  await assertFails(getDocs(collection(db, 'announcements', 'a2', 'reads')));
+  // Kontrol: kendi şubesinin duyurusu ve uygulamanın sorgusu
+  await assertSucceeds(getDoc(doc(db, 'announcements', 'a1')));
+  await assertSucceeds(getDocs(query(collection(db, 'announcements'),
+    where('branchId', 'in', ['b1', 'all']), where('active', '==', true))));
+});
+
+test('readUids: yalnızca kendi uid eklenebilir', async () => {
+  const db = as('g1');
+  await assertFails(updateDoc(doc(db, 'announcements', 'a1'), { readUids: ['g1', 'g2'] }));
+  await assertFails(updateDoc(doc(db, 'announcements', 'a2'), { readUids: arrayUnion('g1') }));
+  await assertSucceeds(updateDoc(doc(db, 'announcements', 'a1'), { readUids: arrayUnion('g1') }));
+  // Zaten okunmuşsa tekrar işaretleme hata vermez (no-op)
+  await assertSucceeds(updateDoc(doc(db, 'announcements', 'a1'), { readUids: arrayUnion('g1') }));
+});
+
+test('audit_logs: admin olmayan başka şubeye log yazamaz', async () => {
+  await assertFails(setDoc(doc(as('m1'), 'audit_logs', 'l1'),
+    { actorUid: 'm1', branchId: 'b2', createdAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(as('m1'), 'audit_logs', 'l2'),
+    { actorUid: 'm1', branchId: 'b1', createdAt: serverTimestamp() }));
+});
+
+test('branch_secrets yalnızca admin', async () => {
+  await assertFails(getDoc(doc(as('m1'), 'branch_secrets', 'b1')));
+  await assertSucceeds(getDoc(doc(as('admin'), 'branch_secrets', 'b1')));
+});
+
+// Uygulama akışları (AppViewModel.startShift/startBreak/endBreak/endShift) kurallarla çalışmalı
+test('uygulama akışı: vardiya aç, mola başlat/bitir, vardiyayı batch ile kapat', async () => {
+  const db = as('g1');
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), 'shifts', 's1'), { durum: 'kapali' });
+  });
+  const ref = await assertSucceeds(addDoc(collection(db, 'shifts'), {
+    branchId: 'b1', garsonUid: 'g1', garsonAd: 'G', startAt: serverTimestamp(), baslangic: serverTimestamp(),
+    endAt: null, bitis: null, durum: 'acik', molada: false, molaBaslangic: null,
+  }));
+  await assertSucceeds(updateDoc(ref, { molada: true, molaBaslangic: serverTimestamp() }));
+  const mola = await assertSucceeds(addDoc(collection(ref, 'molalar'), {
+    startAt: serverTimestamp(), baslangic: serverTimestamp(), endAt: null, bitis: null, sure: null, 'süre': null,
+  }));
+  // Garson başka garsonun vardiyasına mola ekleyemez
+  await assertFails(addDoc(collection(db, 'shifts', 's2', 'molalar'), {
+    startAt: serverTimestamp(), baslangic: serverTimestamp(), endAt: null, bitis: null,
+  }));
+  // Mola başlangıç saati değiştirilemez
+  await assertFails(updateDoc(mola, { baslangic: Timestamp.fromMillis(0) }));
+  const b = writeBatch(db);
+  b.update(mola, { bitis: serverTimestamp(), endAt: serverTimestamp(), sure: '5 dakika', 'süre': '5 dakika' });
+  b.update(ref, { bitis: serverTimestamp(), endAt: serverTimestamp(), durum: 'kapali', molada: false, molaBaslangic: null });
+  await assertSucceeds(b.commit());
+  // Kapanmış vardiyanın molası artık güncellenemez
+  await assertFails(updateDoc(mola, { sure: 'x' }));
+  // Garson vardiya oluştururken saat uyduramaz
+  await assertFails(addDoc(collection(db, 'shifts'), {
+    branchId: 'b1', garsonUid: 'g1', startAt: Timestamp.fromMillis(0), baslangic: Timestamp.fromMillis(0),
+    endAt: null, bitis: null, durum: 'acik', molada: false,
+  }));
+});
