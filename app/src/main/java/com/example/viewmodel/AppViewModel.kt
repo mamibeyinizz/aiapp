@@ -2010,8 +2010,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         garsonUid: String,
         onShiftsUpdated: (List<ShiftWithBreaks>) -> Unit
     ): ListenerRegistration {
-        return db.collection("shifts")
-            .whereEqualTo("garsonUid", garsonUid)
+        // Kurallar müdürün yalnızca kendi şubesinin vardiyalarını okumasına izin verir;
+        // filtre olmadan sorgu tümüyle permission-denied alır. Admin tüm şubeleri görür.
+        val baseQuery = db.collection("shifts").whereEqualTo("garsonUid", garsonUid)
+        val shiftsQuery = if (_userRole.value == "admin") baseQuery
+            else baseQuery.whereEqualTo("branchId", _userBranchId.value)
+        return shiftsQuery
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 val shifts = snapshot.documents.map { doc ->
