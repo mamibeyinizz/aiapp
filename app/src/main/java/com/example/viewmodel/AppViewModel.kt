@@ -1,5 +1,6 @@
 package com.example.viewmodel
 
+import androidx.core.content.edit
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -98,7 +99,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun clearApprovedNotifications() {
         val now = System.currentTimeMillis()
         _clearedNotificationTimestamp.value = now
-        prefs.edit().putLong("cleared_notification_ts", now).apply()
+        prefs.edit { putLong("cleared_notification_ts", now) }
     }
 
     private val _approvedCallEvent = MutableStateFlow<ApprovedCallInfo?>(null)
@@ -174,12 +175,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         val realAd = doc.getString("ad") ?: ""
                         val realKullaniciAdi = doc.getString("kullaniciAdi") ?: ""
 
-                        val editor = prefs.edit()
-                        editor.putString("rol", realRole)
-                        editor.putString("branch_id", realBranchId)
-                        editor.putString("ad", realAd)
-                        editor.putString("kullanici_adi", realKullaniciAdi)
-                        editor.apply()
+                        prefs.edit {
+                            putString("rol", realRole)
+                            putString("branch_id", realBranchId)
+                            putString("ad", realAd)
+                            putString("kullanici_adi", realKullaniciAdi)
+                        }
 
                         _userRole.value = realRole
                         _userBranchId.value = realBranchId
@@ -339,12 +340,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
                             // Save locally
                             val prefs = context.getSharedPreferences("qr_servis_prefs", Context.MODE_PRIVATE)
-                            val editor = prefs.edit()
-                            editor.putString("rol", role)
-                            editor.putString("branch_id", branchId)
-                            editor.putString("ad", ad)
-                            editor.putString("kullanici_adi", username)
-                            editor.apply()
+                            prefs.edit {
+                                putString("rol", role)
+                                putString("branch_id", branchId)
+                                putString("ad", ad)
+                                putString("kullanici_adi", username)
+                            }
 
                             _userRole.value = role
                             _userBranchId.value = branchId
@@ -383,7 +384,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
         // Clear preferences
         val prefs = context.getSharedPreferences("qr_servis_prefs", Context.MODE_PRIVATE)
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
 
         _userRole.value = ""
         _userBranchId.value = ""

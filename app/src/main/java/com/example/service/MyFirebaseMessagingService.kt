@@ -1,5 +1,6 @@
 package com.example.service
 
+import androidx.core.content.edit
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -24,7 +25,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         try {
             Log.d("FCM", "New FCM token received: $token")
             val prefs = getSharedPreferences("qr_servis_prefs", Context.MODE_PRIVATE)
-            prefs.edit().putString("fcm_token", token).apply()
+            prefs.edit { putString("fcm_token", token) }
 
             val currentUser = FirebaseAuth.getInstance().currentUser
             if (currentUser != null && token.isNotEmpty()) {

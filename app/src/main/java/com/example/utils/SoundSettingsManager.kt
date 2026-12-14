@@ -1,5 +1,6 @@
 package com.example.utils
 
+import androidx.core.content.edit
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.Ringtone
@@ -80,7 +81,7 @@ object SoundSettingsManager {
             "siparis" -> KEY_SOUND_SIPARIS
             else -> KEY_SOUND_GARSON
         }
-        prefs.edit().putString(key, soundId).apply()
+        prefs.edit { putString(key, soundId) }
     }
 
     fun getVolume(context: Context): Int {
@@ -90,7 +91,7 @@ object SoundSettingsManager {
 
     fun setVolume(context: Context, volume: Int) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putInt(KEY_VOLUME, volume.coerceIn(0, 100)).apply()
+        prefs.edit { putInt(KEY_VOLUME, volume.coerceIn(0, 100)) }
     }
 
     fun isVibrationEnabled(context: Context): Boolean {
@@ -100,7 +101,7 @@ object SoundSettingsManager {
 
     fun setVibrationEnabled(context: Context, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_VIBRATION, enabled).apply()
+        prefs.edit { putBoolean(KEY_VIBRATION, enabled) }
     }
 
     private fun showToast(context: Context, text: String, length: Int = Toast.LENGTH_SHORT) {
@@ -138,12 +139,10 @@ object SoundSettingsManager {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 ringtone.volume = (volume / 100f).coerceIn(0f, 1f)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                ringtone.audioAttributes = AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                    .build()
-            }
+            ringtone.audioAttributes = AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .build()
 
             activeRingtone = ringtone
             ringtone.play()
