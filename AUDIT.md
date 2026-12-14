@@ -1,12 +1,11 @@
 # QR Servis — Denetim Kaydı (AUDIT)
 
-> ## ⚠️ KRİTİK — firestore.rules (repodaki dosya; canlıda deploy edilmiş sürüm doğrulanmadı)
-> 1. **Yetki yükseltme:** `users/{userId}` yazma kuralında `request.resource.data.rol != null || request.resource.data.role != null` var. Giriş yapmış **herhangi bir** kullanıcı, **herhangi bir** kullanıcı belgesini (kendisininki dahil) `rol: "admin"` ile yazabilir → tam admin.
-> 2. **E-posta ile admin:** `isAdmin()` e-postada `admin` veya `yonetici` geçen her hesabı admin sayıyor (`.matches('(?i).*admin.*')`). Firebase Auth'ta e-posta/şifre ile kayıt açıksa (varsayılan açık), APK'daki API key ile `xadmin@…` hesabı açan herkes admin olur.
-> 3. **Kişisel e-posta kuralda sabit:** Admin listesinde kişisel bir Gmail adresi açık metin olarak var (public repo).
-> 4. **Şube API anahtarları sızıyor:** `branches` her giriş yapmış kullanıcıya okunur; belgede `apiKey` alanı var → her garson tüm şubelerin anahtarını okuyabilir.
-> 5. **Vardiya/çağrı verisi korunmasız:** `shifts`, `shifts/*/breaks`, `calls`, `tables`, `daily_tasks` için tek koşul "giriş yapmış olmak": herkes her şubenin kaydını okur, değiştirir, **siler** (mesai/puantaj manipülasyonu).
-> 6. **`molalar` alt koleksiyonu için kural yok:** Uygulama molaları `shifts/{id}/molalar`'a yazıp okuyor, kurallar sadece `breaks`'i tanımlıyor → canlı kurallar bu dosyaysa mola başlat/bitir ve aktif mola listesi **permission-denied** alır (hata sessizce yutuluyor). [Muhtemel — canlı kurallar farklı olabilir]
+> ## ⚠️ Güncel durum (firestore.rules)
+> Repodaki eski kurallar canlıyla eşitlendi (commit "canlı kurallarla eşitle"). Aşağıdaki
+> "firestore.rules raporu" bölümü **eski repo dosyasına** aitti; canlı kurallarda bu açıkların çoğu
+> zaten kapalıydı. Canlı kurallar üzerine yapılan sıkılaştırma ve kalan riskler için
+> "Aşama 4a — Kurallar" bölümüne bakın. **Deploy edilmedi.** Yayın sırası: RELEASE_NOTES.md.
+
 
 Branch: `claude/android-cleanup` · Ortam: JDK 21 (CI: 17), Gradle 9.3.1 (wrapper), AGP 9.1.1, Kotlin 2.2.10, Android SDK 36 / build-tools 36.0.0
 
@@ -79,7 +78,7 @@ Not: İstenen kritik kontroller (`NewApi`, `MissingPermission`, `UnspecifiedRegi
 - Gradle wrapper 9.3.1 eklendi (`gradlew`, `gradle/wrapper/*`).
 - `.github/workflows/build.yml`: unzip adımı ve `working-directory: work` kaldırıldı, `./gradlew bundleRelease` kullanılıyor, AAB yolu `app/build/...` oldu.
 
-## firestore.rules raporu (okundu, DEĞİŞTİRİLMEDİ, DEPLOY EDİLMEDİ)
+## firestore.rules raporu — ESKİ repo dosyası (artık geçersiz, tarihçe için)
 
 "Auth" = `request.auth != null`. Kurallar dosyasında eşleşmeyen yollar varsayılan olarak reddedilir.
 
@@ -167,3 +166,31 @@ Genel:
 | Güvenlik (Aşama 4) | AndroidManifest.xml `allowBackup="true"` | SharedPreferences (rol, şube, fcm_token) yedeklemeye giriyor. | [Kesin] |
 | Güvenlik (Aşama 4) | app/build.gradle.kts `isMinifyEnabled = false` | Release'de küçültme/obfuscation yok (APK 59 MB'ın ana nedeni MapLibre native + icons-extended). | [Kesin] |
 | Bilgi | build.gradle.kts `buildConfig = true` + secrets plugin | `GEMINI_API_KEY` BuildConfig'e gömülüyor ama kodda hiç okunmuyor; gerçek anahtar `.env`'e konursa APK'ya sızar. | [Kesin] |
+
+## Aşama 4a — Kurallar (canlı kurallar üzerine, DEPLOY EDİLMEDİ)
+| Önem | Yer | Sorun (canlı kurallarda) | Durum |
+|---|---|---|---|
+| Yüksek | shifts update | Garson kendi vardiyasının başlangıç/bitiş saatini ve kapalı vardiyayı değiştirebiliyordu; pasif kullanıcı kontrolü yoktu | Düzeltildi |
+| Yüksek | shifts read | Müdür tüm şubelerin vardiyalarını okuyabiliyordu | Düzeltildi (+ uygulama sorgusuna branchId) |
+| Yüksek | molalar/breaks | Her personel tüm molaları okuyabiliyor, garson mola saatini istemci saatiyle yazabiliyordu | Düzeltildi |
+| Yüksek | announcements update | Gönderen duyuruyu başka şubeye/hedefe taşıyabiliyordu | Düzeltildi |
+| Yüksek | announcements get/list | Garson 'all'/'branch' tipli her şubenin duyurusunu okuyabiliyordu; list şube sınırı yoktu | Düzeltildi |
+| Orta | announcements readUids | Başkasının uid'i eklenip çıkarılabiliyordu | Düzeltildi |
+| Orta | reads alt koleksiyonu | Tüm personele açıktı | Düzeltildi |
+| Orta | audit_logs create | Başka şube adına log | Düzeltildi |
+| Orta | calls | Zaman alanları istemci saatiyle | Düzeltildi |
+| Orta | calls teslimDurumu/odemeYontemi | Geçerli değer listesi repoda/uygulamada yok (uygulama bu alanları hiç yazmıyor). Kuralda liste BOŞ bırakıldı → istemci yazamaz | **ŞÜPHELİ — değerleri verin** |
+| Orta | branches.apiKey | Şubenin tüm personeli okuyabiliyor | Plan aşağıda; çift yazma başladı |
+| Bilgi | users | E-posta tabanlı admin tespiti canlı kurallarda YOK (iyi); uygulamadan da kaldırıldı | Düzeltildi |
+
+Emülatör testleri: `firestore-tests/` (9 test, 9/9 geçti; istenen 4 senaryo + readUids, audit_logs, branch_secrets ve
+uygulamanın vardiya→mola→batch kapanış akışı). Çalıştırma: `cd firestore-tests && npm install && npm test`.
+
+### apiKey → branch_secrets taşıma planı
+Kullanım yerleri: `data/Models.kt:9` (Branch.apiKey), `AppViewModel` şube dinleyicisi (okuma, 2 yer), `addBranch` (üretim+yazma),
+`renewApiKey` (üretim+yazma), `ui/screens/BranchDetailScreen.kt` (göster/maskele/kopyala).
+1. **Bu sürüm:** kural `branch_secrets/{id}` (yalnızca admin); uygulama oluşturma/yenilemede iki yere batch ile yazar; `SecureRandom`.
+2. `tools/migrate-roles --backfill-secrets --apply` ile mevcut anahtarlar kopyalanır.
+3. Site (`full.qrmenuofficial.com`, Admin SDK) `branch_secrets`'tan okuyacak şekilde güncellenir. **Sitenin anahtarı nereden okuduğu bilgisi bana gelmedi** — bu adımın ön koşulu.
+4. Uygulama BranchDetailScreen'de anahtarı `branch_secrets`'tan okur (yalnızca admin ekranı).
+5. `branches.apiKey` alanı silinir, çift yazma kaldırılır; kurala `!('apiKey' in request.resource.data)` eklenir.
