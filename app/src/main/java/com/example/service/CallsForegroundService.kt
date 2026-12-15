@@ -84,8 +84,12 @@ class CallsForegroundService : Service() {
         listenerRegistration?.remove()
 
         val db = FirebaseFirestore.getInstance()
+        // Son 24 saat (createdAt). Eskiden şubenin tüm çağrı geçmişi okunuyordu.
+        // İndeks: calls (branchId ASC, createdAt ASC).
+        val since = com.google.firebase.Timestamp(java.util.Date(System.currentTimeMillis() - 24 * 60 * 60 * 1000L))
         listenerRegistration = db.collection("calls")
             .whereEqualTo("branchId", branchId)
+            .whereGreaterThanOrEqualTo("createdAt", since)
             .addSnapshotListener { snapshots, error ->
                 if (error != null || snapshots == null) return@addSnapshotListener
 

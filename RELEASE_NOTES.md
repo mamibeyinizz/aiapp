@@ -11,8 +11,11 @@
 1. **Kuru çalıştırma:** `cd tools/migrate-roles && npm install && GOOGLE_APPLICATION_CREDENTIALS=… node migrate.mjs --project <proje>`
    → "ELLE KARAR GEREKEN" listesindeki kullanıcıların rolünü Console'dan elle belirleyin. `report-*.json` dosyasını saklayın (geri alma kaydı).
 2. **Uygula:** aynı komut + `--apply`. Ardından tekrar kuru çalıştırın; "otomatik düzeltilecek: 0" ve "ELLE KARAR: 0" görülmeli.
-3. **Kuralları deploy et:** `firebase deploy --only firestore:rules` (repodaki `firestore.rules`).
-4. **Uygulamayı yayınla.**
+3. **İndeksleri deploy et (kurallardan ÖNCE):** `firebase deploy --only firestore:indexes` (repodaki `firestore.indexes.json`).
+   Oluşması dakikalar sürebilir; Firebase konsolunda Firestore → İndeksler'de üçü de "Etkin" olana kadar bekleyin.
+   Etkin olmadan yeni sürüm yayınlanırsa canlı çağrı listesi, Çağrı Geçmişi ve Analiz "Veriler yüklenemedi" gösterir.
+4. **Kuralları deploy et:** `firebase deploy --only firestore:rules` (repodaki `firestore.rules`).
+5. **Uygulamayı yayınla.**
 
 Geri dönüş: kurallar Console → Rules → geçmiş sürümden geri alınabilir. Eski uygulama sürümü yeni kurallarla
 müdürün vardiya geçmişi ekranında boş liste gösterir (branchId filtresi yok).
@@ -21,5 +24,6 @@ müdürün vardiya geçmişi ekranında boş liste gösterir (branchId filtresi 
 - Rol tespiti kurallarla aynı; e-postaya bakarak admin tespiti kaldırıldı. Geçersiz rolde giriş reddedilir (yeni hata metni).
 - Duyuru gönderme penceresinde şubesi olan her kullanıcının (garson dahil) müdür sayılması düzeltildi.
 - Müdürün garson vardiya geçmişi sorgusu kendi şubesiyle sınırlandı.
+- Çağrılar artık son 24 saat canlı dinleniyor; Çağrı Geçmişi 50'şer sayfalı, Analiz kendi tarih aralığını sorguluyor.
 - WordPress panelinin `hazirlaniyor/serviste/tamamlandi` durumları artık işlenmiş sayılıyor (canlı bug); durum etiketleri gösteriliyor.
 - Kullanılmayan kütüphaneler kaldırıldı (APK ~3 MB küçüldü), `Screens.kt` ekran dosyalarına bölündü (davranış aynı).

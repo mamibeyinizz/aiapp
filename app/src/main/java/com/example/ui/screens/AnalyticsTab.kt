@@ -51,14 +51,7 @@ fun AnalyticsTab(
     var activeFilter by remember { mutableStateOf(StaffDateFilter.TODAY) }
     var showCustomDatePickerDialog by remember { mutableStateOf(false) }
 
-    val calls by viewModel.calls.collectAsStateWithLifecycle()
     val userBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
-
-    LaunchedEffect(userBranchId) {
-        if (userBranchId.isNotEmpty()) {
-            viewModel.startCallsListener(userBranchId)
-        }
-    }
 
     var customStartCal by remember {
         mutableStateOf(java.util.Calendar.getInstance().apply {
@@ -151,13 +144,13 @@ fun AnalyticsTab(
         }
     }
 
-    val tableSiparisCalls = remember(calls, rangeStartMs, rangeEndMs, userBranchId) {
-        calls.filter { call ->
-            (userBranchId.isEmpty() || call.branchId == userBranchId) &&
-            call.tip == "siparis" && run {
-                val ts = call.createdAt?.toDate()?.time ?: 0L
-                ts in rangeStartMs..rangeEndMs
-            }
+    // Seçili aralık kendi sorgusuyla (canlı 24 saatlik listeye ve geçmiş sayfalamasına bağlı değil).
+    var tableSiparisCalls by remember { mutableStateOf<List<Call>>(emptyList()) }
+    var siparisTotal by remember { mutableStateOf(0L) }
+    LaunchedEffect(userBranchId, rangeStartMs, rangeEndMs) {
+        viewModel.fetchSiparisInRange(userBranchId, rangeStartMs, rangeEndMs) { list, total ->
+            tableSiparisCalls = list
+            siparisTotal = total
         }
     }
 
@@ -351,7 +344,7 @@ fun AnalyticsTab(
                 // Masa Bazlı Siparişler
                 if (groupedTableOrders.isNotEmpty()) {
                     item {
-                        AnalyticsTableOrdersSection(groupedOrders = groupedTableOrders)
+                        AnalyticsTableOrdersSection(groupedOrders = groupedTableOrders, totalSiparis = siparisTotal)
                     }
                 }
 
@@ -478,7 +471,8 @@ fun AnalyticsTab(
 
 @Composable
 fun AnalyticsTableOrdersSection(
-    groupedOrders: List<Pair<String, List<Call>>>
+    groupedOrders: List<Pair<String, List<Call>>>,
+    totalSiparis: Long = groupedOrders.sumOf { it.second.size }.toLong()
 ) {
     val context = LocalContext.current
     var expandedMasaNos by remember { mutableStateOf(setOf<String>()) }
@@ -522,7 +516,6 @@ fun AnalyticsTableOrdersSection(
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
-                    val totalSiparis = groupedOrders.sumOf { it.second.size }
                     Text(
                         text = "${groupedOrders.size} masa · toplam $totalSiparis sipariş",
                         color = TextSecondary,

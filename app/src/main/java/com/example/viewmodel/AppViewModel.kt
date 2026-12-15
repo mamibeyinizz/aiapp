@@ -49,6 +49,11 @@ data class ApprovedCallInfo(
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
+    private companion object {
+        const val LIVE_CALLS_WINDOW_MS = 24 * 60 * 60 * 1000L
+        const val CALL_HISTORY_PAGE_SIZE = 50L
+    }
+
 
     private val db = FirebaseFirestore.getInstance()
     private val auth = FirebaseAuth.getInstance()
@@ -636,46 +641,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (branchId.isEmpty()) return
         callsListenerRegistration?.remove()
 
+        // Son 24 saat (createdAt; WordPress de createdAt yazıyor). İndeks: calls (branchId, createdAt).
+        val since = Timestamp(java.util.Date(System.currentTimeMillis() - LIVE_CALLS_WINDOW_MS))
         val listener = db.collection("calls")
             .whereEqualTo("branchId", branchId)
+            .whereGreaterThanOrEqualTo("createdAt", since)
             .addSnapshotListener { snapshots, error ->
                 if (error != null) { reportListenerError("calls", error, { startCallsListener(branchId) }); return@addSnapshotListener }
                 if (snapshots == null) return@addSnapshotListener
                 clearListenerError("calls")
 
-                val list = snapshots.documents.map { doc ->
-                    @Suppress("UNCHECKED_CAST")
-                    val itemsRaw = doc.get("items") as? List<Map<String, Any>>
-                    val itemsParsed = itemsRaw?.map { itemMap ->
-                        CallOrderItem(
-                            urunAdi = itemMap["urunAdi"] as? String ?: "",
-                            adet = (itemMap["adet"] as? Number)?.toLong() ?: 1L,
-                            notOrijinal = itemMap["notOrijinal"] as? String,
-                            notTr = itemMap["notTr"] as? String,
-                            ceviri_hata = itemMap["ceviri_hata"] as? Boolean
-                        )
-                    } ?: emptyList()
-
-                    Call(
-                        id = doc.id,
-                        // WordPress alanları farklı tipte yazabilir (ör. onaylayanUid = WP kullanıcı ID'si);
-                        // tip güvenli okuma, yanlış tipte çökme yerine boş değer verir.
-                        branchId = doc.safeString("branchId") ?: "",
-                        masaNo = doc.safeString("masaNo") ?: "",
-                        tip = doc.safeString("tip") ?: "",
-                        durum = doc.safeString("durum") ?: "",
-                        onaylayanUid = doc.safeString("onaylayanUid") ?: "",
-                        onaylayanAd = doc.safeString("onaylayanAd") ?: "",
-                        createdAt = doc.safeTimestamp("createdAt"),
-                        onaylandiAt = doc.safeTimestamp("onaylandiAt"),
-                        items = itemsParsed,
-                        notDili = doc.safeString("notDili"),
-                        iptalNedeni = doc.safeString("iptalNedeni") ?: "",
-                        iptalEdenAd = doc.safeString("iptalEdenAd") ?: "",
-                        iptalAt = doc.safeTimestamp("iptalAt")
-                    )
-                }.sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
-                .take(200)
+                val list = snapshots.documents.map { doc -> parseCallDoc(doc) }
+                    .sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
 
                 _calls.value = list
 
@@ -698,6 +675,117 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         callsListenerRegistration = listener
+    }
+
+    private fun parseCallDoc(doc: com.google.firebase.firestore.DocumentSnapshot): Call {
+                @Suppress("UNCHECKED_CAST")
+                val itemsRaw = doc.get("items") as? List<Map<String, Any>>
+                val itemsParsed = itemsRaw?.map { itemMap ->
+                    CallOrderItem(
+                        urunAdi = itemMap["urunAdi"] as? String ?: "",
+                        adet = (itemMap["adet"] as? Number)?.toLong() ?: 1L,
+                        notOrijinal = itemMap["notOrijinal"] as? String,
+                        notTr = itemMap["notTr"] as? String,
+                        ceviri_hata = itemMap["ceviri_hata"] as? Boolean
+                    )
+                } ?: emptyList()
+
+            return Call(
+                    id = doc.id,
+                    // WordPress alanları farklı tipte yazabilir (ör. onaylayanUid = WP kullanıcı ID'si);
+                    // tip güvenli okuma, yanlış tipte çökme yerine boş değer verir.
+                    branchId = doc.safeString("branchId") ?: "",
+                    masaNo = doc.safeString("masaNo") ?: "",
+                    tip = doc.safeString("tip") ?: "",
+                    durum = doc.safeString("durum") ?: "",
+                    onaylayanUid = doc.safeString("onaylayanUid") ?: "",
+                    onaylayanAd = doc.safeString("onaylayanAd") ?: "",
+                    createdAt = doc.safeTimestamp("createdAt"),
+                    onaylandiAt = doc.safeTimestamp("onaylandiAt"),
+                    items = itemsParsed,
+                    notDili = doc.safeString("notDili"),
+                    iptalNedeni = doc.safeString("iptalNedeni") ?: "",
+                    iptalEdenAd = doc.safeString("iptalEdenAd") ?: "",
+                    iptalAt = doc.safeTimestamp("iptalAt")
+                )
+    }
+
+    // --- Çağrı geçmişi (sayfalı) ---
+    private val _historyCalls = MutableStateFlow<List<Call>>(emptyList())
+    val historyCalls: StateFlow<List<Call>> = _historyCalls
+    private val _historyLoading = MutableStateFlow(false)
+    val historyLoading: StateFlow<Boolean> = _historyLoading
+    private var historyLastDoc: com.google.firebase.firestore.DocumentSnapshot? = null
+    private var historyEndReached = false
+    private var historyQueryKey: Triple<String, Long, Long>? = null
+
+    /**
+     * İşlem görmüş çağrılar, createdAt'e göre en yeniden eskiye, 50'şer.
+     * İndeks: calls (branchId ASC, durum ASC, createdAt DESC).
+     */
+    fun loadCallHistoryPage(branchId: String, startMs: Long, endMs: Long, reset: Boolean) {
+        if (branchId.isEmpty()) return
+        val key = Triple(branchId, startMs, endMs)
+        if (reset || key != historyQueryKey) {
+            historyQueryKey = key
+            historyLastDoc = null
+            historyEndReached = false
+            _historyCalls.value = emptyList()
+        }
+        if (_historyLoading.value || historyEndReached) return
+        _historyLoading.value = true
+        var q = db.collection("calls")
+            .whereEqualTo("branchId", branchId)
+            .whereIn("durum", CallStatus.HANDLED.toList())
+            .whereGreaterThanOrEqualTo("createdAt", Timestamp(java.util.Date(startMs)))
+        if (endMs != Long.MAX_VALUE) q = q.whereLessThanOrEqualTo("createdAt", Timestamp(java.util.Date(endMs)))
+        q = q.orderBy("createdAt", Query.Direction.DESCENDING).limit(CALL_HISTORY_PAGE_SIZE)
+        historyLastDoc?.let { q = q.startAfter(it) }
+        q.get()
+            .addOnSuccessListener { snap ->
+                if (historyQueryKey != key) return@addOnSuccessListener
+                clearListenerError("callHistory")
+                historyLastDoc = snap.documents.lastOrNull() ?: historyLastDoc
+                if (snap.size() < CALL_HISTORY_PAGE_SIZE) historyEndReached = true
+                _historyCalls.value = _historyCalls.value + snap.documents.map { parseCallDoc(it) }
+                _historyLoading.value = false
+            }
+            .addOnFailureListener { e ->
+                _historyLoading.value = false
+                reportListenerError("callHistory", e) { loadCallHistoryPage(branchId, startMs, endMs, reset = true) }
+            }
+    }
+
+    /**
+     * Analiz: seçili aralıktaki siparişler, sayfalamadan bağımsız.
+     * Sayı count() ile; liste (masa bazında) belgelerden. İndeks: calls (branchId, tip, createdAt).
+     */
+    fun fetchSiparisInRange(
+        branchId: String,
+        startMs: Long,
+        endMs: Long,
+        onResult: (calls: List<Call>, total: Long) -> Unit
+    ) {
+        if (branchId.isEmpty()) { onResult(emptyList(), 0); return }
+        var q = db.collection("calls")
+            .whereEqualTo("branchId", branchId)
+            .whereEqualTo("tip", "siparis")
+            .whereGreaterThanOrEqualTo("createdAt", Timestamp(java.util.Date(startMs)))
+        if (endMs != Long.MAX_VALUE) q = q.whereLessThanOrEqualTo("createdAt", Timestamp(java.util.Date(endMs)))
+        val countTask = q.count().get(com.google.firebase.firestore.AggregateSource.SERVER)
+        val docsTask = q.get()
+        com.google.android.gms.tasks.Tasks.whenAllComplete(countTask, docsTask).addOnCompleteListener {
+            if (!docsTask.isSuccessful) {
+                reportListenerError("analyticsCalls", docsTask.exception ?: Exception("analytics")) {}
+                onResult(emptyList(), 0)
+                return@addOnCompleteListener
+            }
+            clearListenerError("analyticsCalls")
+            val list = docsTask.result.documents.map { parseCallDoc(it) }
+            // count() çevrimdışıysa başarısız olur; o zaman belge sayısı kullanılır.
+            val total = if (countTask.isSuccessful) countTask.result.count else list.size.toLong()
+            onResult(list, total)
+        }
     }
 
     fun stopCallsListener() {

@@ -36,17 +36,9 @@ import com.example.viewmodel.AppViewModel
 @Composable
 fun CallHistoryTab(viewModel: AppViewModel) {
     val context = LocalContext.current
-    val calls by viewModel.calls.collectAsStateWithLifecycle()
+    val pagedCalls by viewModel.historyCalls.collectAsStateWithLifecycle()
+    val historyLoading by viewModel.historyLoading.collectAsStateWithLifecycle()
     val userBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
-
-    DisposableEffect(userBranchId) {
-        if (userBranchId.isNotEmpty()) {
-            viewModel.startCallsListener(userBranchId)
-        }
-        onDispose {
-            viewModel.stopCallsListener()
-        }
-    }
 
     var activeFilter by remember { mutableStateOf(StaffDateFilter.TODAY) }
     var showCustomDatePickerDialog by remember { mutableStateOf(false) }
@@ -113,14 +105,21 @@ fun CallHistoryTab(viewModel: AppViewModel) {
         }
     }
 
-    val historyCalls = remember(calls, rangeStartMs, rangeEndMs) {
-        calls.filter { call ->
-            CallStatus.isHandled(call.durum) && run {
-                val ts = call.iptalAt?.toDate()?.time ?: call.onaylandiAt?.toDate()?.time ?: call.createdAt?.toDate()?.time ?: 0L
-                ts in rangeStartMs..rangeEndMs
-            }
-        }.sortedByDescending { call ->
-            call.iptalAt?.toDate()?.time ?: call.onaylandiAt?.toDate()?.time ?: call.createdAt?.toDate()?.time ?: 0L
+    // Sunucuda sayfalı (50'şer, createdAt'e göre en yeniden eskiye); filtre değişince baştan.
+    LaunchedEffect(userBranchId, rangeStartMs, rangeEndMs) {
+        viewModel.loadCallHistoryPage(userBranchId, rangeStartMs, rangeEndMs, reset = true)
+    }
+    val historyCalls = pagedCalls
+    val historyListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val nearEnd by remember {
+        derivedStateOf {
+            val last = historyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            last >= historyListState.layoutInfo.totalItemsCount - 5
+        }
+    }
+    LaunchedEffect(nearEnd, historyCalls.size) {
+        if (nearEnd && historyCalls.isNotEmpty()) {
+            viewModel.loadCallHistoryPage(userBranchId, rangeStartMs, rangeEndMs, reset = false)
         }
     }
 
@@ -180,7 +179,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        if (historyCalls.isEmpty()) {
+        if (historyCalls.isEmpty() && !historyLoading) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -207,6 +206,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
             val dateTimeFormat = remember { java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.forLanguageTag("tr")) }
 
             LazyColumn(
+                state = historyListState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),

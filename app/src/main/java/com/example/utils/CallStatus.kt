@@ -20,6 +20,9 @@ object CallStatus {
     /** "İşleme alınmış" sayılan durumlar (eskiden yalnızca onaylandi kontrol ediliyordu). */
     val PROCESSED: Set<String> = setOf(ONAYLANDI, HAZIRLANIYOR, SERVISTE, TAMAMLANDI)
 
+    /** Geçmiş ekranında gösterilenler (sorguda whereIn ile). */
+    val HANDLED: Set<String> = PROCESSED + IPTAL
+
     fun isPending(durum: String?): Boolean = durum == BEKLIYOR
     fun isProcessed(durum: String?): Boolean = durum in PROCESSED
     fun isCancelled(durum: String?): Boolean = durum == IPTAL
