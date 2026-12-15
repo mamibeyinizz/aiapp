@@ -75,6 +75,17 @@ if (APPLY && report.fix.length) {
   }
 }
 
+// calls.durum dağılımı (yalnızca okuma; --apply'da da yazmaz).
+const KNOWN_DURUM = ['bekliyor', 'onaylandi', 'hazirlaniyor', 'serviste', 'tamamlandi', 'iptal'];
+report.callsDurum = { known: Object.fromEntries(KNOWN_DURUM.map(k => [k, 0])), other: {}, total: 0 };
+const calls = await db.collection('calls').select('durum').get();
+for (const d of calls.docs) {
+  const v = d.get('durum');
+  report.callsDurum.total++;
+  if (KNOWN_DURUM.includes(v)) report.callsDurum.known[v]++;
+  else { const k = v === undefined ? '(alan yok)' : JSON.stringify(v); report.callsDurum.other[k] = (report.callsDurum.other[k] || 0) + 1; }
+}
+
 const out = `report-${projectId}-${Date.now()}.json`;
 writeFileSync(out, JSON.stringify(report, null, 2));
 console.log(`[${report.mode}] proje=${projectId}`);
@@ -83,5 +94,10 @@ console.log(`  otomatik düzeltilecek${APPLY ? ' (YAZILDI)' : ''}: ${report.fix.
 for (const r of report.fix) console.log(`    ${r.uid} ${r.kullaniciAdi} ${r.source}=${JSON.stringify(r.raw)} -> ${r.target}`);
 console.log(`  ELLE KARAR GEREKEN (dokunulmadı): ${report.manual.length}`);
 for (const r of report.manual) console.log(`    ${r.uid} ${r.kullaniciAdi} ${r.source}=${JSON.stringify(r.raw)}`);
+console.log(`  calls.durum dağılımı (toplam ${report.callsDurum.total}):`);
+for (const [k, n] of Object.entries(report.callsDurum.known)) console.log(`    ${k}: ${n}`);
+const others = Object.entries(report.callsDurum.other);
+console.log(`    diğer: ${others.reduce((t, [, n]) => t + n, 0)}`);
+for (const [k, n] of others) console.log(`      ${k}: ${n}`);
 console.log(`  rapor: ${out}`);
 if (!APPLY) console.log('  (kuru çalıştırma — hiçbir şey yazılmadı; yazmak için --apply)');
