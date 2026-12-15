@@ -480,6 +480,8 @@ fun MapLocationPickerDialog(
         delay(350) // Debounce
         try {
             liveAddress = LocationUtils.getAddressFromCoordinates(context, selectedLat, selectedLng)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             liveAddress = AddressDetails(
                 fullAddress = String.format(Locale.US, "%.5f, %.5f", selectedLat, selectedLng),
