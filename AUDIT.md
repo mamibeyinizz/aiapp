@@ -131,19 +131,20 @@ Genel:
 - **Kopyala-yapıştır tekrarları (birleştirilmedi, Aşama 3'te ele alınabilir):** özel tarih aralığı biçimlendirmesi 3 ekranda aynı (`startFormatted/endFormatted`), `FirebaseAuth.getInstance().currentUser?.uid` 6 composable'da ayrı ayrı, rol normalizasyonu (`admin/yonetici/...` listesi) AppViewModel'de 2 yerde + MyFirebaseMessagingService'te 1 yerde.
 
 ## Önce / sonra
-| Ölçüt | Başlangıç | Aşama 2 sonu |
-|---|---|---|
-| Kotlin derleme uyarısı | 43 | **9** |
-| Lint (kod kaynaklı) | 59 | **38** |
-| Lint (bağımlılık sürümü, ağa bağlı) | 31 | ~22 |
-| Lint toplam | 90 | 60 |
-| Unit test | 40 / 40 | 40 / 40 |
-| Debug APK | 70.92 MB | 66.82 MB |
-| Release APK (imzasız) | 62.62 MB | 59.46 MB |
-| Release AAB | 34.03 MB | 30.86 MB |
-| Screens.kt | 10.209 satır, tek dosya | 12 dosya, en büyüğü 1.894 satır |
+| Ölçüt | Başlangıç | Aşama 2 sonu | Aşama 3 sonu |
+|---|---|---|---|
+| Kotlin derleme uyarısı | 43 | 9 | **9** (hepsi MapLibre Marker deprecation) |
+| Lint (kod kaynaklı) | 59 | 38 | **40** (+2 LogNotTimber: yeni hata logları) |
+| Lint toplam (ağa bağlı sürüm uyarıları dahil) | 90 | 60 | 63 |
+| Unit test | 40 / 40 | 40 / 40 | **56 / 56** |
+| Emülatör kural + sorgu testleri | yok | — | **13 / 13** |
+| Debug APK | 70.92 MB | 66.82 MB | 64.5 MB |
+| Release APK (imzasız) | 62.62 MB | 59.46 MB | 56.7 MB |
+| Release AAB | 34.03 MB | 30.86 MB | 29.5 MB |
+| Screens.kt | 10.209 satır, tek dosya | 12 dosya, en büyüğü 1.894 satır | aynı |
+| calls okuma (canlı) | şubenin tüm geçmişi (ekran + servis, 2×) | aynı | son 24 saat |
 
-## Aşama 3 bug adayları (henüz düzeltilmedi)
+## Aşama 3 bug adayları (ilk liste; durumlar için "Aşama 3 — ilerleme")
 | Tahmini önem | Dosya:satır | Sorun | Etiket |
 |---|---|---|---|
 | Kritik | service/CallsForegroundService.kt + Manifest | `foregroundServiceType="dataSync"`: targetSdk 35+ cihazlarda (Android 15) dataSync FGS 24 saatte toplam **6 saat** ile sınırlı; `onTimeout()` implement edilmemiş → 6 saati aşan vardiyada sistem servisi durdurur/çökertir; çağrı bildirimleri kesilir. | [Muhtemel] |
@@ -212,7 +213,14 @@ testi ve migrasyondaki `--backfill-secrets` kaldırıldı. Android'deki apiKey �
 | Düşük | `!!` kullanımları (6 yer) | Hepsi aynı kompozisyonda null kontrolünden sonra; güvenli [Muhtemel]. Dokunulmadı |
 | Düşük | AppViewModel `documents[0]` | `isEmpty` kontrolü var; güvenli [Kesin] |
 | Bilgi | ShiftDateTimeUtils | 8 kenar testi eklendi, hepsi geçti. Tutarsızlık: saat kaymasında açık vardiya "Vardiya açık", açık mola "(0 saniye)" gösteriyor — UI metni, dokunulmadı |
-| KARAR | calls sorgusu limitsiz | Limit/tarih filtresi geçmiş ve analiz ekranlarını değiştirir → onay gerekiyor |
-| KARAR | Listener hataları kullanıcıya gösterilmiyor | Hata metni = UI değişikliği → onay gerekiyor |
-| KARAR | POST_NOTIFICATIONS kalıcı red | Ayarlar yönlendirmesi = UI → onay gerekiyor |
+| Yüksek | calls sorgusu limitsiz + take(200) ile eksik geçmiş/analiz | Düzeltildi: canlı 24 saat, geçmiş 50'şer sayfalı, analiz kendi aralığı + count(). 3 indeks firestore.indexes.json'da (deploy edilmedi). Emülatörde ≤200 çağrıda eskiyle birebir; >200'de eskisi eksik sayıyordu |
+| Yüksek | Dinleyici hataları gösterilmiyor | Düzeltildi: UiError (izin/ağ/diğer) + şerit; eksik indeks logda linkle |
+| Orta | POST_NOTIFICATIONS kalıcı red | Düzeltildi: kapatılabilir şerit, 24 saat erteleme |
+| Bilgi | Saat kaymasında mola "(0 saniye)" tutarsızlığı | Düzeltildi |
+| Bilinen fark | createdAt'siz çağrılar | Artık hiçbir listede görünmez (WP her zaman yazıyor) |
+| Bilinen fark | Geçmiş aralık süzmesi | İşlem zamanı yerine createdAt'e göre |
+| Bilinen fark | Canlı pencere | Dinleyici başlarken sabitlenir; uygulama >24 saat açık kalırsa pencere kayar ama eski çağrılar listeden düşmez |
+| Ertelendi | Telefon açılışında servis (Android 15) | FCM çözecek (docs/FCM_PLAN.md) |
+
+**Aşama 3 KAPANDI.**
 
