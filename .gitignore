@@ -24,3 +24,13 @@ build/
 *.keystore
 firestore-debug.log
 /app/build
+
+# --- sırlar (asla commit etme) ---
+*.jks
+*.keystore
+*.p12
+*.pem
+*.b64
+*-sa.json
+service-account*.json
+upload_certificate*
