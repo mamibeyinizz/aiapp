@@ -179,11 +179,11 @@ Genel:
 | Orta | reads alt koleksiyonu | Tüm personele açıktı | Düzeltildi |
 | Orta | audit_logs create | Başka şube adına log | Düzeltildi |
 | Orta | calls | Zaman alanları istemci saatiyle | Düzeltildi |
-| Orta | calls teslimDurumu/odemeYontemi | Geçerli değer listesi repoda/uygulamada yok (uygulama bu alanları hiç yazmıyor). Kuralda liste BOŞ bırakıldı → istemci yazamaz | **ŞÜPHELİ — değerleri verin** |
+| Orta | calls teslimDurumu/odemeYontemi | Bu alanları kimse yazmıyor (WP + Android doğrulandı). Teslim/ödeme dalları ve değer listesi fonksiyonları kuraldan kaldırıldı; istemci yalnızca `bekliyor`dan onay/iptal yapabilir | Düzeltildi (emülatör testi #10) |
 | Orta | branches.apiKey | Şubenin tüm personeli okuyabiliyor | Plan aşağıda; çift yazma başladı |
 | Bilgi | users | E-posta tabanlı admin tespiti canlı kurallarda YOK (iyi); uygulamadan da kaldırıldı | Düzeltildi |
 
-Emülatör testleri: `firestore-tests/` (9 test, 9/9 geçti; istenen 4 senaryo + readUids, audit_logs, branch_secrets ve
+Emülatör testleri: `firestore-tests/` (10 test, 10/10 geçti; istenen 4 senaryo + readUids, audit_logs, branch_secrets ve
 uygulamanın vardiya→mola→batch kapanış akışı). Çalıştırma: `cd firestore-tests && npm install && npm test`.
 
 ### apiKey → branch_secrets taşıma planı

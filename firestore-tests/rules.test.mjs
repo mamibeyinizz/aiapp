@@ -156,3 +156,41 @@ test('uygulama akışı: vardiya aç, mola başlat/bitir, vardiyayı batch ile k
     endAt: null, bitis: null, durum: 'acik', molada: false,
   }));
 });
+
+// Çağrılar: Android'in approveCall / cancelCall yükleri ve WP durumları
+test('calls: Android onay/iptal bekliyor durumundan çalışır; teslim/ödeme ve WP durumları istemciye kapalı', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'calls', 'c1'), { branchId: 'b1', masaNo: '1', tip: 'garson', durum: 'bekliyor' });
+    await setDoc(doc(db, 'calls', 'c2'), { branchId: 'b1', masaNo: '2', tip: 'siparis', durum: 'bekliyor' });
+    await setDoc(doc(db, 'calls', 'c3'), { branchId: 'b1', masaNo: '3', tip: 'siparis', durum: 'hazirlaniyor', onaylayanUid: 17 });
+    await setDoc(doc(db, 'calls', 'c4'), { branchId: 'b1', masaNo: '4', tip: 'hesap', durum: 'onaylandi' });
+  });
+  const db = as('g1');
+  // AppViewModel.approveCall
+  await assertSucceeds(updateDoc(doc(db, 'calls', 'c1'), {
+    durum: 'onaylandi', onaylayanUid: 'g1', onaylayanAd: 'G', onaylandiAt: serverTimestamp(),
+  }));
+  // AppViewModel.cancelCall
+  await assertSucceeds(updateDoc(doc(db, 'calls', 'c2'), {
+    durum: 'iptal', iptalNedeni: 'x', iptalEdenAd: 'G', iptalAt: serverTimestamp(),
+  }));
+  // WP'nin işlediği sipariş: garson onaylayamaz / iptal edemez
+  await assertFails(updateDoc(doc(db, 'calls', 'c3'), {
+    durum: 'onaylandi', onaylayanUid: 'g1', onaylayanAd: 'G', onaylandiAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(db, 'calls', 'c3'), {
+    durum: 'iptal', iptalNedeni: 'x', iptalEdenAd: 'G', iptalAt: serverTimestamp(),
+  }));
+  // Kaldırılan dallar: teslim/ödeme alanları ve WP durumları istemciden yazılamaz
+  await assertFails(updateDoc(doc(db, 'calls', 'c3'), { teslimDurumu: 'teslim', teslimAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(db, 'calls', 'c4'), { odemeYontemi: 'nakit', odemeAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(db, 'calls', 'c3'), { durum: 'serviste' }));
+  // Onay saati istemciden uydurulamaz
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'calls', 'c5'), { branchId: 'b1', tip: 'garson', durum: 'bekliyor' });
+  });
+  await assertFails(updateDoc(doc(db, 'calls', 'c5'), {
+    durum: 'onaylandi', onaylayanUid: 'g1', onaylayanAd: 'G', onaylandiAt: Timestamp.fromMillis(0),
+  }));
+});

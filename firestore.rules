@@ -108,17 +108,6 @@ service cloud.firestore {
           timeOk('bitis') && timeOk('endAt'));
     }
 
-    // TODO(sahibi): teslimDurumu / odemeYontemi için geçerli değer listesi repoda yok
-    // (uygulama bu alanları yazmıyor; WordPress Admin SDK yazıyor olabilir).
-    // Değerler bilinince aşağıdaki listeleri doldurun; boş liste = istemci yazamaz.
-    function validTeslimDurumu(v) {
-      return v in [];
-    }
-
-    function validOdemeYontemi(v) {
-      return v in [];
-    }
-
     // ───────── users ─────────
     // Kullanıcı oluşturma WordPress (Admin SDK) tarafından yapılır; istemci rol yazamaz.
     match /users/{userId} {
@@ -189,6 +178,8 @@ service cloud.firestore {
       // Çağrıları WordPress (Admin SDK) oluşturur; istemci oluşturamaz.
       allow create: if false;
 
+      // İstemci (Android) yalnızca bekleyen çağrıyı onaylar veya (sipariş ise) iptal eder.
+      // Sonraki durumları (hazirlaniyor/serviste/tamamlandi) WordPress Admin SDK ile yazar.
       allow update: if signedIn() && (isAdmin() ||
         (isStaff() && resource.data.branchId == myBranch())) && (
         // Onay
@@ -202,19 +193,7 @@ service cloud.firestore {
           resource.data.tip == 'siparis' &&
           request.resource.data.durum == 'iptal' &&
           changedKeys().hasOnly(['durum', 'iptalNedeni', 'iptalEdenAd', 'iptalAt']) &&
-          timeOk('iptalAt')) ||
-        // Sipariş teslim aşaması
-        (resource.data.durum == 'onaylandi' &&
-          resource.data.tip == 'siparis' &&
-          changedKeys().hasOnly(['teslimDurumu', 'hazirlaniyorAt', 'teslimAt']) &&
-          (!('teslimDurumu' in changedKeys()) || validTeslimDurumu(request.resource.data.teslimDurumu)) &&
-          timeOk('hazirlaniyorAt') && timeOk('teslimAt')) ||
-        // Ödeme yöntemi
-        (resource.data.durum == 'onaylandi' &&
-          resource.data.tip == 'hesap' &&
-          changedKeys().hasOnly(['odemeYontemi', 'odemeAt']) &&
-          (!('odemeYontemi' in changedKeys()) || validOdemeYontemi(request.resource.data.odemeYontemi)) &&
-          timeOk('odemeAt'))
+          timeOk('iptalAt'))
       );
 
       allow delete: if isAdmin();
