@@ -1,18 +1,17 @@
 package com.example
 
 import com.example.utils.UiError
-import com.google.firebase.firestore.FirebaseFirestoreException.Code
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class UiErrorTest {
     @Test fun eslemeler() {
-        assertEquals(UiError.Permission, UiError.from(Code.PERMISSION_DENIED))
-        assertEquals(UiError.Permission, UiError.from(Code.UNAUTHENTICATED))
-        assertEquals(UiError.Network, UiError.from(Code.UNAVAILABLE))
-        assertEquals(UiError.Other, UiError.from(Code.FAILED_PRECONDITION))
-        assertEquals(UiError.Other, UiError.from(null as Code?))
+        assertEquals(UiError.Permission, UiError.fromCodeName("PERMISSION_DENIED"))
+        assertEquals(UiError.Permission, UiError.fromCodeName("UNAUTHENTICATED"))
+        assertEquals(UiError.Network, UiError.fromCodeName("UNAVAILABLE"))
+        assertEquals(UiError.Other, UiError.fromCodeName("FAILED_PRECONDITION"))
+        assertEquals(UiError.Other, UiError.fromCodeName(null))
         assertEquals(UiError.Other, UiError.from(RuntimeException("x")))
     }
     @Test fun yalnizcaDigerTekrarDenenebilir() {

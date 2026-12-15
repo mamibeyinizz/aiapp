@@ -13,9 +13,12 @@ sealed class UiError(val message: String, val retryable: Boolean) {
     companion object {
         const val RETRY_LABEL = "Tekrar dene"
 
-        fun from(code: Code?): UiError = when (code) {
-            Code.PERMISSION_DENIED, Code.UNAUTHENTICATED -> Permission
-            Code.UNAVAILABLE, Code.DEADLINE_EXCEEDED -> Network
+        fun from(code: Code?): UiError = fromCodeName(code?.name)
+
+        /** Code enum'u Android sınıflarına bağlı; JVM testleri için ad üzerinden eşleme. */
+        fun fromCodeName(name: String?): UiError = when (name) {
+            "PERMISSION_DENIED", "UNAUTHENTICATED" -> Permission
+            "UNAVAILABLE", "DEADLINE_EXCEEDED" -> Network
             else -> Other
         }
 
