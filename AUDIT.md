@@ -202,3 +202,17 @@ testi ve migrasyondaki `--backfill-secrets` kaldırıldı. Android'deki apiKey �
 |---|---|---|
 | Yüksek | Android 15 dataSync 6 saat sınırı, onTimeout yok, yeniden başlatmada çökme | Ara çözüm uygulandı (onTimeout + güvenli startForeground). Kalıcı çözüm: docs/FCM_PLAN.md (onay bekliyor) |
 | Yüksek | FCM onMessageReceived her mesajı duyuru sayıyor | FCM planında; uygulanmadı |
+| Kritik→Ertelendi | BootReceiver Android 15 dataSync başlatma | Zaten catch'li (çökme yok); gerçek çözüm FCM. Kullanıcıya uyarı UI metni gerektirir → onay |
+| Yüksek | AppViewModel start/stopForegroundService boş catch | Düzeltildi (Log.w) |
+| Yüksek | molalar kuralı | Geçersiz: canlı kurallarda molalar var |
+| Orta | requestSingleUpdate zaman aşımı yok (API<30) | Düzeltildi (30 sn) |
+| Orta | CancellationException yutuluyor (LocationUtils x2, LocationComponents) | Düzeltildi |
+| Orta | MapView çift onDestroy | Düzeltildi |
+| Orta | FCM bildirim id çakışması | Düzeltildi (messageId hash) |
+| Düşük | `!!` kullanımları (6 yer) | Hepsi aynı kompozisyonda null kontrolünden sonra; güvenli [Muhtemel]. Dokunulmadı |
+| Düşük | AppViewModel `documents[0]` | `isEmpty` kontrolü var; güvenli [Kesin] |
+| Bilgi | ShiftDateTimeUtils | 8 kenar testi eklendi, hepsi geçti. Tutarsızlık: saat kaymasında açık vardiya "Vardiya açık", açık mola "(0 saniye)" gösteriyor — UI metni, dokunulmadı |
+| KARAR | calls sorgusu limitsiz | Limit/tarih filtresi geçmiş ve analiz ekranlarını değiştirir → onay gerekiyor |
+| KARAR | Listener hataları kullanıcıya gösterilmiyor | Hata metni = UI değişikliği → onay gerekiyor |
+| KARAR | POST_NOTIFICATIONS kalıcı red | Ayarlar yönlendirmesi = UI → onay gerekiyor |
+
