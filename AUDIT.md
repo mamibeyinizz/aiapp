@@ -260,3 +260,29 @@ Release APK (R8 açık), API 34 emülatör: kurulum OK, açılış OK, 30 sn son
 7. `firebase deploy --only firestore:indexes` → konsolda 3 indeks "Etkin" olana kadar bekle.
 8. `firebase deploy --only firestore:rules`.
 9. Uygulamayı yayınla; mapping.txt'yi (CI artifact `r8-mapping`) Play Console → Uygulama paketi gezgini → ilgili sürüm → Deobfuscation file'a yükle.
+
+## Aşama 5 — Performans
+| Konu | Durum |
+|---|---|
+| MapLibre her açılışta başlatılıyordu (harita yalnızca şube konumu ekranında) | Harita ekranına taşındı; ayrıca oradaki başlatma MapView'den SONRA çalışıyordu (sıra hatası) — düzeltildi |
+| Ekran + servis aynı calls sorgusunu ms farkıyla iki ayrı hedef olarak açıyordu (çift okuma) | Pencere saat başına yuvarlandı → tek hedef [Muhtemel: SDK aynı Query'yi tek hedefte birleştirir] |
+| SimpleDateFormat her çağrıda yaratılıyordu | ThreadLocal önbellek |
+| Ölçülmedi | Cihaz/emülatörde açılış süresi ve okuma sayısı ölçülmedi; Firebase Console → Firestore → Kullanım'dan yayın sonrası okuma düşüşü izlenmeli |
+| Bilinçli bırakılan | NotificationsTab/WaiterMainScreen'de 1 sn'lik saat, tüm ekranı her saniye recompose ediyor; liste artık 24 saatle sınırlı olduğu için maliyet küçük. Baseline profile: cihaz gerektirir |
+
+## Aşama 6 — Bağımlılıklar
+| Konu | Durum |
+|---|---|
+| secrets-gradle-plugin (kullanılmayan GEMINI_API_KEY'i BuildConfig'e gömüyordu) | Kaldırıldı, .env.example silindi |
+| lifecycle 2.8.7→2.10.0, activity-compose 1.10.1→1.13.0, coroutines 1.10.2→1.11.0, play-services-location 21.3→21.4, google-services 4.5→4.6 | Güncellendi; build + test + lint geçti |
+| core-ktx 1.19, lifecycle 2.11 | compileSdk 37 istiyor → ERTELENDİ (karar) |
+| Firebase BOM 34.15→35.3 | Kotlin 2.4 metadata istiyor (proje 2.2.10) → ERTELENDİ; Kotlin 2.5 + AGP 9.5 + Gradle 9.9 ile birlikte yapılmalı |
+| Compose BOM 2024.09→2026.12 | Material3 görünümünü değiştirebilir (kural 6) → ONAY gerekiyor; Roborazzi ekran görüntüsü testleriyle karşılaştırmalı yapılmalı |
+| MapLibre 11.5→13.8 | Majör API değişikliği (Marker API zaten deprecated) → ayrı iş |
+| Robolectric 4.18, androidx.test 1.7, Roborazzi 1.82 | Maven Central 429 (bu ortam) → denenemedi; CI'da denenebilir |
+
+| Ölçüt | Aşama 4 sonu | Aşama 6 sonu |
+|---|---|---|
+| Release APK | 44.7 MB | 44.8 MB |
+| AAB | 21.9 MB | 22.0 MB |
+| Unit test | 56 | 57 |
