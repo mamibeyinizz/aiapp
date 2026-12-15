@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// QR Servis — rol migrasyonu (+ isteğe bağlı branch_secrets doldurma)
+// QR Servis — rol migrasyonu
 //
 // VARSAYILAN: KURU ÇALIŞTIRMA. Hiçbir şey yazmaz; yalnızca rapor üretir.
 // Yazmak için: --apply --project <projectId> (ikisi birden zorunlu).
@@ -9,7 +9,6 @@
 // Örnekler:
 //   node migrate.mjs --project mami-af076                    # rapor
 //   node migrate.mjs --project mami-af076 --apply             # users.rol düzelt
-//   node migrate.mjs --project mami-af076 --apply --backfill-secrets
 //
 // Kurallar (firestore.rules) yalnızca users/{uid}.rol alanında tam olarak
 // 'admin' | 'mudur' | 'garson' tanır. Bu script:
@@ -20,8 +19,6 @@
 //   4. --apply ile yalnızca eşlenebilenlerin 'rol' alanını günceller
 //      ('role' alanı silinmez; eski değerler report-*.json dosyasında saklanır —
 //      geri almak için bu dosyayı SAKLAYIN).
-//   5. --backfill-secrets ile branches/{id}.apiKey -> branch_secrets/{id}.apiKey
-//      (yalnızca branch_secrets'ta anahtar yoksa).
 import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { writeFileSync } from 'node:fs';
@@ -32,7 +29,6 @@ const opt = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : un
 
 const projectId = opt('--project');
 const APPLY = flag('--apply');
-const BACKFILL = flag('--backfill-secrets');
 if (!projectId) { console.error('Hata: --project <projectId> zorunlu.'); process.exit(2); }
 
 const VALID = new Set(['admin', 'mudur', 'garson']);
@@ -53,7 +49,7 @@ initializeApp(process.env.FIRESTORE_EMULATOR_HOST ? { projectId } : { credential
 const db = getFirestore();
 
 const report = { projectId, mode: APPLY ? 'APPLY' : 'DRY-RUN', at: new Date().toISOString(),
-  ok: 0, fix: [], manual: [], secrets: { copied: [], skipped: [], noKey: [] } };
+  ok: 0, fix: [], manual: [] };
 
 const users = await db.collection('users').get();
 for (const d of users.docs) {
@@ -79,19 +75,6 @@ if (APPLY && report.fix.length) {
   }
 }
 
-if (BACKFILL) {
-  const branches = await db.collection('branches').get();
-  for (const b of branches.docs) {
-    const key = b.get('apiKey');
-    if (!key) { report.secrets.noKey.push(b.id); continue; }
-    const secRef = db.collection('branch_secrets').doc(b.id);
-    const sec = await secRef.get();
-    if (sec.exists && sec.get('apiKey')) { report.secrets.skipped.push(b.id); continue; }
-    if (APPLY) await secRef.set({ apiKey: key, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-    report.secrets.copied.push(b.id);
-  }
-}
-
 const out = `report-${projectId}-${Date.now()}.json`;
 writeFileSync(out, JSON.stringify(report, null, 2));
 console.log(`[${report.mode}] proje=${projectId}`);
@@ -100,6 +83,5 @@ console.log(`  otomatik düzeltilecek${APPLY ? ' (YAZILDI)' : ''}: ${report.fix.
 for (const r of report.fix) console.log(`    ${r.uid} ${r.kullaniciAdi} ${r.source}=${JSON.stringify(r.raw)} -> ${r.target}`);
 console.log(`  ELLE KARAR GEREKEN (dokunulmadı): ${report.manual.length}`);
 for (const r of report.manual) console.log(`    ${r.uid} ${r.kullaniciAdi} ${r.source}=${JSON.stringify(r.raw)}`);
-if (BACKFILL) console.log(`  branch_secrets: kopyalanacak${APPLY ? '/kopyalandı' : ''}=${report.secrets.copied.length} zaten var=${report.secrets.skipped.length} anahtarsız=${report.secrets.noKey.length}`);
 console.log(`  rapor: ${out}`);
 if (!APPLY) console.log('  (kuru çalıştırma — hiçbir şey yazılmadı; yazmak için --apply)');

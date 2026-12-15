@@ -180,20 +180,16 @@ Genel:
 | Orta | audit_logs create | Başka şube adına log | Düzeltildi |
 | Orta | calls | Zaman alanları istemci saatiyle | Düzeltildi |
 | Orta | calls teslimDurumu/odemeYontemi | Bu alanları kimse yazmıyor (WP + Android doğrulandı). Teslim/ödeme dalları ve değer listesi fonksiyonları kuraldan kaldırıldı; istemci yalnızca `bekliyor`dan onay/iptal yapabilir | Düzeltildi (emülatör testi #10) |
-| Orta | branches.apiKey | Şubenin tüm personeli okuyabiliyor | Plan aşağıda; çift yazma başladı |
+| Orta | branches.apiKey | Şubenin tüm personeli okuyabiliyor; WP kullanmıyor | ŞÜPHELİ — license-server doğrulaması bekleniyor |
 | Bilgi | users | E-posta tabanlı admin tespiti canlı kurallarda YOK (iyi); uygulamadan da kaldırıldı | Düzeltildi |
 
-Emülatör testleri: `firestore-tests/` (10 test, 10/10 geçti; istenen 4 senaryo + readUids, audit_logs, branch_secrets ve
+Emülatör testleri: `firestore-tests/` (9 test, 9/9 geçti; istenen 4 senaryo + readUids, audit_logs, çağrı onay/iptal ve
 uygulamanın vardiya→mola→batch kapanış akışı). Çalıştırma: `cd firestore-tests && npm install && npm test`.
 
-### apiKey → branch_secrets taşıma planı
-Kullanım yerleri: `data/Models.kt:9` (Branch.apiKey), `AppViewModel` şube dinleyicisi (okuma, 2 yer), `addBranch` (üretim+yazma),
-`renewApiKey` (üretim+yazma), `ui/screens/BranchDetailScreen.kt` (göster/maskele/kopyala).
-1. **Bu sürüm:** kural `branch_secrets/{id}` (yalnızca admin); uygulama oluşturma/yenilemede iki yere batch ile yazar; `SecureRandom`.
-2. `tools/migrate-roles --backfill-secrets --apply` ile mevcut anahtarlar kopyalanır.
-3. Site (`full.qrmenuofficial.com`, Admin SDK) `branch_secrets`'tan okuyacak şekilde güncellenir. **Sitenin anahtarı nereden okuduğu bilgisi bana gelmedi** — bu adımın ön koşulu.
-4. Uygulama BranchDetailScreen'de anahtarı `branch_secrets`'tan okur (yalnızca admin ekranı).
-5. `branches.apiKey` alanı silinir, çift yazma kaldırılır; kurala `!('apiKey' in request.resource.data)` eklenir.
+### apiKey → branch_secrets taşıması: DURDURULDU (revert edildi)
+WordPress `branches`'ı hiç okumuyor, `branches.apiKey`'i kullanmıyor. Taşıma commit'i revert edildi; `branch_secrets` kuralı,
+testi ve migrasyondaki `--backfill-secrets` kaldırıldı. Android'deki apiKey üretme/gösterme/yenileme kodu
+"kullanılmıyor olabilir" diye işaretlendi; qr-menu-license-server doğrulaması bekleniyor. Not: revert ile `SecureRandom` de geri alındı.
 
 ## Canlı bug düzeltmeleri
 | Önem | Dosya | Sorun | Durum |

@@ -119,11 +119,6 @@ test('audit_logs: admin olmayan başka şubeye log yazamaz', async () => {
     { actorUid: 'm1', branchId: 'b1', createdAt: serverTimestamp() }));
 });
 
-test('branch_secrets yalnızca admin', async () => {
-  await assertFails(getDoc(doc(as('m1'), 'branch_secrets', 'b1')));
-  await assertSucceeds(getDoc(doc(as('admin'), 'branch_secrets', 'b1')));
-});
-
 // Uygulama akışları (AppViewModel.startShift/startBreak/endBreak/endShift) kurallarla çalışmalı
 test('uygulama akışı: vardiya aç, mola başlat/bitir, vardiyayı batch ile kapat', async () => {
   const db = as('g1');

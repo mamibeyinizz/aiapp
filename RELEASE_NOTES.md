@@ -8,11 +8,10 @@
 > yalnızca `role` alanı olan) kullanıcılar **giriş yapamaz**.
 
 ### Zorunlu yayın sırası
-1. **Kuru çalıştırma:** `cd tools/migrate-roles && npm install && GOOGLE_APPLICATION_CREDENTIALS=… node migrate.mjs --project <proje> --backfill-secrets`
+1. **Kuru çalıştırma:** `cd tools/migrate-roles && npm install && GOOGLE_APPLICATION_CREDENTIALS=… node migrate.mjs --project <proje>`
    → "ELLE KARAR GEREKEN" listesindeki kullanıcıların rolünü Console'dan elle belirleyin. `report-*.json` dosyasını saklayın (geri alma kaydı).
 2. **Uygula:** aynı komut + `--apply`. Ardından tekrar kuru çalıştırın; "otomatik düzeltilecek: 0" ve "ELLE KARAR: 0" görülmeli.
 3. **Kuralları deploy et:** `firebase deploy --only firestore:rules` (repodaki `firestore.rules`).
-   `branch_secrets` kuralı uygulamadan ÖNCE canlıda olmalı; yoksa şube ekleme / API anahtarı yenileme başarısız olur.
 4. **Uygulamayı yayınla.**
 
 Geri dönüş: kurallar Console → Rules → geçmiş sürümden geri alınabilir. Eski uygulama sürümü yeni kurallarla
@@ -22,5 +21,5 @@ müdürün vardiya geçmişi ekranında boş liste gösterir (branchId filtresi 
 - Rol tespiti kurallarla aynı; e-postaya bakarak admin tespiti kaldırıldı. Geçersiz rolde giriş reddedilir (yeni hata metni).
 - Duyuru gönderme penceresinde şubesi olan her kullanıcının (garson dahil) müdür sayılması düzeltildi.
 - Müdürün garson vardiya geçmişi sorgusu kendi şubesiyle sınırlandı.
-- Şube API anahtarı `SecureRandom` ile üretiliyor; `branches` + `branch_secrets`'a birlikte yazılıyor.
+- WordPress panelinin `hazirlaniyor/serviste/tamamlandi` durumları artık işlenmiş sayılıyor (canlı bug); durum etiketleri gösteriliyor.
 - Kullanılmayan kütüphaneler kaldırıldı (APK ~3 MB küçüldü), `Screens.kt` ekran dosyalarına bölündü (davranış aynı).

@@ -151,13 +151,6 @@ service cloud.firestore {
       );
     }
 
-    // ───────── branch_secrets ─────────
-    // branches.apiKey'in yeni yeri. Geçiş süresince uygulama iki yere birden yazar;
-    // site taşındıktan sonra branches.apiKey kaldırılacak (AUDIT.md: apiKey taşıma planı).
-    match /branch_secrets/{branchId} {
-      allow read, write: if isAdmin();
-    }
-
     // ───────── tables ─────────
     match /tables/{tableId} {
       allow read: if isAdmin() || (isStaff() && resource.data.branchId == myBranch());
