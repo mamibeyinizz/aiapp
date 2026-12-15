@@ -421,14 +421,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 context.startService(serviceIntent)
             }
-        } catch (e: Exception) {}
+        } catch (e: Exception) {
+            // Android 12+: arka plandan FGS başlatma yasak (ForegroundServiceStartNotAllowedException).
+            android.util.Log.w("AppViewModel", "Çağrı servisi başlatılamadı", e)
+        }
     }
 
     fun stopForegroundService() {
         try {
             val serviceIntent = Intent(context, CallsForegroundService::class.java)
             context.stopService(serviceIntent)
-        } catch (e: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("AppViewModel", "Çağrı servisi durdurulamadı", e)
+        }
     }
 
     private var currentBranchListener: ListenerRegistration? = null
