@@ -60,6 +60,7 @@ data class AddressDetails(
 object LocationUtils {
 
     private const val TAG = "LocationUtils"
+    private const val SINGLE_UPDATE_TIMEOUT_MS = 30_000L
 
     fun hasLocationPermission(context: Context): Boolean {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -206,19 +207,32 @@ object LocationUtils {
                     }
                 }
             } else {
-                @Suppress("DEPRECATION") // Yalnızca API < 30 dalı; yeni API (getCurrentLocation) yukarıda.
-                locationManager.requestSingleUpdate(
-                    provider,
-                    object : android.location.LocationListener {
-                        override fun onLocationChanged(location: Location) {
+                // API < 30: requestSingleUpdate'in zaman aşımı yok; konum hiç gelmezse callback hiç
+                // çağrılmıyordu. 30 sn sonra dinleyici kaldırılır ve hata/son konum döner.
+                val done = java.util.concurrent.atomic.AtomicBoolean(false)
+                val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                val listener = object : android.location.LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        if (done.compareAndSet(false, true)) {
+                            handler.removeCallbacksAndMessages(null)
                             onLocationObtained(location)
                         }
-                        override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {}
-                        override fun onProviderEnabled(p: String) {}
-                        override fun onProviderDisabled(p: String) {}
-                    },
-                    null
-                )
+                    }
+                    @Deprecated("API < 29")
+                    override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {}
+                    override fun onProviderEnabled(p: String) {}
+                    override fun onProviderDisabled(p: String) {}
+                }
+                @Suppress("DEPRECATION") // Yalnızca API < 30 dalı; yeni API (getCurrentLocation) yukarıda.
+                locationManager.requestSingleUpdate(provider, listener, android.os.Looper.getMainLooper())
+                handler.postDelayed({
+                    if (done.compareAndSet(false, true)) {
+                        try { locationManager.removeUpdates(listener) } catch (_: Exception) {}
+                        val fallback = lastKnown
+                        if (fallback != null) onLocationObtained(fallback)
+                        else onError("Gerçek cihaz GPS konumu alınamadı, lütfen açık bir alanda tekrar deneyin.")
+                    }
+                }, SINGLE_UPDATE_TIMEOUT_MS)
             }
         } catch (e: SecurityException) {
             onError("PERMISSION_DENIED")
