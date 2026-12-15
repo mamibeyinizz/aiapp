@@ -34,3 +34,5 @@ firestore-debug.log
 *-sa.json
 service-account*.json
 upload_certificate*
+*firebase-adminsdk*.json
+_indir/

@@ -90,11 +90,7 @@ firebase login --no-localhost      # çıkan linki tabletin tarayıcısında aç
 firebase use <proje-id>
 firebase deploy --only firestore:indexes
 ```
-Durum kontrolü (üçü de READY olana kadar birkaç dakikada bir tekrarlayın):
-```bash
-gcloud --version >/dev/null 2>&1 || echo "gcloud yok: Console'dan kontrol edin"
-```
-Console: Firebase → Firestore → **İndeksler** → üç `calls` indeksi **Etkin**. "Oluşturuluyor" iken kurallara/yayına geçmeyin.
+Durum kontrolü (Codespace'te gcloud yok): Firebase → Firestore → **İndeksler** → üç `calls` indeksi **Etkin**. "Oluşturuluyor" iken kurallara/yayına geçmeyin.
 
 Kurallar:
 ```bash
