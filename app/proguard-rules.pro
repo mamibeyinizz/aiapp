@@ -1,21 +1,54 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# QR Servis — R8 kuralları
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Stack trace'ler mapping.txt ile çözülebilsin (Play Console'a yüklenir).
+-keepattributes SourceFile,LineNumberTable,Signature,*Annotation*,InnerClasses,EnclosingMethod
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Kotlin metadata (reflection / data class bileşenleri)
+-keep class kotlin.Metadata { *; }
+-keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,KotlinMetadata
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Firestore modelleri. Bugün toObject/@PropertyName kullanılmıyor (belgeler elle okunuyor),
+# ama ileride toObject eklenirse alan adları korunmalı: sınıf + üye adları sabit.
+-keep class com.example.data.** { *; }
+-keepclassmembers class com.example.data.** {
+    <init>(...);
+    @com.google.firebase.firestore.PropertyName <methods>;
+    @com.google.firebase.firestore.PropertyName <fields>;
+}
+-keepclassmembers class * {
+    @com.google.firebase.firestore.PropertyName <methods>;
+    @com.google.firebase.firestore.PropertyName <fields>;
+    @com.google.firebase.firestore.DocumentId <fields>;
+    @com.google.firebase.firestore.ServerTimestamp <fields>;
+}
+
+# Firebase / Play Services kendi consumer kurallarını getirir; ek güvence:
+-keep class com.google.firebase.** { *; }
+-dontwarn com.google.firebase.**
+-keep class com.google.android.gms.** { *; }
+-dontwarn com.google.android.gms.**
+
+# Manifest'te adıyla geçen bileşenler (R8 zaten korur; açık olsun)
+-keep class com.example.service.** { *; }
+-keep class com.example.QrServisApp { *; }
+
+# MapLibre (JNI ile native koddan çağrılan sınıflar)
+-keep class org.maplibre.** { *; }
+-dontwarn org.maplibre.**
+-keep class com.mapbox.** { *; }
+-dontwarn com.mapbox.**
+
+# OkHttp/Okio (MapLibre bağımlılığı)
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+
+# Release'de Log çağrıları tamamen kaldırılsın (kütüphaneler dahil değil, yalnızca kod)
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
