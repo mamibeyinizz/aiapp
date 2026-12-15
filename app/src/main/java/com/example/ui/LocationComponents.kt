@@ -425,7 +425,7 @@ fun MapLocationPickerDialog(
         try {
             MapLibre.getInstance(context)
         } catch (e: Exception) {
-            android.util.Log.e("MapLocationPicker", "MapLibre.getInstance error: ${e.message}")
+            timber.log.Timber.tag("MapLocationPicker").e("MapLibre.getInstance error: ${e.message}")
         }
     }
 
@@ -469,7 +469,7 @@ fun MapLocationPickerDialog(
                 mapView.onStop()
                 mapView.onDestroy()
             } catch (e: Exception) {
-                android.util.Log.w("MapLocationPicker", "MapView cleanup error: ${e.message}")
+                timber.log.Timber.tag("MapLocationPicker").w("MapView cleanup error: ${e.message}")
             }
         }
     }
@@ -522,7 +522,7 @@ fun MapLocationPickerDialog(
     // Map initialization and click handling
     LaunchedEffect(mapView) {
         mapView.addOnDidFailLoadingMapListener { error ->
-            android.util.Log.e("MapLocationPicker", "MapLibre harita yükleme hatası: $error")
+            timber.log.Timber.tag("MapLocationPicker").e("MapLibre harita yükleme hatası: $error")
             mapLoadError = "Harita yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin."
         }
 

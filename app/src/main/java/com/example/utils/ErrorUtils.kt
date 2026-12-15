@@ -141,7 +141,7 @@ object ErrorUtils {
         try {
             action()
         } catch (e: Exception) {
-            android.util.Log.e("SafeUiAction", "Error during UI action: ${e.message}", e)
+            timber.log.Timber.tag("SafeUiAction").e(e, "Error during UI action: ${e.message}")
             if (context != null) {
                 val msg = errorMessage ?: parseError(e, "İşlem sırasında bir hata oluştu")
                 try {

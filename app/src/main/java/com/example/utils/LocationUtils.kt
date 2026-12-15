@@ -8,7 +8,6 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
-import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -88,13 +87,13 @@ object LocationUtils {
         val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
         if (!fineGranted && !coarseGranted) {
-            Log.w(TAG, "getCurrentLocation: Konum izni verilmemiş (ACCESS_FINE_LOCATION / ACCESS_COARSE_LOCATION).")
+            timber.log.Timber.tag(TAG).w("getCurrentLocation: Konum izni verilmemiş (ACCESS_FINE_LOCATION / ACCESS_COARSE_LOCATION).")
             onError("PERMISSION_DENIED")
             return
         }
 
         if (!isLocationEnabled(context)) {
-            Log.w(TAG, "getCurrentLocation: Cihaz konum servisi kapalı.")
+            timber.log.Timber.tag(TAG).w("getCurrentLocation: Cihaz konum servisi kapalı.")
             onError("LOCATION_DISABLED")
             return
         }
@@ -112,17 +111,17 @@ object LocationUtils {
             fusedClient.getCurrentLocation(priority, cts.token)
                 .addOnSuccessListener { location ->
                     if (location != null) {
-                        Log.d(TAG, "FusedLocationProviderClient konum aldı: lat=${location.latitude}, lng=${location.longitude}, acc=${location.accuracy}m")
+                        timber.log.Timber.tag(TAG).d("FusedLocationProviderClient konum aldı (acc=${location.accuracy}m)")
                         onLocationObtained(location)
                     } else {
                         // Fallback to fusedClient.lastLocation
                         fusedClient.lastLocation
                             .addOnSuccessListener { lastLoc ->
                                 if (lastLoc != null) {
-                                    Log.d(TAG, "FusedLocationProviderClient lastLocation kullandı: lat=${lastLoc.latitude}, lng=${lastLoc.longitude}")
+                                    timber.log.Timber.tag(TAG).d("FusedLocationProviderClient lastLocation kullandı")
                                     onLocationObtained(lastLoc)
                                 } else {
-                                    Log.d(TAG, "FusedLocationProviderClient null döndü, LocationManager fallback deneniyor.")
+                                    timber.log.Timber.tag(TAG).d("FusedLocationProviderClient null döndü, LocationManager fallback deneniyor.")
                                     fallbackToLocationManager(context, onLocationObtained, onError)
                                 }
                             }
@@ -132,14 +131,14 @@ object LocationUtils {
                     }
                 }
                 .addOnFailureListener { e ->
-                    Log.w(TAG, "FusedLocationProviderClient hatası: ${e.message}, LocationManager fallback yapılıyor.")
+                    timber.log.Timber.tag(TAG).w("FusedLocationProviderClient hatası: ${e.message}, LocationManager fallback yapılıyor.")
                     fallbackToLocationManager(context, onLocationObtained, onError)
                 }
         } catch (e: SecurityException) {
-            Log.e(TAG, "Güvenlik hatası: ${e.message}")
+            timber.log.Timber.tag(TAG).e("Güvenlik hatası: ${e.message}")
             onError("PERMISSION_DENIED")
         } catch (e: Exception) {
-            Log.w(TAG, "FusedLocation başlatılamadı (${e.message}), LocationManager fallback yapılıyor.")
+            timber.log.Timber.tag(TAG).w("FusedLocation başlatılamadı (${e.message}), LocationManager fallback yapılıyor.")
             fallbackToLocationManager(context, onLocationObtained, onError)
         }
     }
@@ -166,11 +165,11 @@ object LocationUtils {
             onError("PERMISSION_DENIED")
             return
         } catch (e: Exception) {
-            Log.w(TAG, "LocationManager lastKnown hata: ${e.message}")
+            timber.log.Timber.tag(TAG).w("LocationManager lastKnown hata: ${e.message}")
         }
 
         if (lastKnown != null && (System.currentTimeMillis() - lastKnown.time) < 3 * 60 * 1000) {
-            Log.d(TAG, "LocationManager son bilinen taze konum kullanıldı: ${lastKnown.latitude}, ${lastKnown.longitude}")
+            timber.log.Timber.tag(TAG).d("LocationManager son bilinen taze konum kullanıldı")
             onLocationObtained(lastKnown)
             return
         }
@@ -198,7 +197,7 @@ object LocationUtils {
                     context.mainExecutor
                 ) { location ->
                     if (location != null) {
-                        Log.d(TAG, "LocationManager getCurrentLocation başarılı: ${location.latitude}, ${location.longitude}")
+                        timber.log.Timber.tag(TAG).d("LocationManager getCurrentLocation başarılı")
                         onLocationObtained(location)
                     } else if (lastKnown != null) {
                         onLocationObtained(lastKnown)

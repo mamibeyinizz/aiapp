@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.google.firebase.auth.FirebaseAuth
@@ -23,7 +22,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         try {
-            Log.d("FCM", "New FCM token received: $token")
+            timber.log.Timber.tag("FCM").d("Yeni FCM token alındı")
             val prefs = getSharedPreferences("qr_servis_prefs", Context.MODE_PRIVATE)
             prefs.edit { putString("fcm_token", token) }
 
@@ -33,20 +32,20 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                     .document(currentUser.uid)
                     .update("fcmToken", token)
                     .addOnSuccessListener {
-                        Log.d("FCM", "FCM token updated in Firestore for user ${currentUser.uid}")
+                        timber.log.Timber.tag("FCM").d("FCM token Firestore'a yazıldı")
                     }
                     .addOnFailureListener { e ->
-                        Log.d("FCM", "Failed to update FCM token in Firestore: ${e.message}")
+                        timber.log.Timber.tag("FCM").d("Failed to update FCM token in Firestore: ${e.message}")
                     }
             }
         } catch (e: Exception) {
-            Log.d("FCM", "Error handling onNewToken: ${e.message}")
+            timber.log.Timber.tag("FCM").d("Error handling onNewToken: ${e.message}")
         }
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
-        Log.d("FCM", "Message received from: ${remoteMessage.from}")
+        timber.log.Timber.tag("FCM").d("FCM mesajı alındı")
 
         val rawRole = remoteMessage.data["senderRole"] ?: remoteMessage.data["source"] ?: ""
         val targetType = remoteMessage.data["targetType"] ?: ""

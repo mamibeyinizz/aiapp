@@ -223,7 +223,7 @@ class MainActivity : ComponentActivity() {
         try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
-            android.util.Log.w("MainActivity", "Bildirim ayarları açılamadı", e)
+            timber.log.Timber.tag("MainActivity").w(e, "Bildirim ayarları açılamadı")
         }
     }
 

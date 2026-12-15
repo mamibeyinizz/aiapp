@@ -20,7 +20,7 @@ class BootReceiver : BroadcastReceiver() {
                         context.startService(serviceIntent)
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("BootReceiver", "Failed to start service on boot", e)
+                    timber.log.Timber.tag("BootReceiver").e(e, "Failed to start service on boot")
                 }
             }
         }

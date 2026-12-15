@@ -108,10 +108,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val uiError = com.example.utils.UiError.from(error)
         val code = (error as? com.google.firebase.firestore.FirebaseFirestoreException)?.code
         if (code == com.google.firebase.firestore.FirebaseFirestoreException.Code.FAILED_PRECONDITION) {
-            android.util.Log.e("AppViewModel", "[$key] İndeks eksik. Oluşturma linki: " +
-                (com.example.utils.UiError.indexLink(error.message) ?: "(mesajda yok)") + " — ${error.message}", error)
+            timber.log.Timber.tag("AppViewModel").e(error, "[$key] İndeks eksik. Oluşturma linki: " +
+                (com.example.utils.UiError.indexLink(error.message) ?: "(mesajda yok)") + " — ${error.message}")
         } else {
-            android.util.Log.e("AppViewModel", "[$key] dinleyici hatası ($code): ${error.message}", error)
+            timber.log.Timber.tag("AppViewModel").e(error, "[$key] dinleyici hatası ($code): ${error.message}")
         }
         failedListeners[key] = uiError to restart
         _listenerError.value = pickListenerError()
@@ -470,7 +470,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         } catch (e: Exception) {
             // Android 12+: arka plandan FGS başlatma yasak (ForegroundServiceStartNotAllowedException).
-            android.util.Log.w("AppViewModel", "Çağrı servisi başlatılamadı", e)
+            timber.log.Timber.tag("AppViewModel").w(e, "Çağrı servisi başlatılamadı")
         }
     }
 
@@ -479,7 +479,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val serviceIntent = Intent(context, CallsForegroundService::class.java)
             context.stopService(serviceIntent)
         } catch (e: Exception) {
-            android.util.Log.w("AppViewModel", "Çağrı servisi durdurulamadı", e)
+            timber.log.Timber.tag("AppViewModel").w(e, "Çağrı servisi durdurulamadı")
         }
     }
 
@@ -1123,7 +1123,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 onSuccess(statusMessage)
             }
             .addOnFailureListener { e ->
-                android.util.Log.e("AppViewModel", "sendAnnouncement failed: ${e.message}", e)
+                timber.log.Timber.tag("AppViewModel").e(e, "sendAnnouncement failed: ${e.message}")
                 val detailedMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Firestore kayıt hatası"
                 onError(ErrorUtils.parseError(e, "Duyuru kaydedilemedi: $detailedMsg"))
             }
@@ -1154,7 +1154,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val availability = com.google.android.gms.common.GoogleApiAvailability.getInstance()
             val resultCode = availability.isGooglePlayServicesAvailable(context)
             if (resultCode != com.google.android.gms.common.ConnectionResult.SUCCESS) {
-                android.util.Log.d("FCM", "Google Play Services is not available ($resultCode), skipping FCM token update.")
+                timber.log.Timber.tag("FCM").d("Google Play Services is not available ($resultCode), skipping FCM token update.")
                 return
             }
 
@@ -1170,11 +1170,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 .update("fcmToken", token)
                         }
                     } else {
-                        android.util.Log.d("FCM", "FCM token not available in this environment: ${task.exception?.message}")
+                        timber.log.Timber.tag("FCM").d("FCM token not available in this environment: ${task.exception?.message}")
                     }
                 }
         } catch (e: Throwable) {
-            android.util.Log.d("FCM", "FCM not supported: ${e.message}")
+            timber.log.Timber.tag("FCM").d("FCM not supported: ${e.message}")
         }
     }
 

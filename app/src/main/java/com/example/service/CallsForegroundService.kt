@@ -66,7 +66,7 @@ class CallsForegroundService : Service() {
                 startForeground(NOTIFICATION_FOREGROUND_ID, persistentNotification)
             }
         } catch (e: Exception) {
-            android.util.Log.w("CallsFGS", "startForeground reddedildi", e)
+            timber.log.Timber.tag("CallsFGS").w(e, "startForeground reddedildi")
             stopSelf()
             return START_NOT_STICKY
         }

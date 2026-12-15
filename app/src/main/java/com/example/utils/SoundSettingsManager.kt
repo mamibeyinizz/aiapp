@@ -12,7 +12,6 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.util.Log
 import android.widget.Toast
 
 data class SoundOption(
@@ -121,7 +120,7 @@ object SoundSettingsManager {
         val soundUri: Uri? = option?.soundUri ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
         if (soundUri == null) {
-            Log.e("SoundSettingsManager", "soundUri null for soundId: $soundId")
+            timber.log.Timber.tag("SoundSettingsManager").e("soundUri null for soundId: $soundId")
             showToast(context, "Seçilen ses dosyası bulunamadı", Toast.LENGTH_SHORT)
             return
         }
@@ -131,7 +130,7 @@ object SoundSettingsManager {
 
             val ringtone = RingtoneManager.getRingtone(context, soundUri)
             if (ringtone == null) {
-                Log.e("SoundSettingsManager", "RingtoneManager.getRingtone returned null for uri $soundUri")
+                timber.log.Timber.tag("SoundSettingsManager").e("RingtoneManager.getRingtone returned null for uri $soundUri")
                 showToast(context, "Ses çalınamadı", Toast.LENGTH_SHORT)
                 return
             }
@@ -147,7 +146,7 @@ object SoundSettingsManager {
             activeRingtone = ringtone
             ringtone.play()
         } catch (e: Exception) {
-            Log.e("SoundSettingsManager", "Error in playSoundById for sound $soundId", e)
+            timber.log.Timber.tag("SoundSettingsManager").e(e, "Error in playSoundById for sound $soundId")
             showToast(context, "Ses çalınırken bir sorun oluştu", Toast.LENGTH_SHORT)
         }
     }
@@ -166,7 +165,7 @@ object SoundSettingsManager {
                 vibrateDevice(context)
             }
         } catch (e: Exception) {
-            Log.e("SoundSettingsManager", "Error in playSoundAndVibrateForCallType", e)
+            timber.log.Timber.tag("SoundSettingsManager").e(e, "Error in playSoundAndVibrateForCallType")
             showToast(context, "Bildirim testi sırasında hata oluştu", Toast.LENGTH_SHORT)
         }
     }
