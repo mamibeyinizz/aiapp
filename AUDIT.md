@@ -246,3 +246,17 @@ testi ve migrasyondaki `--backfill-secrets` kaldırıldı. Android'deki apiKey �
 | .github/workflows/keygen.yml (silindi; f278b39) | Keystore üretimi | Şifreler secrets'tan; ama **upload keystore'u base64 olarak workflow artifact'ına yüklüyordu** → public repoda indirilebilir durumdaydı. Upload key sıfırlanmalı |
 | .env.example:5 | Yer tutucu | Gerçek değer değil |
 Sabit şifre, .jks/.keystore/.p12/.env dosyası geçmişte bulunmadı.
+
+### Smoke testi (CI, run 49543629267)
+Release APK (R8 açık), API 34 emülatör: kurulum OK, açılış OK, 30 sn sonra crash=0 anr=0 fatal=0, giriş ekranı doğrulandı, ekran görüntüsü artifact `login-screen`. **Aşama 4 kapandı.**
+
+### Sahibin yapacakları (sırayla)
+1. GitHub → repo Settings → General → Danger Zone → Change visibility → Private.
+2. GitHub → Actions → eski run'lar → keygen artifact'ı olan run'ları sil (süresi dolmuş olabilir).
+3. Play Console → Uygulama → Test ve yayınla → Uygulama bütünlüğü → Uygulama imzalama → "Yükleme anahtarı sıfırlama isteği"; yeni .jks üret, `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD` GitHub secrets'ını güncelle.
+4. Google Cloud Console → API'ler ve Hizmetler → Kimlik bilgileri → Android anahtarı → Uygulama kısıtlaması: Android uygulamaları → paket `com.aistudio.qrservis.pqwtzm` + Play Console'daki **uygulama imzalama** SHA-1'i (+ debug SHA-1 gerekiyorsa); API kısıtlaması: yalnızca Firebase'in kullandıkları.
+5. Firebase Console → Authentication → Ayarlar → Kullanıcı işlemleri → "Kayıt olmayı etkinleştir" KAPALI (hesapları yalnızca admin/WP açıyor).
+6. Migrasyon: `node migrate.mjs` (kuru) → `--apply` → tekrar kuru (0 / 0).
+7. `firebase deploy --only firestore:indexes` → konsolda 3 indeks "Etkin" olana kadar bekle.
+8. `firebase deploy --only firestore:rules`.
+9. Uygulamayı yayınla; mapping.txt'yi (CI artifact `r8-mapping`) Play Console → Uygulama paketi gezgini → ilgili sürüm → Deobfuscation file'a yükle.
