@@ -326,6 +326,16 @@ class CallsForegroundService : Service() {
                 enableLights(true)
             }
             notificationManager.createNotificationChannel(announcementChannel)
+
+            // Sistem uyarıları (ör. Android 15 süre sınırı): varsayılan ses + titreşim.
+            val systemAlertsChannel = NotificationChannel(
+                CHANNEL_SYSTEM_ALERTS_ID,
+                "Sistem uyarıları",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                enableVibration(true)
+            }
+            notificationManager.createNotificationChannel(systemAlertsChannel)
         }
     }
 
@@ -342,10 +352,12 @@ class CallsForegroundService : Service() {
         )
         nm.notify(
             NOTIFICATION_TIMEOUT_ID,
-            NotificationCompat.Builder(this, CHANNEL_STATUS_ID)
+            NotificationCompat.Builder(this, CHANNEL_SYSTEM_ALERTS_ID)
                 .setContentTitle("Çağrı dinleme durdu")
                 .setContentText("Android arka plan süre sınırı doldu. Devam etmek için uygulamayı açın.")
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build()
@@ -368,6 +380,7 @@ class CallsForegroundService : Service() {
         const val CHANNEL_CALL_ID = "com.aistudio.qrservis.pqwtzm.cagri_kanali"
         const val CHANNEL_ANNOUNCEMENT_ID = "com.aistudio.qrservis.pqwtzm.duyuru_kanali"
         const val NOTIFICATION_FOREGROUND_ID = 9991
+        const val CHANNEL_SYSTEM_ALERTS_ID = "system_alerts"
         const val NOTIFICATION_TIMEOUT_ID = 9992
     }
 }
