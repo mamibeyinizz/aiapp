@@ -224,3 +224,25 @@ testi ve migrasyondaki `--backfill-secrets` kaldırıldı. Android'deki apiKey �
 
 **Aşama 3 KAPANDI.**
 
+
+## Aşama 4 — Güvenlik
+| Önem | Konu | Durum |
+|---|---|---|
+| Yüksek | allowBackup=true (rol, şube, FCM token yedeğe giriyordu) | Düzeltildi: allowBackup=false + backup/data_extraction kuralları tüm alanları hariç tutuyor |
+| Yüksek | Log: FCM token tam değer, UID, lat/lng logcat'te; release'de de basılıyordu | Düzeltildi: Timber, release'de Tree yok; hassas değerler mesajlardan çıkarıldı (debug'da da) |
+| Orta | R8 kapalı | Düzeltildi: minify + shrinkResources; mapping.txt CI artifact (14 gün). APK 56.7→44.7 MB, AAB 29.5→21.9 MB |
+| Orta | BootReceiver exported=true (sahte BOOT_COMPLETED ile servis başlatılabiliyordu) | Düzeltildi: exported=false |
+| Bilgi | Cleartext | Kapalı (targetSdk varsayılanı + açıkça usesCleartextTraffic=false); tüm adresler https |
+| Bilgi | REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (MainActivity, lint BatteryLife: Play politikası riski) | DOKUNULMADI — FCM geçişinde kalkacak |
+| Bilgi | WAKE_LOCK | Uygulama kodu kullanmıyor; firebase-messaging birleşik manifestte zaten ekliyor → kaldırmak etkisiz |
+| ŞÜPHELİ | Firebase Auth'un dışa açık GenericIdpActivity / RecaptchaActivity | Uygulama yalnızca e-posta/şifre kullanıyor; kaldırmak reCAPTCHA doğrulamasını kırabilir → dokunulmadı |
+| Bilgi | Diğer dışa açık bileşenler | MainActivity (launcher), FirebaseInstanceIdReceiver (c2dm.SEND izinli), RevocationBoundService, ProfileInstallReceiver (DUMP izinli) — kütüphane, beklenen |
+
+### Sır taraması (gitleaks 8.21.2, tüm branch'ler + geçmişteki zip içerikleri; değerler yazılmadı)
+| Dosya:satır | Tür | Not |
+|---|---|---|
+| app/google-services.json:18 (güncel ağaç + geçmiş) | Google/Firebase API anahtarı | İstemci anahtarı (APK'da zaten var), gizli değil ama **kısıtlanmalı** (paket + SHA-1) |
+| geçmişteki zip'lerde google-services.json:18 ve :37 | Google/Firebase API anahtarı | Aynı proje, ikinci istemci girdisi |
+| .github/workflows/keygen.yml (silindi; f278b39) | Keystore üretimi | Şifreler secrets'tan; ama **upload keystore'u base64 olarak workflow artifact'ına yüklüyordu** → public repoda indirilebilir durumdaydı. Upload key sıfırlanmalı |
+| .env.example:5 | Yer tutucu | Gerçek değer değil |
+Sabit şifre, .jks/.keystore/.p12/.env dosyası geçmişte bulunmadı.
