@@ -93,6 +93,44 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _calls = MutableStateFlow<List<Call>>(emptyList())
     val calls: StateFlow<List<Call>> = _calls
 
+    // --- Dinleyici hataları (tek model: UiError) ---
+    private val _listenerError = MutableStateFlow<com.example.utils.UiError?>(null)
+    val listenerError: StateFlow<com.example.utils.UiError?> = _listenerError
+    private val failedListeners = linkedMapOf<String, Pair<com.example.utils.UiError, (() -> Unit)?>>()
+
+    /** restart null ise dinleyici çağıranın elinde; "Tekrar dene" yalnızca hatayı temizler. */
+    private fun reportListenerError(key: String, error: Exception, restart: (() -> Unit)?) {
+        val uiError = com.example.utils.UiError.from(error)
+        val code = (error as? com.google.firebase.firestore.FirebaseFirestoreException)?.code
+        if (code == com.google.firebase.firestore.FirebaseFirestoreException.Code.FAILED_PRECONDITION) {
+            android.util.Log.e("AppViewModel", "[$key] İndeks eksik. Oluşturma linki: " +
+                (com.example.utils.UiError.indexLink(error.message) ?: "(mesajda yok)") + " — ${error.message}", error)
+        } else {
+            android.util.Log.e("AppViewModel", "[$key] dinleyici hatası ($code): ${error.message}", error)
+        }
+        failedListeners[key] = uiError to restart
+        _listenerError.value = pickListenerError()
+    }
+
+    private fun clearListenerError(key: String) {
+        if (failedListeners.remove(key) != null) _listenerError.value = pickListenerError()
+    }
+
+    // Öncelik: izin > diğer > ağ
+    private fun pickListenerError(): com.example.utils.UiError? {
+        val errs = failedListeners.values.map { it.first }
+        return errs.firstOrNull { it is com.example.utils.UiError.Permission }
+            ?: errs.firstOrNull { it is com.example.utils.UiError.Other }
+            ?: errs.firstOrNull()
+    }
+
+    fun retryFailedListeners() {
+        val restarts = failedListeners.values.mapNotNull { it.second }.distinct()
+        failedListeners.clear()
+        _listenerError.value = null
+        restarts.forEach { it() }
+    }
+
     private val prefs by lazy { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
 
     private val _clearedNotificationTimestamp = MutableStateFlow(
@@ -252,7 +290,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .whereEqualTo("garsonUid", uid)
             .whereEqualTo("durum", "acik")
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
+                if (error != null) { reportListenerError("shift", error, { shiftListenerRegistration?.remove(); shiftListenerRegistration = null; listenShiftForUser(uid) }); return@addSnapshotListener }
+                if (snapshot == null) return@addSnapshotListener
+                clearListenerError("shift")
                 if (!snapshot.isEmpty) {
                     val doc = snapshot.documents[0]
                     val shift = Shift(
@@ -294,7 +334,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         activeShiftBreaksListener = db.collection("shifts").document(shiftId)
             .collection("molalar")
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
+                if (error != null) { reportListenerError("shiftBreaks", error, { listenActiveShiftBreaks(shiftId) }); return@addSnapshotListener }
+                if (snapshot == null) return@addSnapshotListener
+                clearListenerError("shiftBreaks")
                 val list = snapshot.documents.map { doc ->
                     ShiftBreak(
                         id = doc.id,
@@ -443,7 +485,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         currentBranchListener?.remove()
         currentBranchListener = db.collection("branches").document(branchId)
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
+                if (error != null) { reportListenerError("currentBranch", error, { listenToCurrentBranch(branchId) }); return@addSnapshotListener }
+                if (snapshot == null || !snapshot.exists()) return@addSnapshotListener
+                clearListenerError("currentBranch")
                 _currentBranch.value = Branch(
                     id = snapshot.id,
                     ad = snapshot.getString("ad") ?: "",
@@ -461,6 +505,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun clearAllListeners() {
+        failedListeners.clear()
+        _listenerError.value = null
         activeListeners.forEach { it.remove() }
         activeListeners.clear()
         callsListenerRegistration?.remove()
@@ -489,7 +535,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val branchesListener = db.collection("branches")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .addSnapshotListener { snapshots, error ->
-                    if (error != null || snapshots == null) return@addSnapshotListener
+                    if (error != null) { reportListenerError("role", error, { setupListenersForRole(role, branchId) }); return@addSnapshotListener }
+                    if (snapshots == null) return@addSnapshotListener
+                    clearListenerError("role")
                     val list = snapshots.documents.map { doc ->
                         Branch(
                             id = doc.id,
@@ -512,7 +560,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // Listen to all users so Admin can see personnel counts per branch
             val usersListener = db.collection("users")
                 .addSnapshotListener { snapshots, error ->
-                    if (error != null || snapshots == null) return@addSnapshotListener
+                    if (error != null) { reportListenerError("role", error, { setupListenersForRole(role, branchId) }); return@addSnapshotListener }
+                    if (snapshots == null) return@addSnapshotListener
+                    clearListenerError("role")
                     val list = snapshots.documents.map { doc ->
                         User(
                             uid = doc.id,
@@ -534,7 +584,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val tablesListener = db.collection("tables")
                 .whereEqualTo("branchId", branchId)
                 .addSnapshotListener { snapshots, error ->
-                    if (error != null || snapshots == null) return@addSnapshotListener
+                    if (error != null) { reportListenerError("role", error, { setupListenersForRole(role, branchId) }); return@addSnapshotListener }
+                    if (snapshots == null) return@addSnapshotListener
+                    clearListenerError("role")
                     val list = snapshots.documents.map { doc ->
                         Table(
                             id = doc.id,
@@ -552,7 +604,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 .whereEqualTo("branchId", branchId)
                 .whereEqualTo("rol", "garson")
                 .addSnapshotListener { snapshots, error ->
-                    if (error != null || snapshots == null) return@addSnapshotListener
+                    if (error != null) { reportListenerError("role", error, { setupListenersForRole(role, branchId) }); return@addSnapshotListener }
+                    if (snapshots == null) return@addSnapshotListener
+                    clearListenerError("role")
                     val list = snapshots.documents.map { doc ->
                         User(
                             uid = doc.id,
@@ -585,11 +639,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val listener = db.collection("calls")
             .whereEqualTo("branchId", branchId)
             .addSnapshotListener { snapshots, error ->
-                if (error != null) {
-                    android.util.Log.e("AppViewModel", "Calls listener failed: ${error.message}", error)
-                    return@addSnapshotListener
-                }
+                if (error != null) { reportListenerError("calls", error, { startCallsListener(branchId) }); return@addSnapshotListener }
                 if (snapshots == null) return@addSnapshotListener
+                clearListenerError("calls")
 
                 val list = snapshots.documents.map { doc ->
                     @Suppress("UNCHECKED_CAST")
@@ -742,11 +794,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         announcementsListenerRegistration = query.addSnapshotListener { snapshots, error ->
-            if (error != null) {
-                android.util.Log.e("AppViewModel", "Branch announcements listener error: ${error.message}", error)
-                return@addSnapshotListener
-            }
+            if (error != null) { reportListenerError("announcements", error, { startAnnouncementsListener(branchId) }); return@addSnapshotListener }
             if (snapshots == null) return@addSnapshotListener
+            clearListenerError("announcements")
 
             branchAnnouncementsMap.clear()
             for (doc in snapshots.documents) {
@@ -762,11 +812,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 .whereEqualTo("targetUserUid", currentUid)
                 .whereEqualTo("active", true)
                 .addSnapshotListener { snapshots, error ->
-                    if (error != null) {
-                        android.util.Log.e("AppViewModel", "Direct user announcements listener error: ${error.message}", error)
-                        return@addSnapshotListener
-                    }
+                    if (error != null) { reportListenerError("announcements", error, { startAnnouncementsListener(branchId) }); return@addSnapshotListener }
                     if (snapshots == null) return@addSnapshotListener
+                    clearListenerError("announcements")
 
                     for (doc in snapshots.documents) {
                         val announcement = parseAnnouncementDoc(doc)
@@ -780,7 +828,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 .whereEqualTo("targetUserId", currentUid)
                 .whereEqualTo("active", true)
                 .addSnapshotListener { snapshots, error ->
-                    if (error != null || snapshots == null) return@addSnapshotListener
+                    if (error != null) { reportListenerError("announcements", error, { startAnnouncementsListener(branchId) }); return@addSnapshotListener }
+                    if (snapshots == null) return@addSnapshotListener
+                    clearListenerError("announcements")
                     for (doc in snapshots.documents) {
                         val announcement = parseAnnouncementDoc(doc)
                         directAnnouncementsMap[announcement.id] = announcement
@@ -793,7 +843,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 .whereEqualTo("senderUid", currentUid)
                 .whereEqualTo("active", true)
                 .addSnapshotListener { snapshots, error ->
-                    if (error != null || snapshots == null) return@addSnapshotListener
+                    if (error != null) { reportListenerError("announcements", error, { startAnnouncementsListener(branchId) }); return@addSnapshotListener }
+                    if (snapshots == null) return@addSnapshotListener
+                    clearListenerError("announcements")
                     for (doc in snapshots.documents) {
                         val announcement = parseAnnouncementDoc(doc)
                         directAnnouncementsMap[announcement.id] = announcement
@@ -1064,7 +1116,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(50)
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
+                if (error != null) { reportListenerError("auditLogs", error, { startAuditLogsListener(branchId) }); return@addSnapshotListener }
+                if (snapshot == null) return@addSnapshotListener
+                clearListenerError("auditLogs")
                 val list = snapshot.documents.map { doc ->
                     AuditLog(
                         id = doc.id,
@@ -1307,7 +1361,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         branchUsersListener = db.collection("users")
             .whereEqualTo("branchId", branchId)
             .addSnapshotListener { snapshots, error ->
-                if (error != null || snapshots == null) return@addSnapshotListener
+                if (error != null) { reportListenerError("branchUsers", error, { listenToBranchUsers(branchId) }); return@addSnapshotListener }
+                if (snapshots == null) return@addSnapshotListener
+                clearListenerError("branchUsers")
                 val list = snapshots.documents.map { doc ->
                     User(
                         uid = doc.id,
@@ -1968,7 +2024,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .whereEqualTo("branchId", branchId)
             .whereEqualTo("durum", "acik")
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
+                if (error != null) { reportListenerError("branchActiveShifts", error, { startBranchActiveShiftsListener(branchId) }); return@addSnapshotListener }
+                if (snapshot == null) return@addSnapshotListener
+                clearListenerError("branchActiveShifts")
                 val map = mutableMapOf<String, Shift>()
                 for (doc in snapshot.documents) {
                     val garsonUid = doc.getString("garsonUid") ?: ""
@@ -2001,7 +2059,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .whereEqualTo("branchId", branchId)
             .whereEqualTo("rol", "garson")
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
+                if (error != null) { reportListenerError("waiters:$branchId", error, null); return@addSnapshotListener }
+                if (snapshot == null) return@addSnapshotListener
+                clearListenerError("waiters:$branchId")
                 val list = snapshot.documents.map { doc ->
                     User(
                         uid = doc.id,
@@ -2029,7 +2089,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             else baseQuery.whereEqualTo("branchId", _userBranchId.value)
         return shiftsQuery
             .addSnapshotListener { snapshot, error ->
-                if (error != null || snapshot == null) return@addSnapshotListener
+                if (error != null) { reportListenerError("garsonShifts:$garsonUid", error, null); return@addSnapshotListener }
+                if (snapshot == null) return@addSnapshotListener
+                clearListenerError("garsonShifts:$garsonUid")
                 val shifts = snapshot.documents.map { doc ->
                     Shift(
                         id = doc.id,

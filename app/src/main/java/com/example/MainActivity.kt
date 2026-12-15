@@ -114,6 +114,16 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
+                            // Firestore dinleyici hatası (izin / ağ / diğer)
+                            val listenerError by viewModel.listenerError.collectAsStateWithLifecycle()
+                            val currentListenerError = listenerError
+                            if (currentListenerError != null && userRole.isNotEmpty()) {
+                                ListenerErrorBanner(
+                                    error = currentListenerError,
+                                    onRetry = { viewModel.retryFailedListeners() }
+                                )
+                            }
+
                             // Router based on User Role State
                             AnimatedContent(
                                 targetState = userRole,
@@ -180,6 +190,42 @@ class MainActivity : ComponentActivity() {
                 context.startActivity(intent)
             } catch (ex: Exception) {
                 Toast.makeText(context, "Pil ayarlarına gidilemedi, lütfen manuel olarak muaf tutun.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
+
+@Composable
+fun ListenerErrorBanner(error: com.example.utils.UiError, onRetry: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(12.dp)
+            .testTag("listener_error_banner"),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderColor),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = error.message,
+                color = TextPrimary,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f)
+            )
+            if (error.retryable) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover)
+                ) {
+                    Text(text = com.example.utils.UiError.RETRY_LABEL, fontSize = 12.sp)
+                }
             }
         }
     }
