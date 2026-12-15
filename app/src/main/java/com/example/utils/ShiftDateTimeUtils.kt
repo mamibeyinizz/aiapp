@@ -91,7 +91,7 @@ object ShiftDateTimeUtils {
 
         if (end == null) {
             return if (isOpen) {
-                val liveDuration = if (currentMs != null) {
+                val liveDuration = if (currentMs != null && currentMs >= startDate.time) {
                     formatLiveDuration(start, currentMs)
                 } else {
                     "Devam ediyor"
@@ -218,8 +218,10 @@ object ShiftDateTimeUtils {
         val startStr = sdfDate.format(startDate)
 
         if (breakEnd == null) {
-            return if (currentMs != null) {
-                val liveDiffMs = (currentMs - startDate.time).coerceAtLeast(0L)
+            // Cihaz saati sunucudan geride (negatif süre): süre gösterilmez, açık vardiya/mola
+            // durum metinleriyle tutarlı olarak yalnızca "Devam ediyor".
+            return if (currentMs != null && currentMs > startDate.time) {
+                val liveDiffMs = currentMs - startDate.time
                 if (liveDiffMs > 24 * 3600 * 1000L) {
                     "$startStr → Veri eksik"
                 } else {

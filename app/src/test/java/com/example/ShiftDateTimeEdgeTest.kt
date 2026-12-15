@@ -86,8 +86,11 @@ class ShiftDateTimeEdgeTest {
         assertEquals("2 Eylül · 23:50 → 3 Eylül · 00:10 (20 dakika)", ShiftDateTimeUtils.formatBreakDisplay(s, e))
         val tooLong = Timestamp(Date(s.toDate().time + 24 * 3600 * 1000L + 1))
         assertEquals("2 Eylül · 23:50 → Veri eksik", ShiftDateTimeUtils.formatBreakDisplay(s, tooLong))
-        // Açık mola, saat kayması: negatif süre 0'a sabitleniyor
-        assertEquals("2 Eylül · 23:50 → Devam ediyor (0 saniye)",
+        // Açık mola, saat kayması: süre yok, durum metniyle tutarlı
+        assertEquals("2 Eylül · 23:50 → Devam ediyor",
             ShiftDateTimeUtils.formatBreakDisplay(s, null, s.toDate().time - 10_000))
+        // Açık vardiya, saat kayması: "Veri eksik" yerine "Devam ediyor"
+        assertEquals("Devam ediyor",
+            ShiftDateTimeUtils.formatShiftTimes(s, null, isOpen = true, currentMs = s.toDate().time - 10_000).durationStr)
     }
 }
