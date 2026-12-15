@@ -189,7 +189,7 @@ uygulamanın vardiya→mola→batch kapanış akışı). Çalıştırma: `cd fir
 ### apiKey → branch_secrets taşıması: DURDURULDU (revert edildi)
 WordPress `branches`'ı hiç okumuyor, `branches.apiKey`'i kullanmıyor. Taşıma commit'i revert edildi; `branch_secrets` kuralı,
 testi ve migrasyondaki `--backfill-secrets` kaldırıldı. Android'deki apiKey üretme/gösterme/yenileme kodu
-"kullanılmıyor olabilir" diye işaretlendi; qr-menu-license-server doğrulaması bekleniyor. Not: revert ile `SecureRandom` de geri alındı.
+"kullanılmıyor olabilir" diye işaretlendi; 3 public depoda kullanılmıyor; private depolar doğrulanınca silinecek. Not: revert ile `SecureRandom` de geri alındı.
 
 ## Canlı bug düzeltmeleri
 | Önem | Dosya | Sorun | Durum |

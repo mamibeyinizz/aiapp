@@ -443,7 +443,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     id = snapshot.id,
                     ad = snapshot.getString("ad") ?: "",
                     slug = snapshot.getString("slug") ?: "",
-                    // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
+                    // ŞÜPHELİ: apiKey 3 public depoda (license-server, anasite, qr-menu-suite) kullanılmıyor; private depolar doğrulanınca özellik silinecek.
                     apiKey = snapshot.getString("apiKey") ?: "",
                     lat = snapshot.getDouble("lat"),
                     lng = snapshot.getDouble("lng"),
@@ -490,7 +490,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             id = doc.id,
                             ad = doc.getString("ad") ?: "",
                             slug = doc.getString("slug") ?: "",
-                            // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
+                            // ŞÜPHELİ: apiKey 3 public depoda (license-server, anasite, qr-menu-suite) kullanılmıyor; private depolar doğrulanınca özellik silinecek.
                             apiKey = doc.getString("apiKey") ?: "",
                             lat = doc.getDouble("lat"),
                             lng = doc.getDouble("lng"),
@@ -1109,7 +1109,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             return@addOnSuccessListener
                         }
 
-                        // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
+                        // ŞÜPHELİ: apiKey 3 public depoda (license-server, anasite, qr-menu-suite) kullanılmıyor; private depolar doğrulanınca özellik silinecek.
                         val apiKey = generateApiKey()
 
                         val branchData = hashMapOf(
@@ -1228,7 +1228,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val newKey = generateApiKey()
-        // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
+        // ŞÜPHELİ: apiKey 3 public depoda (license-server, anasite, qr-menu-suite) kullanılmıyor; private depolar doğrulanınca özellik silinecek.
         db.collection("branches").document(branchId).update("apiKey", newKey)
             .addOnSuccessListener {
                 logAuditEvent(branchId, "API Anahtarı Yenilendi", "API anahtarı yönetici tarafından yenilendi.")
