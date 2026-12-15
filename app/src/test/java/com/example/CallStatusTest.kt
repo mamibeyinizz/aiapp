@@ -34,4 +34,11 @@ class CallStatusTest {
         assertEquals("Bilinmiyor", CallStatus.label(null))
         assertEquals("x", CallStatus.label("x"))
     }
+
+    @Test fun canliPencereSaatBasinaYuvarlanir() {
+        val h = 3_600_000L
+        val now = 100 * h + 1_234_567
+        org.junit.Assert.assertEquals(76 * h, CallStatus.liveWindowStartMs(now))
+        org.junit.Assert.assertEquals(CallStatus.liveWindowStartMs(now), CallStatus.liveWindowStartMs(now + 1000))
+    }
 }

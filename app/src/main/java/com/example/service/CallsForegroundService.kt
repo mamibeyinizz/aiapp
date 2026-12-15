@@ -86,7 +86,7 @@ class CallsForegroundService : Service() {
         val db = FirebaseFirestore.getInstance()
         // Son 24 saat (createdAt). Eskiden şubenin tüm çağrı geçmişi okunuyordu.
         // İndeks: calls (branchId ASC, createdAt ASC).
-        val since = com.google.firebase.Timestamp(java.util.Date(System.currentTimeMillis() - 24 * 60 * 60 * 1000L))
+        val since = com.google.firebase.Timestamp(java.util.Date(CallStatus.liveWindowStartMs()))
         listenerRegistration = db.collection("calls")
             .whereEqualTo("branchId", branchId)
             .whereGreaterThanOrEqualTo("createdAt", since)

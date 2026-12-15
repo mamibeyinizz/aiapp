@@ -23,6 +23,16 @@ object CallStatus {
     /** Geçmiş ekranında gösterilenler (sorguda whereIn ile). */
     val HANDLED: Set<String> = PROCESSED + IPTAL
 
+    /**
+     * Canlı dinleme penceresinin başlangıcı: şimdi−24 saat, saat başına yuvarlanmış.
+     * Ekran (AppViewModel) ve CallsForegroundService aynı sorguyu aynı Firestore örneğinde
+     * açtığında SDK tek bir dinleme hedefi kullanır; ms farkıyla iki ayrı hedef (çift okuma) olurdu.
+     */
+    fun liveWindowStartMs(nowMs: Long = System.currentTimeMillis()): Long {
+        val hour = 60 * 60 * 1000L
+        return ((nowMs - 24 * hour) / hour) * hour
+    }
+
     fun isPending(durum: String?): Boolean = durum == BEKLIYOR
     fun isProcessed(durum: String?): Boolean = durum in PROCESSED
     fun isCancelled(durum: String?): Boolean = durum == IPTAL

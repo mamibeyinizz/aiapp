@@ -50,7 +50,6 @@ data class ApprovedCallInfo(
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
-        const val LIVE_CALLS_WINDOW_MS = 24 * 60 * 60 * 1000L
         const val CALL_HISTORY_PAGE_SIZE = 50L
     }
 
@@ -642,7 +641,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         callsListenerRegistration?.remove()
 
         // Son 24 saat (createdAt; WordPress de createdAt yazıyor). İndeks: calls (branchId, createdAt).
-        val since = Timestamp(java.util.Date(System.currentTimeMillis() - LIVE_CALLS_WINDOW_MS))
+        val since = Timestamp(java.util.Date(CallStatus.liveWindowStartMs()))
         val listener = db.collection("calls")
             .whereEqualTo("branchId", branchId)
             .whereGreaterThanOrEqualTo("createdAt", since)
