@@ -1110,9 +1110,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         }
 
                         // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
-                        // Generate 32-character random alphanumeric apiKey
-                        val charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-                        val apiKey = (1..32).map { charset.random() }.joinToString("")
+                        val apiKey = generateApiKey()
 
                         val branchData = hashMapOf(
                             "ad" to cleanName,
@@ -1213,6 +1211,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Şube durumu güncellenemedi.")) }
     }
 
+    // 32 karakter alfanümerik; kriptografik rastgelelik (kotlin.random tahmin edilebilir).
+    private fun generateApiKey(): String {
+        val charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+        val rnd = java.security.SecureRandom()
+        return (1..32).map { charset[rnd.nextInt(charset.length)] }.joinToString("")
+    }
+
     fun renewApiKey(branchId: String, onSuccess: (String) -> Unit, onError: (String) -> Unit) {
         if (_userRole.value != "admin") {
             onError("Bu ayarı değiştirme yetkiniz yok.")
@@ -1222,8 +1227,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             onError("Şube ID bulunamadı.")
             return
         }
-        val charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-        val newKey = (1..32).map { charset.random() }.joinToString("")
+        val newKey = generateApiKey()
         // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
         db.collection("branches").document(branchId).update("apiKey", newKey)
             .addOnSuccessListener {
