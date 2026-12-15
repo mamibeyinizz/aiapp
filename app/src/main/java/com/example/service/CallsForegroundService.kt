@@ -1,5 +1,8 @@
 package com.example.service
 
+import com.example.utils.CallStatus
+import com.example.utils.safeString
+import com.example.utils.safeTimestamp
 import android.app.*
 import android.content.Context
 import android.content.Intent
@@ -81,10 +84,10 @@ class CallsForegroundService : Service() {
                 for (dc in snapshots.documentChanges) {
                     val doc = dc.document
                     val callId = doc.id
-                    val masaNo = doc.getString("masaNo") ?: ""
-                    val tip = doc.getString("tip") ?: ""
-                    val durum = doc.getString("durum") ?: ""
-                    val createdAt = doc.getTimestamp("createdAt")
+                    val masaNo = doc.safeString("masaNo") ?: ""
+                    val tip = doc.safeString("tip") ?: ""
+                    val durum = doc.safeString("durum") ?: ""
+                    val createdAt = doc.safeTimestamp("createdAt")
 
                     @Suppress("UNCHECKED_CAST")
                     val itemsList = doc.get("items") as? List<Map<String, Any>>
@@ -98,14 +101,17 @@ class CallsForegroundService : Service() {
 
                     when (dc.type) {
                         DocumentChange.Type.ADDED -> {
-                            if (durum == "bekliyor" && isNew) {
+                            if (CallStatus.isPending(durum) && isNew) {
                                 showCallNotification(callId, masaNo, tip, itemCount)
                             }
                         }
                         DocumentChange.Type.MODIFIED -> {
-                            if (durum == "onaylandi") {
+                            // Bekliyor dışındaki her durumda (onaylandi, WP'nin hazirlaniyor/serviste/
+                            // tamamlandi'si, iptal) çağrı bildirimi kaldırılır. Eskiden yalnızca
+                            // onaylandi'de kalkıyordu; WP'den işlenen çağrıların bildirimi asılı kalıyordu.
+                            if (!CallStatus.isPending(durum)) {
                                 cancelCallNotification(callId)
-                            } else if (durum == "bekliyor" && !activeNotifications.contains(callId) && isNew) {
+                            } else if (!activeNotifications.contains(callId) && isNew) {
                                 showCallNotification(callId, masaNo, tip, itemCount)
                             }
                         }

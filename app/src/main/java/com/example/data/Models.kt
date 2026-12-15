@@ -47,7 +47,7 @@ data class Call(
     val branchId: String = "",
     val masaNo: String = "",
     val tip: String = "", // "garson", "hesap", "siparis"
-    val durum: String = "", // "bekliyor", "onaylandi", "iptal"
+    val durum: String = "", // utils/CallStatus: bekliyor, onaylandi, hazirlaniyor, serviste, tamamlandi, iptal
     val onaylayanUid: String = "",
     val onaylayanAd: String = "",
     val createdAt: Timestamp? = null,

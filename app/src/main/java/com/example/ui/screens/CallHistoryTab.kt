@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.utils.CallStatus
 import com.example.utils.FormatUtils
 
 import androidx.compose.animation.*
@@ -114,7 +115,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
 
     val historyCalls = remember(calls, rangeStartMs, rangeEndMs) {
         calls.filter { call ->
-            (call.durum == "onaylandi" || call.durum == "iptal") && run {
+            CallStatus.isHandled(call.durum) && run {
                 val ts = call.iptalAt?.toDate()?.time ?: call.onaylandiAt?.toDate()?.time ?: call.createdAt?.toDate()?.time ?: 0L
                 ts in rangeStartMs..rangeEndMs
             }
@@ -213,7 +214,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 items(historyCalls, key = { it.id }) { call ->
-                    val isCancelled = call.durum == "iptal"
+                    val isCancelled = CallStatus.isCancelled(call.durum)
                     val isSiparis = call.tip == "siparis"
                     val isHesap = call.tip == "hesap"
 
@@ -338,7 +339,8 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                                         }
                                     } else {
                                         Text(
-                                            text = "$personName onayladı — $tarihSaatStr",
+                                            text = if (call.durum == CallStatus.ONAYLANDI) "$personName onayladı — $tarihSaatStr"
+                                                else "${CallStatus.label(call.durum)} — $tarihSaatStr",
                                             color = TextSecondary,
                                             fontSize = 12.sp
                                         )

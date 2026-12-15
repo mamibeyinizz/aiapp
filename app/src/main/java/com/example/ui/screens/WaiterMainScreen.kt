@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.utils.CallStatus
 import com.example.utils.FormatUtils
 import com.example.utils.ShiftDateTimeUtils
 
@@ -299,7 +300,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
             val isMyAction = (call.onaylayanUid == currentUid ||
                     (call.onaylayanAd.isNotEmpty() && call.onaylayanAd == currentAd) ||
                     (call.iptalEdenAd.isNotEmpty() && call.iptalEdenAd == currentAd))
-            val isHandled = call.durum == "onaylandi" || call.durum == "iptal"
+            val isHandled = CallStatus.isHandled(call.durum)
             if (!isMyAction || !isHandled) return@filter false
 
             if (filterType == 1) {
@@ -376,7 +377,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 items(myCalls, key = { it.id }) { call ->
-                    val isApproved = call.durum == "onaylandi"
+                    val isApproved = CallStatus.isProcessed(call.durum)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -426,7 +427,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                                 }
 
                                 Text(
-                                    text = if (isApproved) "✓ Onaylandı" else "✕ İptal",
+                                    text = if (isApproved) "✓ ${CallStatus.label(call.durum)}" else "✕ İptal",
                                     color = if (isApproved) StatusGreen else StatusRed,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold

@@ -1,0 +1,53 @@
+package com.example.utils
+
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentSnapshot
+
+/**
+ * calls.durum değerleri — tek kaynak.
+ * Android yalnızca bekliyor -> onaylandi / iptal yazar. WordPress servis paneli (Admin SDK)
+ * bekliyor -> hazirlaniyor -> serviste -> tamamlandi (+ iptal) yazar; geri dönüşler
+ * hazirlaniyor -> bekliyor ve serviste -> hazirlaniyor olabilir.
+ */
+object CallStatus {
+    const val BEKLIYOR = "bekliyor"
+    const val ONAYLANDI = "onaylandi"
+    const val HAZIRLANIYOR = "hazirlaniyor"
+    const val SERVISTE = "serviste"
+    const val TAMAMLANDI = "tamamlandi"
+    const val IPTAL = "iptal"
+
+    /** "İşleme alınmış" sayılan durumlar (eskiden yalnızca onaylandi kontrol ediliyordu). */
+    val PROCESSED: Set<String> = setOf(ONAYLANDI, HAZIRLANIYOR, SERVISTE, TAMAMLANDI)
+
+    fun isPending(durum: String?): Boolean = durum == BEKLIYOR
+    fun isProcessed(durum: String?): Boolean = durum in PROCESSED
+    fun isCancelled(durum: String?): Boolean = durum == IPTAL
+    /** Garsonun önünden kalkmış (işleme alınmış veya iptal). */
+    fun isHandled(durum: String?): Boolean = isProcessed(durum) || isCancelled(durum)
+
+    fun label(durum: String?): String = when (durum) {
+        BEKLIYOR -> "Bekliyor"
+        ONAYLANDI -> "Onaylandı"
+        HAZIRLANIYOR -> "Hazırlanıyor"
+        SERVISTE -> "Serviste"
+        TAMAMLANDI -> "Tamamlandı"
+        IPTAL -> "İptal"
+        null, "" -> "Bilinmiyor"
+        else -> durum
+    }
+}
+
+/**
+ * Tip güvenli okuma: WordPress (Admin SDK) bazı alanları farklı tipte yazabiliyor
+ * (ör. onaylayanUid = WP kullanıcı ID'si, sayı olabilir). getString()/getTimestamp()
+ * yanlış tipte RuntimeException fırlatır ve snapshot listener içinde uygulamayı çökertir.
+ */
+fun DocumentSnapshot.safeString(field: String): String? = when (val v = get(field)) {
+    null -> null
+    is String -> v
+    is Number, is Boolean -> v.toString()
+    else -> null
+}
+
+fun DocumentSnapshot.safeTimestamp(field: String): Timestamp? = get(field) as? Timestamp

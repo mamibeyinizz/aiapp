@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.utils.CallStatus
 import com.example.utils.FormatUtils
 import com.example.utils.ShiftDateTimeUtils
 
@@ -95,7 +96,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
     // Filter calls: approved or cancelled calls disappear 120 seconds after action OR if cleared by manager
     val visibleCalls = remember(calls, currentTime, clearedTs) {
         calls.filter { call ->
-            if (call.durum == "onaylandi") {
+            if (CallStatus.isProcessed(call.durum)) {
                 val onayAtMs = call.onaylandiAt?.toDate()?.time ?: call.createdAt?.toDate()?.time ?: 0L
                 if (clearedTs > 0L && onayAtMs <= clearedTs) {
                     false // hidden by manager clear button
@@ -103,7 +104,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                     val diffSec = (currentTime - onayAtMs) / 1000
                     diffSec <= 120
                 }
-            } else if (call.durum == "iptal") {
+            } else if (CallStatus.isCancelled(call.durum)) {
                 val iptalAtMs = call.iptalAt?.toDate()?.time ?: call.createdAt?.toDate()?.time ?: 0L
                 if (clearedTs > 0L && iptalAtMs <= clearedTs) {
                     false // hidden by manager clear button
@@ -497,8 +498,8 @@ fun NotificationsTab(viewModel: AppViewModel) {
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 items(visibleCalls, key = { it.id }) { call ->
-                    val isApproved = call.durum == "onaylandi"
-                    val isCancelled = call.durum == "iptal"
+                    val isApproved = CallStatus.isProcessed(call.durum)
+                    val isCancelled = CallStatus.isCancelled(call.durum)
                     val isPending = !isApproved && !isCancelled
 
                     val pulseTransition = rememberInfiniteTransition(label = "badgePulse_${call.id}")
@@ -552,6 +553,11 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     val statusSubtext = when {
+                                        isApproved && call.durum != CallStatus.ONAYLANDI -> {
+                                            // WordPress panelinden işlenen çağrı: durum etiketi
+                                            CallStatus.label(call.durum) +
+                                                if (call.onaylayanAd.isNotEmpty()) " — ${call.onaylayanAd}" else ""
+                                        }
                                         isApproved -> {
                                             if (call.createdAt != null && call.onaylandiAt != null) {
                                                 val sec = (call.onaylandiAt.toDate().time - call.createdAt.toDate().time) / 1000
@@ -640,7 +646,8 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                 if (isApproved) {
                                     val onaylayan = call.onaylayanAd.ifEmpty { "Personel" }
                                     Text(
-                                        text = "✓ $onaylayan onayladı",
+                                        text = if (call.durum == CallStatus.ONAYLANDI) "✓ $onaylayan onayladı"
+                                            else "✓ ${CallStatus.label(call.durum)}",
                                         color = StatusGreen,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,

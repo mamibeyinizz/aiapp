@@ -1,5 +1,8 @@
 package com.example.viewmodel
 
+import com.example.utils.CallStatus
+import com.example.utils.safeString
+import com.example.utils.safeTimestamp
 import androidx.core.content.edit
 import android.app.Application
 import android.content.Context
@@ -596,19 +599,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
                     Call(
                         id = doc.id,
-                        branchId = doc.getString("branchId") ?: "",
-                        masaNo = doc.getString("masaNo") ?: "",
-                        tip = doc.getString("tip") ?: "",
-                        durum = doc.getString("durum") ?: "",
-                        onaylayanUid = doc.getString("onaylayanUid") ?: "",
-                        onaylayanAd = doc.getString("onaylayanAd") ?: "",
-                        createdAt = doc.getTimestamp("createdAt"),
-                        onaylandiAt = doc.getTimestamp("onaylandiAt"),
+                        // WordPress alanları farklı tipte yazabilir (ör. onaylayanUid = WP kullanıcı ID'si);
+                        // tip güvenli okuma, yanlış tipte çökme yerine boş değer verir.
+                        branchId = doc.safeString("branchId") ?: "",
+                        masaNo = doc.safeString("masaNo") ?: "",
+                        tip = doc.safeString("tip") ?: "",
+                        durum = doc.safeString("durum") ?: "",
+                        onaylayanUid = doc.safeString("onaylayanUid") ?: "",
+                        onaylayanAd = doc.safeString("onaylayanAd") ?: "",
+                        createdAt = doc.safeTimestamp("createdAt"),
+                        onaylandiAt = doc.safeTimestamp("onaylandiAt"),
                         items = itemsParsed,
-                        notDili = doc.getString("notDili"),
-                        iptalNedeni = doc.getString("iptalNedeni") ?: "",
-                        iptalEdenAd = doc.getString("iptalEdenAd") ?: "",
-                        iptalAt = doc.getTimestamp("iptalAt")
+                        notDili = doc.safeString("notDili"),
+                        iptalNedeni = doc.safeString("iptalNedeni") ?: "",
+                        iptalEdenAd = doc.safeString("iptalEdenAd") ?: "",
+                        iptalAt = doc.safeTimestamp("iptalAt")
                     )
                 }.sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
                 .take(200)
@@ -619,13 +624,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 for (dc in snapshots.documentChanges) {
                     val doc = dc.document
                     val callId = doc.id
-                    val status = doc.getString("durum") ?: ""
-                    val masaNo = doc.getString("masaNo") ?: ""
-                    val onaylayanAd = doc.getString("onaylayanAd") ?: ""
+                    val status = doc.safeString("durum") ?: ""
+                    val masaNo = doc.safeString("masaNo") ?: ""
+                    val onaylayanAd = doc.safeString("onaylayanAd") ?: ""
 
                     if (dc.type == DocumentChange.Type.MODIFIED) {
                         val oldStatus = knownCallStates[callId]
-                        if (oldStatus == "bekliyor" && status == "onaylandi") {
+                        // WordPress paneli onaylandi yerine doğrudan hazirlaniyor yazar.
+                        if (CallStatus.isPending(oldStatus) && CallStatus.isProcessed(status)) {
                             _approvedCallEvent.value = ApprovedCallInfo(masaNo, onaylayanAd)
                         }
                     }

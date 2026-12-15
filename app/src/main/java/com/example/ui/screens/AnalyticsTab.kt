@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.utils.CallStatus
 import com.example.viewmodel.WORDPRESS_BASE_URL
 import com.example.utils.FormatUtils
 
@@ -602,8 +603,8 @@ fun AnalyticsTableOrdersSection(
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         orders.forEach { call ->
-                                            val isApproved = call.durum == "onaylandi"
-                                            val isCancelled = call.durum == "iptal"
+                                            val isApproved = CallStatus.isProcessed(call.durum)
+                                            val isCancelled = CallStatus.isCancelled(call.durum)
 
                                             val statusBg = when {
                                                 isApproved -> StatusGreen.copy(alpha = 0.15f)
@@ -616,7 +617,10 @@ fun AnalyticsTableOrdersSection(
                                                 else -> BrandOffWhite
                                             }
                                             val statusText = when {
-                                                isApproved -> if (call.onaylayanAd.isNotEmpty()) "Onaylandı (${call.onaylayanAd})" else "Onaylandı"
+                                                isApproved -> {
+                                                    val etiket = CallStatus.label(call.durum)
+                                                    if (call.onaylayanAd.isNotEmpty()) "$etiket (${call.onaylayanAd})" else etiket
+                                                }
                                                 isCancelled -> if (call.iptalEdenAd.isNotEmpty()) "İptal (${call.iptalEdenAd})" else "İptal"
                                                 else -> "Bekliyor"
                                             }

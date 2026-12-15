@@ -194,3 +194,9 @@ Kullanım yerleri: `data/Models.kt:9` (Branch.apiKey), `AppViewModel` şube dinl
 3. Site (`full.qrmenuofficial.com`, Admin SDK) `branch_secrets`'tan okuyacak şekilde güncellenir. **Sitenin anahtarı nereden okuduğu bilgisi bana gelmedi** — bu adımın ön koşulu.
 4. Uygulama BranchDetailScreen'de anahtarı `branch_secrets`'tan okur (yalnızca admin ekranı).
 5. `branches.apiKey` alanı silinir, çift yazma kaldırılır; kurala `!('apiKey' in request.resource.data)` eklenir.
+
+## Canlı bug düzeltmeleri
+| Önem | Dosya | Sorun | Durum |
+|---|---|---|---|
+| **Kritik** | NotificationsTab, CallHistoryTab, WaiterMainScreen, AnalyticsTab, CallsForegroundService, AppViewModel | WordPress servis paneli `calls.durum`'u `bekliyor → hazirlaniyor → serviste → tamamlandi` olarak yazıyor; Android yalnızca `onaylandi`'yi "işlenmiş" sayıyordu. Sonuç: (1) WP'den işlenen çağrılar garson/müdür ekranında **sonsuza kadar bekliyor** görünüyor, onay/iptal butonu aktif kalıyor ve basınca kural reddediyor; (2) çağrı geçmişinde ve garson geçmişinde **hiç görünmüyor**; (3) telefondaki çağrı bildirimi **kalkmıyor** (iptal'de de kalkmıyordu); (4) "X onayladı" banner'ı çıkmıyor. | Düzeltildi — `utils/CallStatus.kt` |
+| Yüksek | AppViewModel çağrı parse'ı, CallsForegroundService | `getString()`/`getTimestamp()` yanlış tipte exception fırlatır; WP `onaylayanUid`'e WP kullanıcı ID'si yazıyor (sayı olabilir) → snapshot listener'da **uygulama/servis çökmesi** riski. | Düzeltildi — `safeString`/`safeTimestamp` (yanlış tipte boş değer) [Muhtemel: WP'nin alan tipini görmedim] |
