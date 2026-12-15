@@ -53,14 +53,22 @@ class CallsForegroundService : Service() {
             .build()
 
         // Start as foreground service
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_FOREGROUND_ID,
-                persistentNotification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(NOTIFICATION_FOREGROUND_ID, persistentNotification)
+        // Android 15: dataSync süresi (6 saat/24 saat) dolduysa START_STICKY yeniden başlatması
+        // ForegroundServiceStartNotAllowedException fırlatır; uygulama çökmesin, servis dursun.
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_FOREGROUND_ID,
+                    persistentNotification,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTIFICATION_FOREGROUND_ID, persistentNotification)
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("CallsFGS", "startForeground reddedildi", e)
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         if (branchId.isNotEmpty()) {
@@ -321,6 +329,30 @@ class CallsForegroundService : Service() {
         }
     }
 
+    // Android 15+: dataSync günlük süre sınırı doldu. Sistem birkaç saniye içinde stopSelf bekler;
+    // aksi halde ANR/çökme. Dinleyiciler onDestroy'da kapanır; kullanıcıya bildirim gösterilir.
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val pi = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        nm.notify(
+            NOTIFICATION_TIMEOUT_ID,
+            NotificationCompat.Builder(this, CHANNEL_STATUS_ID)
+                .setContentTitle("Çağrı dinleme durdu")
+                .setContentText("Android arka plan süre sınırı doldu. Devam etmek için uygulamayı açın.")
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+        )
+        stopSelf()
+    }
+
     override fun onDestroy() {
         listenerRegistration?.remove()
         announcementListenerRegistration?.remove()
@@ -336,5 +368,6 @@ class CallsForegroundService : Service() {
         const val CHANNEL_CALL_ID = "com.aistudio.qrservis.pqwtzm.cagri_kanali"
         const val CHANNEL_ANNOUNCEMENT_ID = "com.aistudio.qrservis.pqwtzm.duyuru_kanali"
         const val NOTIFICATION_FOREGROUND_ID = 9991
+        const val NOTIFICATION_TIMEOUT_ID = 9992
     }
 }
