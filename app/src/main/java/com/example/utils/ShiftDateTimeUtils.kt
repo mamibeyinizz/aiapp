@@ -18,6 +18,15 @@ object ShiftDateTimeUtils {
     // Maximum realistic single shift duration (30 hours) to prevent impossible values like 735 hours.
     const val MAX_VALID_SHIFT_DURATION_MS = 30 * 3600 * 1000L
 
+    // SimpleDateFormat pahalı ve thread-safe değil: iş parçacığı başına bir kez oluşturulur.
+    // (Vardiya listelerinde her satır/recomposition için yeniden yaratılıyordu.)
+    private fun trFormat(pattern: String) = ThreadLocal.withInitial {
+        SimpleDateFormat(pattern, TURKISH_LOCALE).apply { timeZone = TURKEY_TIMEZONE }
+    }
+    private val headerFormat = trFormat("d MMMM yyyy, EEEE")
+    private val fullFormat = trFormat("d MMMM yyyy · HH:mm")
+    private val breakFormat = trFormat("d MMMM · HH:mm")
+
 
 
     /**
@@ -26,9 +35,7 @@ object ShiftDateTimeUtils {
      */
     fun formatShiftHeaderDate(start: Timestamp?): String {
         val startDate = start?.toDate() ?: return "Veri eksik"
-        val sdf = SimpleDateFormat("d MMMM yyyy, EEEE", TURKISH_LOCALE).apply {
-            timeZone = TURKEY_TIMEZONE
-        }
+        val sdf = headerFormat.get()!!
         return sdf.format(startDate)
     }
 
@@ -66,9 +73,7 @@ object ShiftDateTimeUtils {
         isOpen: Boolean = false,
         currentMs: Long? = null
     ): ShiftTimesDisplay {
-        val sdfFull = SimpleDateFormat("d MMMM yyyy · HH:mm", TURKISH_LOCALE).apply {
-            timeZone = TURKEY_TIMEZONE
-        }
+        val sdfFull = fullFormat.get()!!
 
         if (start == null) {
             val endFormatted = if (end != null) {
@@ -212,9 +217,7 @@ object ShiftDateTimeUtils {
     fun formatBreakDisplay(breakStart: Timestamp?, breakEnd: Timestamp?, currentMs: Long? = null): String {
         if (breakStart == null) return "Veri eksik"
         val startDate = breakStart.toDate()
-        val sdfDate = SimpleDateFormat("d MMMM · HH:mm", TURKISH_LOCALE).apply {
-            timeZone = TURKEY_TIMEZONE
-        }
+        val sdfDate = breakFormat.get()!!
         val startStr = sdfDate.format(startDate)
 
         if (breakEnd == null) {
