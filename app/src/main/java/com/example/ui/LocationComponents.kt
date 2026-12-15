@@ -420,8 +420,10 @@ fun MapLocationPickerDialog(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Initialize MapLibre engine
-    LaunchedEffect(Unit) {
+    // MapLibre motoru MapView oluşturulmadan ÖNCE (aynı kompozisyonda) başlatılmalı.
+    // Eskiden LaunchedEffect'teydi (kompozisyondan sonra çalışır); MainActivity'deki açılış
+    // başlatması olmasa MapView ilk açılışta hazır olmayan motorla oluşturulurdu.
+    remember {
         try {
             MapLibre.getInstance(context)
         } catch (e: Exception) {

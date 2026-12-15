@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        org.maplibre.android.MapLibre.getInstance(this)
+        // MapLibre artık yalnızca harita ekranı açılınca başlatılıyor (LocationComponents).
         enableEdgeToEdge()
         setContent {
             MyApplicationTheme {
