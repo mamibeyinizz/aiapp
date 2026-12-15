@@ -65,10 +65,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             ?: remoteMessage.notification?.body
             ?: "Yeni bir operasyon duyurusu var."
 
-        showAnnouncementNotification(title, message)
+        showAnnouncementNotification(title, message, remoteMessage.messageId)
     }
 
-    private fun showAnnouncementNotification(title: String, message: String) {
+    private fun showAnnouncementNotification(title: String, message: String, messageId: String?) {
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         createAnnouncementChannel(notificationManager)
 
@@ -92,7 +92,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             .setAutoCancel(true)
             .build()
 
-        notificationManager.notify((System.currentTimeMillis() % 100000).toInt(), notification)
+        // Eski: currentTimeMillis % 100000 → ~100 sn'de bir aynı id, önceki duyuruyu eziyordu.
+        // FGS'in çağrı (callId.hashCode) ve sabit (9991/9992) id'leriyle çakışma olasılığı ihmal edilebilir.
+        val notificationId = (messageId ?: System.nanoTime().toString()).hashCode()
+        notificationManager.notify(notificationId, notification)
     }
 
     private fun createAnnouncementChannel(notificationManager: NotificationManager) {
