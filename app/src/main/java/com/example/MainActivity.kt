@@ -1,6 +1,8 @@
 package com.example
 
 import androidx.core.net.toUri
+import androidx.core.content.edit
+import androidx.compose.material.icons.filled.Close
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -56,6 +58,20 @@ class MainActivity : ComponentActivity() {
                     isIgnoringBattery = isIgnoringBatteryOptimizations(context)
                 }
 
+                // Bildirimler kalıcı kapalıysa (izin kalıcı red veya ayarlardan kapatılmış) şerit.
+                val notifPrefs = remember { context.getSharedPreferences("qr_servis_prefs", Context.MODE_PRIVATE) }
+                var notificationsBlocked by remember { mutableStateOf(isNotificationPermanentlyBlocked()) }
+                var notifBannerDismissedAt by remember { mutableStateOf(notifPrefs.getLong(PREF_NOTIF_BANNER_DISMISSED_AT, 0L)) }
+                val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner) {
+                    val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+                        // Ayarlardan dönünce yeniden kontrol
+                        if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) notificationsBlocked = isNotificationPermanentlyBlocked()
+                    }
+                    lifecycleOwner.lifecycle.addObserver(obs)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+                }
+
                 // Dynamic permission request for POST_NOTIFICATIONS (Android 13+)
                 var hasNotificationPermission by remember {
                     mutableStateOf(
@@ -74,6 +90,8 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.RequestPermission()
                 ) { isGranted ->
                     hasNotificationPermission = isGranted
+                    notifPrefs.edit { putBoolean(PREF_NOTIF_REQUESTED, true) }
+                    notificationsBlocked = isNotificationPermanentlyBlocked()
                     if (!isGranted) {
                         Toast.makeText(
                             context,
@@ -110,6 +128,19 @@ class MainActivity : ComponentActivity() {
                                         requestIgnoreBatteryOptimizations(context)
                                         // Refresh state
                                         isIgnoringBattery = isIgnoringBatteryOptimizations(context)
+                                    }
+                                )
+                            }
+
+                            if (notificationsBlocked && userRole.isNotEmpty() &&
+                                System.currentTimeMillis() - notifBannerDismissedAt >= NOTIF_BANNER_SNOOZE_MS
+                            ) {
+                                NotificationsBlockedBanner(
+                                    onOpenSettings = { openAppNotificationSettings(context) },
+                                    onDismiss = {
+                                        val now = System.currentTimeMillis()
+                                        notifBannerDismissedAt = now
+                                        notifPrefs.edit { putLong(PREF_NOTIF_BANNER_DISMISSED_AT, now) }
                                     }
                                 )
                             }
@@ -169,6 +200,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * true: bildirimler kapalı ve uygulama artık izin diyaloğu gösteremiyor.
+     * API 33+: izin reddedilmiş, daha önce sorulmuş ve rationale gösterilemiyor (kalıcı red);
+     * ya da izin var ama kullanıcı ayarlardan kapatmış. API < 33: ayarlardan kapatılmış.
+     */
+    private fun isNotificationPermanentlyBlocked(): Boolean {
+        if (androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (granted) return true
+        val asked = getSharedPreferences("qr_servis_prefs", Context.MODE_PRIVATE).getBoolean(PREF_NOTIF_REQUESTED, false)
+        return asked && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun openAppNotificationSettings(context: Context) {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
+        }
+        try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            android.util.Log.w("MainActivity", "Bildirim ayarları açılamadı", e)
+        }
+    }
+
+    private companion object {
+        const val PREF_NOTIF_REQUESTED = "notif_permission_requested"
+        const val PREF_NOTIF_BANNER_DISMISSED_AT = "notif_banner_dismissed_at"
+        const val NOTIF_BANNER_SNOOZE_MS = 24 * 60 * 60 * 1000L
+    }
+
     private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         return pm.isIgnoringBatteryOptimizations(context.packageName)
@@ -190,6 +254,43 @@ class MainActivity : ComponentActivity() {
                 context.startActivity(intent)
             } catch (ex: Exception) {
                 Toast.makeText(context, "Pil ayarlarına gidilemedi, lütfen manuel olarak muaf tutun.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
+
+@Composable
+fun NotificationsBlockedBanner(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(12.dp)
+            .testTag("notifications_blocked_banner"),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderColor),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Bildirimler kapalı. Çağrıları kaçırmamak için açın.",
+                color = TextPrimary,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                onClick = onOpenSettings,
+                colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover)
+            ) {
+                Text(text = "Ayarları aç", fontSize = 12.sp)
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(imageVector = Icons.Default.Close, contentDescription = "Kapat", tint = TextSecondary)
             }
         }
     }
