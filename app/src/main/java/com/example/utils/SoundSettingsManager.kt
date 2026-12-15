@@ -188,7 +188,7 @@ object SoundSettingsManager {
                 }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            timber.log.Timber.tag("SoundSettingsManager").e(e, "Titreşim hatası")
         }
     }
 }
