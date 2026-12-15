@@ -286,3 +286,10 @@ Release APK (R8 açık), API 34 emülatör: kurulum OK, açılış OK, 30 sn son
 | Release APK | 44.7 MB | 44.8 MB |
 | AAB | 21.9 MB | 22.0 MB |
 | Unit test | 56 | 57 |
+
+## Yol haritası (karar: sahibi, 2026-12-15)
+1. **Bu sürümün yayını** (docs/YAYIN_ADIMLARI.md: migrasyon → indeksler → kurallar → AAB).
+2. **FCM geçişi** (docs/FCM_PLAN.md; Android tarafı bu repoda, WP tarafı qr-menu-suite'te ayrı branch).
+3. **Kotlin 2.5 + AGP 9.5 + Gradle 9.9 + Firebase BOM 35** (+ compileSdk 37 → core-ktx 1.19, lifecycle 2.11) tek iş.
+4. **Compose BOM 2026.12** — Roborazzi ekran görüntüsü karşılaştırmasıyla, görsel değişiklikler onaya sunularak.
+Bu sıra değişmeden yeni bağımlılık güncellemesi yapılmaz. Elle test listesi: docs/TEST_LISTESI.md.
