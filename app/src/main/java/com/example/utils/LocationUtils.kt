@@ -274,6 +274,8 @@ object LocationUtils {
                         }
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // Fall through to Nominatim
             }
@@ -323,6 +325,8 @@ object LocationUtils {
                     )
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Ignored
         }
