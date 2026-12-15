@@ -15,7 +15,10 @@
    Oluşması dakikalar sürebilir; Firebase konsolunda Firestore → İndeksler'de üçü de "Etkin" olana kadar bekleyin.
    Etkin olmadan yeni sürüm yayınlanırsa canlı çağrı listesi, Çağrı Geçmişi ve Analiz "Veriler yüklenemedi" gösterir.
 4. **Kuralları deploy et:** `firebase deploy --only firestore:rules` (repodaki `firestore.rules`).
-5. **Uygulamayı yayınla.**
+5. **Yapılandırma belgesini oluştur:** Firestore'da `config/app` belgesini oluştur:
+   `adminSiteUrl` = `https://yonetim.qrmenuofficial.com` (string). Yoksa uygulama aynı varsayılanı kullanır,
+   ama adres değişirse uygulama güncellemeden yönlendirme için belge gerekir.
+6. **Uygulamayı yayınla.**
 
 Geri dönüş: kurallar Console → Rules → geçmiş sürümden geri alınabilir. Eski uygulama sürümü yeni kurallarla
 müdürün vardiya geçmişi ekranında boş liste gösterir (branchId filtresi yok).

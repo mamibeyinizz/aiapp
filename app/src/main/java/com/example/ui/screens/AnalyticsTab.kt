@@ -1,7 +1,6 @@
 package com.example.ui
 
 import com.example.utils.CallStatus
-import com.example.viewmodel.WORDPRESS_BASE_URL
 import com.example.utils.FormatUtils
 
 import androidx.compose.animation.*
@@ -44,9 +43,9 @@ import com.example.viewmodel.AppViewModel
 // --- 5.6 ANALYTICS TAB ---
 @Composable
 fun AnalyticsTab(
-    viewModel: AppViewModel,
-    siteUrl: String = WORDPRESS_BASE_URL
+    viewModel: AppViewModel
 ) {
+    val siteUrl by viewModel.adminSiteUrl.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var activeFilter by remember { mutableStateOf(StaffDateFilter.TODAY) }
     var showCustomDatePickerDialog by remember { mutableStateOf(false) }

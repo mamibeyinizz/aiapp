@@ -189,3 +189,19 @@ test('calls: Android onay/iptal bekliyor durumundan çalışır; teslim/ödeme v
     durum: 'onaylandi', onaylayanUid: 'g1', onaylayanAd: 'G', onaylandiAt: Timestamp.fromMillis(0),
   }));
 });
+
+test('config: aktif personel okur, yalnızca admin yazar', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'config', 'app'), { adminSiteUrl: 'https://yonetim.qrmenuofficial.com' });
+    await setDoc(doc(ctx.firestore(), 'users', 'pasif'), { rol: 'garson', branchId: 'b1', aktif: false });
+  });
+  const c = (uid) => doc(env.authenticatedContext(uid).firestore(), 'config', 'app');
+  await assertSucceeds(getDoc(c('g1')));
+  await assertSucceeds(getDoc(c('m1')));
+  await assertSucceeds(getDoc(c('admin')));
+  await assertFails(getDoc(c('pasif')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'config', 'app')));
+  await assertFails(setDoc(c('m1'), { adminSiteUrl: 'https://kotu.example' }));
+  await assertFails(setDoc(c('g1'), { adminSiteUrl: 'https://kotu.example' }));
+  await assertSucceeds(setDoc(c('admin'), { adminSiteUrl: 'https://yonetim.qrmenuofficial.com' }));
+});

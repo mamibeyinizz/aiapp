@@ -162,6 +162,12 @@ service cloud.firestore {
     }
 
     // ───────── calls ─────────
+    // Uygulama yapılandırması (ör. config/app.adminSiteUrl). Aktif personel okur, yalnızca admin yazar.
+    match /config/{docId} {
+      allow read: if isStaff();
+      allow write: if isAdmin();
+    }
+
     match /calls/{callId} {
       allow read: if signedIn() && (
         isAdmin() ||

@@ -33,7 +33,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-const val WORDPRESS_BASE_URL = "https://full.qrmenuofficial.com"
 
 sealed interface LoginState {
     object Idle : LoginState
@@ -136,6 +135,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val prefs by lazy { context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
+
+    // Merkez yönetim sitesi adresi: config/app.adminSiteUrl (önbellekli), yoksa varsayılan.
+    private val _adminSiteUrl = MutableStateFlow(
+        com.example.utils.AdminSite.sanitize(
+            context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+                .getString(com.example.utils.AdminSite.PREF_KEY, null)
+        ) ?: com.example.utils.AdminSite.DEFAULT_URL
+    )
+    val adminSiteUrl: StateFlow<String> = _adminSiteUrl
+
+    /** Giriş sonrası bir kez okunur (kural: aktif personel okur). Hata → önbellek/varsayılan kalır. */
+    private fun loadAdminSiteConfig() {
+        db.collection("config").document("app").get()
+            .addOnSuccessListener { doc ->
+                val url = com.example.utils.AdminSite.sanitize(doc.getString("adminSiteUrl")) ?: return@addOnSuccessListener
+                _adminSiteUrl.value = url
+                prefs.edit { putString(com.example.utils.AdminSite.PREF_KEY, url) }
+            }
+            .addOnFailureListener { e ->
+                timber.log.Timber.tag("AppViewModel").w("config/app okunamadı, ${_adminSiteUrl.value} kullanılıyor: ${e.message}")
+            }
+    }
 
     private val _clearedNotificationTimestamp = MutableStateFlow(
         context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getLong("cleared_notification_ts", 0L)
@@ -529,6 +550,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun setupListenersForRole(role: String, branchId: String) {
         clearAllListeners()
+        loadAdminSiteConfig()
 
         if (branchId.isNotEmpty()) {
             listenToCurrentBranch(branchId)
@@ -1525,8 +1547,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             put("branchId", finalBranchId)
                         }.toString()
 
-                        val cleanUrl = WORDPRESS_BASE_URL.trim().trimEnd('/')
-                        val url = URL("$cleanUrl/wp-json/qrservis/v1/create-user")
+                        val url = URL(com.example.utils.AdminSite.endpoint(_adminSiteUrl.value, "create-user"))
                         val conn = (url.openConnection() as HttpURLConnection).apply {
                             requestMethod = "POST"
                             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -1551,6 +1572,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         withContext(Dispatchers.Main) {
                             if (success) {
                                 onSuccess()
+                            } else if (com.example.utils.AdminSite.isNoRoute(responseCode, responseText)) {
+                                Toast.makeText(context, com.example.utils.AdminSite.UNREACHABLE_MESSAGE, Toast.LENGTH_LONG).show()
+                                onError(com.example.utils.AdminSite.UNREACHABLE_MESSAGE)
                             } else {
                                 val serverMsg = jsonResponse?.optString("msg")?.takeIf { it.isNotBlank() }
                                     ?: jsonResponse?.optString("message")?.takeIf { it.isNotBlank() }
@@ -1625,8 +1649,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val idToken = tokenResult.token ?: ""
                 viewModelScope.launch(Dispatchers.IO) {
                     try {
-                        val cleanUrl = WORDPRESS_BASE_URL.trim().trimEnd('/')
-                        val url = URL("$cleanUrl/wp-json/qrservis/v1/update-password")
+                        val url = URL(com.example.utils.AdminSite.endpoint(_adminSiteUrl.value, "update-password"))
                         val jsonBody = JSONObject().apply {
                             put("idToken", idToken)
                             put("targetUid", user.uid)
@@ -1654,7 +1677,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         val jsonResponse = try { JSONObject(responseText) } catch (_: Exception) { null }
                         val isSuccess = jsonResponse?.optBoolean("success", false) ?: (code in 200..299)
 
-                        if (isSuccess || code in 200..299) {
+                        if (com.example.utils.AdminSite.isNoRoute(code, responseText)) {
+                            withContext(Dispatchers.Main) { onError(com.example.utils.AdminSite.UNREACHABLE_MESSAGE) }
+                        } else if (isSuccess || code in 200..299) {
                             // Log update in Firestore document metadata
                             db.collection("users").document(user.uid).update(
                                 mapOf(
@@ -2262,7 +2287,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun fetchAnalytics(
         baslangic: String,
         bitis: String,
-        siteUrl: String = WORDPRESS_BASE_URL,
+        siteUrl: String = _adminSiteUrl.value,
         onResult: (AnalyticsResponse?, String?) -> Unit
     ) {
         val currentUser = auth.currentUser
@@ -2281,8 +2306,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
                 viewModelScope.launch(Dispatchers.IO) {
                     try {
-                        val cleanUrl = (if (siteUrl.isBlank()) WORDPRESS_BASE_URL else siteUrl).trim().trimEnd('/')
-                        val fullUrl = "$cleanUrl/wp-json/qrservis/v1/analytics"
+                        val fullUrl = com.example.utils.AdminSite.endpoint(siteUrl, "analytics")
                         val jsonBody = JSONObject().apply {
                             put("idToken", idToken)
                             put("baslangic", baslangic)
@@ -2311,6 +2335,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         val inputStream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
                         val responseText = inputStream?.bufferedReader()?.use { it.readText() } ?: ""
 
+                        if (com.example.utils.AdminSite.isNoRoute(responseCode, responseText)) {
+                            withContext(Dispatchers.Main) { onResult(null, com.example.utils.AdminSite.UNREACHABLE_MESSAGE) }
+                            return@launch
+                        }
                         if (responseCode !in 200..299) {
                             withContext(Dispatchers.Main) {
                                 onResult(null, "Sunucu yanıt vermedi, lütfen tekrar deneyin.")
