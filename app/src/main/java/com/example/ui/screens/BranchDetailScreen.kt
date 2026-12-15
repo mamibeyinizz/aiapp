@@ -1012,6 +1012,7 @@ fun BranchDetailScreen(
                                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
                                             val maskedKey = remember(branch.apiKey, isApiKeyVisible) {
                                                 if (isApiKeyVisible) branch.apiKey
                                                 else "•".repeat(maxOf(16, branch.apiKey.length.coerceAtMost(24)))

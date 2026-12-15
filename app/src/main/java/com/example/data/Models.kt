@@ -6,6 +6,7 @@ data class Branch(
     val id: String = "",
     val ad: String = "",
     val slug: String = "",
+    // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
     val apiKey: String = "",
     val lat: Double? = null,
     val lng: Double? = null,

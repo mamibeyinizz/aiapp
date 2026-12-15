@@ -443,6 +443,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     id = snapshot.id,
                     ad = snapshot.getString("ad") ?: "",
                     slug = snapshot.getString("slug") ?: "",
+                    // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
                     apiKey = snapshot.getString("apiKey") ?: "",
                     lat = snapshot.getDouble("lat"),
                     lng = snapshot.getDouble("lng"),
@@ -489,6 +490,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             id = doc.id,
                             ad = doc.getString("ad") ?: "",
                             slug = doc.getString("slug") ?: "",
+                            // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
                             apiKey = doc.getString("apiKey") ?: "",
                             lat = doc.getDouble("lat"),
                             lng = doc.getDouble("lng"),
@@ -1107,6 +1109,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             return@addOnSuccessListener
                         }
 
+                        // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
                         // Generate 32-character random alphanumeric apiKey
                         val charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
                         val apiKey = (1..32).map { charset.random() }.joinToString("")
@@ -1221,6 +1224,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         val charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
         val newKey = (1..32).map { charset.random() }.joinToString("")
+        // ŞÜPHELİ: apiKey kullanılmıyor olabilir — WordPress branches'ı okumuyor; qr-menu-license-server'da doğrulanacak. Doğrulanmadan silme.
         db.collection("branches").document(branchId).update("apiKey", newKey)
             .addOnSuccessListener {
                 logAuditEvent(branchId, "API Anahtarı Yenilendi", "API anahtarı yönetici tarafından yenilendi.")
