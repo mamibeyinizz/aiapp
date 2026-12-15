@@ -448,20 +448,23 @@ fun MapLocationPickerDialog(
 
     // MapView Lifecycle management to prevent leaks and surface destruction
     DisposableEffect(lifecycleOwner, mapView) {
+        // ON_DESTROY ve onDispose ikisi de onDestroy çağırıyordu (çift destroy).
+        var destroyed = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> mapView.onStart()
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
                 Lifecycle.Event.ON_PAUSE -> mapView.onPause()
                 Lifecycle.Event.ON_STOP -> mapView.onStop()
-                Lifecycle.Event.ON_DESTROY -> mapView.onDestroy()
+                Lifecycle.Event.ON_DESTROY -> if (!destroyed) { destroyed = true; mapView.onDestroy() }
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            try {
+            if (!destroyed) try {
+                destroyed = true
                 mapView.onPause()
                 mapView.onStop()
                 mapView.onDestroy()
