@@ -7,6 +7,7 @@ import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
@@ -28,17 +29,68 @@ object SoundSettingsManager {
     const val KEY_SOUND_SIPARIS = "sound_siparis"
     const val KEY_VOLUME = "volume"
     const val KEY_VIBRATION = "vibration"
+    /** Açıkken ses ve titreşim USAGE_ALARM ile çalınır: sessiz mod ve DND'de susmaz. */
+    const val KEY_PLAY_IN_SILENT = "play_in_silent_mode"
 
     private var activeRingtone: Ringtone? = null
 
+    private val FALLBACK_NOTIFICATION_URI: Uri? = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+    /**
+     * Çan/Ding/Klasik eskiden aynı varsayılan bildirim URI'sini kullanıyordu (üçü özdeş ses).
+     * Cihazın sistem bildirim seslerinden birbirinden farklı üç URI seçilir; bulunamazsa
+     * varsayılan bildirim sesine düşülür. Sıra deterministik (cursor sırası).
+     */
+    @Volatile private var distinctNotificationUris: List<Uri>? = null
+
+    private fun notificationUris(context: Context): List<Uri> {
+        distinctNotificationUris?.let { return it }
+        val result = mutableListOf<Uri>()
+        try {
+            val rm = RingtoneManager(context.applicationContext)
+            rm.setType(RingtoneManager.TYPE_NOTIFICATION)
+            val cursor = rm.cursor
+            val default = FALLBACK_NOTIFICATION_URI?.let { RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_NOTIFICATION) }
+            while (cursor.moveToNext() && result.size < 3) {
+                val uri = rm.getRingtoneUri(cursor.position) ?: continue
+                if (uri != default && uri !in result) result.add(uri)
+            }
+        } catch (e: Exception) {
+            timber.log.Timber.tag("SoundSettingsManager").w(e, "Bildirim sesleri listelenemedi")
+        }
+        distinctNotificationUris = result
+        return result
+    }
+
+    private fun uriFor(context: Context, soundId: String): Uri? = when (soundId) {
+        "sys_ringtone" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        "sys_klasik" -> FALLBACK_NOTIFICATION_URI
+        "sys_can" -> notificationUris(context).getOrNull(0) ?: FALLBACK_NOTIFICATION_URI
+        "sys_ding" -> notificationUris(context).getOrNull(1) ?: FALLBACK_NOTIFICATION_URI
+        "sys_alarm" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        "silent" -> null
+        else -> FALLBACK_NOTIFICATION_URI
+    }
+
+    /** Görüntü listesi; gerçek URI çalma anında [uriFor] ile çözülür (Context gerekir). */
     val SOUND_OPTIONS = listOf(
         SoundOption("sys_ringtone", "Zil", RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)),
-        SoundOption("sys_can", "Çan", RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)),
-        SoundOption("sys_ding", "Ding", RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)),
-        SoundOption("sys_klasik", "Klasik Bildirim", RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)),
+        SoundOption("sys_can", "Çan", FALLBACK_NOTIFICATION_URI),
+        SoundOption("sys_ding", "Ding", FALLBACK_NOTIFICATION_URI),
+        SoundOption("sys_klasik", "Klasik Bildirim", FALLBACK_NOTIFICATION_URI),
         SoundOption("sys_alarm", "Alarm", RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)),
         SoundOption("silent", "Sessiz", null)
     )
+
+    fun isPlayInSilentMode(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_PLAY_IN_SILENT, true)
+
+    fun setPlayInSilentMode(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit { putBoolean(KEY_PLAY_IN_SILENT, enabled) }
+    }
+
+    private fun audioUsage(context: Context): Int =
+        if (isPlayInSilentMode(context)) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION
 
     fun getSoundForCallType(context: Context, callType: String): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -116,8 +168,7 @@ object SoundSettingsManager {
             return
         }
 
-        val option = SOUND_OPTIONS.find { it.id == soundId }
-        val soundUri: Uri? = option?.soundUri ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val soundUri: Uri? = uriFor(context, soundId)
 
         if (soundUri == null) {
             timber.log.Timber.tag("SoundSettingsManager").e("soundUri null for soundId: $soundId")
@@ -140,7 +191,7 @@ object SoundSettingsManager {
             }
             ringtone.audioAttributes = AudioAttributes.Builder()
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setUsage(audioUsage(context))
                 .build()
 
             activeRingtone = ringtone
@@ -172,16 +223,24 @@ object SoundSettingsManager {
 
     fun vibrateDevice(context: Context) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val usage = audioUsage(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                val vUsage = if (usage == AudioAttributes.USAGE_ALARM) VibrationAttributes.USAGE_ALARM else VibrationAttributes.USAGE_NOTIFICATION
                 vibratorManager?.defaultVibrator?.vibrate(
-                    VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE)
+                    VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE),
+                    VibrationAttributes.createForUsage(vUsage)
                 )
             } else {
                 @Suppress("DEPRECATION")
                 val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator?.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
+                    val attrs = AudioAttributes.Builder()
+                        .setUsage(usage)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    @Suppress("DEPRECATION")
+                    vibrator?.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE), attrs)
                 } else {
                     @Suppress("DEPRECATION")
                     vibrator?.vibrate(500)

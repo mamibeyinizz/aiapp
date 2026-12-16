@@ -46,6 +46,7 @@ fun SettingsScreen(
 
     var volume by remember { mutableFloatStateOf(SoundSettingsManager.getVolume(context).toFloat()) }
     var vibrationEnabled by remember { mutableStateOf(SoundSettingsManager.isVibrationEnabled(context)) }
+    var playInSilentMode by remember { mutableStateOf(SoundSettingsManager.isPlayInSilentMode(context)) }
 
     Scaffold(
         modifier = modifier.background(DarkBg),
@@ -287,6 +288,65 @@ fun SettingsScreen(
                                 uncheckedTrackColor = DarkSurfaceSecondary
                             ),
                             modifier = Modifier.testTag("vibration_switch")
+                        )
+                    }
+
+                    HorizontalDivider(color = BorderColor)
+
+                    // Sessiz/DND modunda çalma (USAGE_ALARM)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .background(BrandGreenHover, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = BrandOffWhite
+                                )
+                            }
+
+                            Column {
+                                Text(
+                                    text = "Sessiz modda da çal",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Cihaz sessiz veya Rahatsız Etme modundayken de çağrı sesi çalar. Ses seviyesi cihazın alarm ses seviyesine bağlıdır.",
+                                    fontSize = 12.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = playInSilentMode,
+                            onCheckedChange = { isChecked ->
+                                ErrorUtils.safeUiAction(context) {
+                                    playInSilentMode = isChecked
+                                    SoundSettingsManager.setPlayInSilentMode(context, isChecked)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = BrandOffWhite,
+                                checkedTrackColor = StatusGreen,
+                                uncheckedThumbColor = TextSecondary,
+                                uncheckedTrackColor = DarkSurfaceSecondary
+                            ),
+                            modifier = Modifier.testTag("silent_mode_switch")
                         )
                     }
                 }
