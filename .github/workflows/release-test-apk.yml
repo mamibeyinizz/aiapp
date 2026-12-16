@@ -1,0 +1,37 @@
+name: Release test APK (R8 açık, tablet testi)
+
+# Yayın öncesi: küçültülmüş (R8 + shrinkResources) sürümü cihazda denemek için.
+# Elle çalıştırılır: Actions -> bu iş akışı -> Run workflow (branch: main).
+# APK runner'ın geçici anahtarıyla imzalıdır, Play'e YÜKLENMEZ. Debug APK ile imza farklıdır:
+# kurmadan önce eski uygulamayı kaldırın.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release APK (R8 açık)
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Sign with throwaway key
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android \
+            -alias test -keyalg RSA -keysize 2048 -validity 1 -dname "CN=release-test" -noprompt
+          $BT/zipalign -f 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          $BT/apksigner sign --ks test.jks --ks-pass pass:android --key-pass pass:android \
+            --out qr-servis-release-test.apk aligned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qr-servis-release-test.apk
+          path: qr-servis-release-test.apk
+          retention-days: 7
