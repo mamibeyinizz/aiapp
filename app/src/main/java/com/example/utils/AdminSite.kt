@@ -10,13 +10,23 @@ object AdminSite {
     const val PREF_KEY = "admin_site_url"
     const val UNREACHABLE_MESSAGE = "Yönetim sitesine ulaşılamıyor. Yöneticinize başvurun."
 
-    /** Yalnızca https ve boş olmayan host kabul edilir (idToken ve şifre bu adrese gider). */
+    const val ALLOWED_DOMAIN = "qrmenuofficial.com"
+
+    /**
+     * Kabul: https:// + host tam olarak qrmenuofficial.com ya da *.qrmenuofficial.com
+     * (idToken ve şifre bu adrese gider). evilqrmenuofficial.com, port, kullanıcı bilgisi reddedilir.
+     */
     fun sanitize(raw: String?): String? {
         val v = raw?.trim()?.trimEnd('/') ?: return null
         if (!v.startsWith("https://")) return null
-        val host = v.removePrefix("https://").substringBefore('/')
-        if (host.isBlank() || host.contains(' ')) return null
-        return v
+        val authority = v.removePrefix("https://").substringBefore('/').substringBefore('?').substringBefore('#')
+        if (authority.isEmpty() || authority.contains('@') || authority.contains(':')) return null
+        val host = authority.lowercase()
+        val ok = host == ALLOWED_DOMAIN ||
+            (host.endsWith(".$ALLOWED_DOMAIN") && host.removeSuffix(".$ALLOWED_DOMAIN").let { sub ->
+                sub.isNotEmpty() && sub.split('.').all { it.matches(Regex("[a-z0-9]([a-z0-9-]*[a-z0-9])?")) }
+            })
+        return if (ok) v else null
     }
 
     fun endpoint(base: String, path: String): String =
