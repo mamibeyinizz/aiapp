@@ -1,0 +1,34 @@
+name: Unit tests
+
+# Her PR'da ve main'e push'ta birim testleri koşar. Release derlemesinden (build.yml) bağımsızdır:
+# AAB testsiz de derlenir, bu iş akışı kırmızıysa yayına çıkmayın.
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # Robolectric 4.16 (SDK 36) JDK 21 ister; uygulama derlemesi 17 hedefler, testler 21'de koşar.
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon
+      - name: Test raporu (hata varsa)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/
+          retention-days: 7

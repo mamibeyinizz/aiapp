@@ -3,8 +3,6 @@ name: Emulator smoke test
 # Yalnızca bu branch'e push'ta ve elle. Giriş yapılmaz, canlı Firebase'e yazılmaz.
 on:
   workflow_dispatch:
-  push:
-    branches: [ claude/android-cleanup ]
 
 permissions:
   contents: read
