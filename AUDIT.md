@@ -213,7 +213,7 @@ testi ve migrasyondaki `--backfill-secrets` kaldırıldı. Android'deki apiKey �
 | Düşük | `!!` kullanımları (6 yer) | Hepsi aynı kompozisyonda null kontrolünden sonra; güvenli [Muhtemel]. Dokunulmadı |
 | Düşük | AppViewModel `documents[0]` | `isEmpty` kontrolü var; güvenli [Kesin] |
 | Bilgi | ShiftDateTimeUtils | 8 kenar testi eklendi, hepsi geçti. Tutarsızlık: saat kaymasında açık vardiya "Vardiya açık", açık mola "(0 saniye)" gösteriyor — UI metni, dokunulmadı |
-| Yüksek | calls sorgusu limitsiz + take(200) ile eksik geçmiş/analiz | Düzeltildi: canlı 24 saat, geçmiş 50'şer sayfalı, analiz kendi aralığı + count(). 3 indeks firestore.indexes.json'da (deploy edilmedi). Emülatörde ≤200 çağrıda eskiyle birebir; >200'de eskisi eksik sayıyordu |
+| Yüksek | calls sorgusu limitsiz + take(200) ile eksik geçmiş/analiz | Düzeltildi: canlı 24 saat, geçmiş 50'şer sayfalı, analiz kendi aralığı + count(). 3 indeks firestore.indexes.json'da (deploy edilmedi). Emülatörde ≤200 çağrıda eskiyle birebir |
 | Yüksek | Dinleyici hataları gösterilmiyor | Düzeltildi: UiError (izin/ağ/diğer) + şerit; eksik indeks logda linkle |
 | Orta | POST_NOTIFICATIONS kalıcı red | Düzeltildi: kapatılabilir şerit, 24 saat erteleme |
 | Bilgi | Saat kaymasında mola "(0 saniye)" tutarsızlığı | Düzeltildi |
@@ -293,3 +293,6 @@ Release APK (R8 açık), API 34 emülatör: kurulum OK, açılış OK, 30 sn son
 3. **Kotlin 2.5 + AGP 9.5 + Gradle 9.9 + Firebase BOM 35** (+ compileSdk 37 → core-ktx 1.19, lifecycle 2.11) tek iş.
 4. **Compose BOM 2026.12** — Roborazzi ekran görüntüsü karşılaştırmasıyla, görsel değişiklikler onaya sunularak.
 Bu sıra değişmeden yeni bağımlılık güncellemesi yapılmaz. Elle test listesi: docs/TEST_LISTESI.md.
+
+## Yayın sonrası karar: AnalyticsTab
+`ui/screens/AnalyticsTab.kt` hiçbir yerden çağrılmıyor; orijinal zip'te de (Screens.kt:9337 yalnızca tanım) çağrılmıyordu. Bu sürümde kullanıcıya görünmüyor. Ne bağlandı ne silindi; karar yayından sonra.

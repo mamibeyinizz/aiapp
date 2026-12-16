@@ -14,7 +14,6 @@ Canlı kurallar bu sürümün yaptığı her okuma/yazmaya izin veriyor (yeni ku
 | Müdür/garson ana ekranı çağrı listesi | `calls` (branchId + createdAt) bileşik indeksi yok | "Veriler yüklenemedi. Tekrar deneyin." şeridi, liste boş |
 | **Arka plan çağrı bildirimi (servis)** | Aynı indeks; servis hatayı ekranda gösteremez | Bildirim HİÇ gelmez, uyarı da yok |
 | Çağrı Geçmişi | (branchId, durum, createdAt desc) indeksi yok | "Veriler yüklenemedi" şeridi, "Bu aralıkta kayıt yok" |
-| Analiz → Masa Bazlı Siparişler | (branchId, tip, createdAt) indeksi yok | Bölüm görünmez + şerit |
 | Rolü eski yazımla kayıtlı hesaplar ("Garson", "müdür", "manager" vb.) | Migrasyon çalışmadı; uygulama yalnızca tam `admin/mudur/garson` kabul ediyor | Girişte "Hesabınıza geçerli bir rol atanmamış..." ve çıkış |
 
 İndeksleri deploy etmeden test etmek isterseniz: şeritteki hata logcat'te (debug sürüm) indeks oluşturma linkiyle yazılır; ama tabletten logcat okunamaz → en kolayı `firebase deploy --only firestore:indexes` (indeksler kuralları değiştirmez, eski sürümü bozmaz) ve "Etkin" olunca teste başlamak.
@@ -50,10 +49,8 @@ Etkilenmeyenler: giriş (rolü doğru hesaplarla), vardiya/mola, duyurular, pers
 - [Müdür] Özel tarih aralığı → yalnızca o günler; filtre değişince liste baştan yüklenir.
 - [Müdür] Kayıtsız aralık → "Bu aralıkta kayıt yok".
 
-## Analiz
-- [Müdür] Bugün → "X masa · toplam Y sipariş"; Y = WP panelindeki bugünkü sipariş sayısı.
-- [Müdür] Yoğun bir gün seç (>200 çağrı) → sayı eski sürümden büyük olabilir (eski sürüm 200'de kesiyordu, beklenen).
-- [Müdür] Görüntülenme/en çok ürün kartları → WP analiziyle aynı.
+## Analiz — BU SÜRÜMDE TEST DIŞI
+Analiz ekranı (AnalyticsTab) hiçbir menüden açılmıyor (orijinal zip'te de çağrılmıyordu); kullanıcıya görünmez. Yayın sonrası karar verilecek.
 
 ## Vardiya
 - [Garson] Vardiya başlat (konum izni ver, şube yakınında) → "Vardiya açık — süre" sayacı.
