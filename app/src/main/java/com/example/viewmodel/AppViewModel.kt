@@ -1674,37 +1674,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         val code = conn.responseCode
                         val inputStream = if (code in 200..299) conn.inputStream else conn.errorStream
                         val responseText = inputStream?.bufferedReader()?.use { it.readText() } ?: ""
-                        val jsonResponse = try { JSONObject(responseText) } catch (_: Exception) { null }
-                        val isSuccess = jsonResponse?.optBoolean("success", false) ?: (code in 200..299)
-
-                        if (com.example.utils.AdminSite.isNoRoute(code, responseText)) {
-                            withContext(Dispatchers.Main) { onError(com.example.utils.AdminSite.UNREACHABLE_MESSAGE) }
-                        } else if (isSuccess || code in 200..299) {
-                            // Log update in Firestore document metadata
-                            db.collection("users").document(user.uid).update(
-                                mapOf(
-                                    "passwordUpdatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                        when (val outcome = com.example.utils.PasswordUpdateResponse.evaluate(code, responseText)) {
+                            is com.example.utils.PasswordUpdateOutcome.Success -> {
+                                // Yalnızca sunucu başarıyı doğruladıktan sonra
+                                db.collection("users").document(user.uid).update(
+                                    mapOf(
+                                        "passwordUpdatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                    )
                                 )
-                            )
-                            withContext(Dispatchers.Main) {
-                                onSuccess()
+                                withContext(Dispatchers.Main) { onSuccess() }
                             }
-                        } else {
-                            val serverMsg = jsonResponse?.optString("msg")?.takeIf { it.isNotBlank() }
-                                ?: jsonResponse?.optString("message")?.takeIf { it.isNotBlank() }
-                                ?: jsonResponse?.optString("error")?.takeIf { it.isNotBlank() }
-                                ?: if (responseText.isNotBlank() && responseText.length < 300) responseText else "Şifre güncellenemedi (HTTP $code)"
-                            withContext(Dispatchers.Main) {
-                                onError(serverMsg)
-                            }
+                            is com.example.utils.PasswordUpdateOutcome.NoRoute ->
+                                withContext(Dispatchers.Main) { onError(com.example.utils.AdminSite.UNREACHABLE_MESSAGE) }
+                            is com.example.utils.PasswordUpdateOutcome.Failure ->
+                                withContext(Dispatchers.Main) { onError(outcome.message) }
                         }
                     } catch (e: Exception) {
-                        // Record updated timestamp on user record in Firestore
-                        db.collection("users").document(user.uid).update(
-                            mapOf(
-                                "passwordUpdatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                            )
-                        )
+                        // Ağ hatası: şifrenin değiştiği bilinmiyor → passwordUpdatedAt YAZILMAZ.
                         withContext(Dispatchers.Main) {
                             val errMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: ErrorUtils.parseError(e, "Bağlantı hatası, tekrar deneyin")
                             onError(errMsg)
