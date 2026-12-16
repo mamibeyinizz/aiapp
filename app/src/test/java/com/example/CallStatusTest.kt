@@ -41,4 +41,20 @@ class CallStatusTest {
         org.junit.Assert.assertEquals(76 * h, CallStatus.liveWindowStartMs(now))
         org.junit.Assert.assertEquals(CallStatus.liveWindowStartMs(now), CallStatus.liveWindowStartMs(now + 1000))
     }
+
+    @Test fun islenmisGorunurlukBaslangici() {
+        // onaylandiAt varsa o
+        org.junit.Assert.assertEquals(1000L, CallStatus.handledSinceMs("onaylandi", 1000L, null, 5000L, 10L))
+        // WP hazirlaniyor: onaylandiAt yok → geçişin görüldüğü an (createdAt değil)
+        org.junit.Assert.assertEquals(5000L, CallStatus.handledSinceMs("hazirlaniyor", null, null, 5000L, 10L))
+        // iptal: iptalAt
+        org.junit.Assert.assertEquals(7000L, CallStatus.handledSinceMs("iptal", 1000L, 7000L, 5000L, 10L))
+        // hiçbiri yok → createdAt
+        org.junit.Assert.assertEquals(10L, CallStatus.handledSinceMs("serviste", null, null, null, 10L))
+    }
+
+    @Test fun yirmiSaniyeSiniri() {
+        org.junit.Assert.assertTrue(CallStatus.isHandledStillVisible(0L, 20_999L))
+        org.junit.Assert.assertFalse(CallStatus.isHandledStillVisible(0L, 21_000L))
+    }
 }

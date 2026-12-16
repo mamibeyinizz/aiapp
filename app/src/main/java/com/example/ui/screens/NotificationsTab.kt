@@ -84,7 +84,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
         }
     }
 
-    // Timer to update elapsed seconds and expire approved calls after 120s
+    // Timer to update elapsed seconds and expire handled calls after HANDLED_VISIBLE_SECONDS
     var currentTime by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -93,24 +93,22 @@ fun NotificationsTab(viewModel: AppViewModel) {
         }
     }
 
-    // Filter calls: approved or cancelled calls disappear 120 seconds after action OR if cleared by manager
-    val visibleCalls = remember(calls, currentTime, clearedTs) {
+    // İşlenmiş/iptal çağrılar HANDLED_VISIBLE_SECONDS sonra veya müdür temizleyince kaybolur.
+    val handledSeenAt by viewModel.handledSeenAt.collectAsStateWithLifecycle()
+    val visibleCalls = remember(calls, currentTime, clearedTs, handledSeenAt) {
         calls.filter { call ->
-            if (CallStatus.isProcessed(call.durum)) {
-                val onayAtMs = call.onaylandiAt?.toDate()?.time ?: call.createdAt?.toDate()?.time ?: 0L
-                if (clearedTs > 0L && onayAtMs <= clearedTs) {
+            if (CallStatus.isHandled(call.durum)) {
+                val sinceMs = CallStatus.handledSinceMs(
+                    durum = call.durum,
+                    onaylandiAtMs = call.onaylandiAt?.toDate()?.time,
+                    iptalAtMs = call.iptalAt?.toDate()?.time,
+                    seenAtMs = handledSeenAt[call.id],
+                    createdAtMs = call.createdAt?.toDate()?.time
+                )
+                if (clearedTs > 0L && sinceMs <= clearedTs) {
                     false // hidden by manager clear button
                 } else {
-                    val diffSec = (currentTime - onayAtMs) / 1000
-                    diffSec <= 120
-                }
-            } else if (CallStatus.isCancelled(call.durum)) {
-                val iptalAtMs = call.iptalAt?.toDate()?.time ?: call.createdAt?.toDate()?.time ?: 0L
-                if (clearedTs > 0L && iptalAtMs <= clearedTs) {
-                    false // hidden by manager clear button
-                } else {
-                    val diffSec = (currentTime - iptalAtMs) / 1000
-                    diffSec <= 120
+                    CallStatus.isHandledStillVisible(sinceMs, currentTime)
                 }
             } else {
                 true // bekliyor calls stay indefinitely until approved or cancelled
@@ -139,7 +137,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                         fontSize = 18.sp
                     )
                     Text(
-                        text = "Aktif bekleyen ve son 120sn onaylanan çağrılar",
+                        text = "Aktif bekleyen ve son ${CallStatus.HANDLED_VISIBLE_SECONDS}sn onaylanan çağrılar",
                         color = TextSecondary,
                         fontSize = 11.sp
                     )

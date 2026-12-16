@@ -20,6 +20,19 @@ object CallStatus {
     /** "İşleme alınmış" sayılan durumlar (eskiden yalnızca onaylandi kontrol ediliyordu). */
     val PROCESSED: Set<String> = setOf(ONAYLANDI, HAZIRLANIYOR, SERVISTE, TAMAMLANDI)
 
+    /** İşlenmiş/iptal çağrının canlı listede kalma süresi (Bildirimler sekmesi). Geçmiş etkilenmez. */
+    const val HANDLED_VISIBLE_SECONDS = 20
+
+    /**
+     * İşlenmiş/iptal çağrının listede kalma süresinin başlangıcı:
+     * onaylandiAt (işlenmiş) / iptalAt (iptal) → bu cihazda geçişin görüldüğü an → createdAt.
+     */
+    fun handledSinceMs(durum: String?, onaylandiAtMs: Long?, iptalAtMs: Long?, seenAtMs: Long?, createdAtMs: Long?): Long =
+        (if (isCancelled(durum)) iptalAtMs else onaylandiAtMs) ?: seenAtMs ?: createdAtMs ?: 0L
+
+    fun isHandledStillVisible(sinceMs: Long, nowMs: Long): Boolean =
+        (nowMs - sinceMs) / 1000 <= HANDLED_VISIBLE_SECONDS
+
     /** Geçmiş ekranında gösterilenler (sorguda whereIn ile). */
     val HANDLED: Set<String> = PROCESSED + IPTAL
 

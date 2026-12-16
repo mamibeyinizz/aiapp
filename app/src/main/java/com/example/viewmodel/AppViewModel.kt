@@ -199,6 +199,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // Listeners list to clean up
     private val activeListeners = mutableListOf<ListenerRegistration>()
     private val knownCallStates = mutableMapOf<String, String>()
+
+    /**
+     * Çağrının bu cihazda bekliyor → işlenmiş/iptal geçişinin görüldüğü an (epoch ms).
+     * WordPress hazirlaniyor/serviste/tamamlandi yazarken onaylandiAt yazmıyor; süre createdAt'ten
+     * sayılınca uzun beklemiş çağrı anında kayboluyordu. Liste her değiştiğinde budanır.
+     */
+    private val _handledSeenAt = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val handledSeenAt: StateFlow<Map<String, Long>> = _handledSeenAt
     private var callsListenerRegistration: ListenerRegistration? = null
 
     init {
@@ -546,6 +554,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _allUsers.value = emptyList()
         _branchActiveShifts.value = emptyMap()
         knownCallStates.clear()
+        _handledSeenAt.value = emptyMap()
     }
 
     private fun setupListenersForRole(role: String, branchId: String) {
@@ -687,6 +696,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
                     if (dc.type == DocumentChange.Type.MODIFIED) {
                         val oldStatus = knownCallStates[callId]
+                        if (oldStatus != null && !CallStatus.isHandled(oldStatus) && CallStatus.isHandled(status) &&
+                            !_handledSeenAt.value.containsKey(callId)
+                        ) {
+                            _handledSeenAt.value = _handledSeenAt.value + (callId to System.currentTimeMillis())
+                        }
                         // WordPress paneli onaylandi yerine doğrudan hazirlaniyor yazar.
                         if (CallStatus.isPending(oldStatus) && CallStatus.isProcessed(status)) {
                             _approvedCallEvent.value = ApprovedCallInfo(masaNo, onaylayanAd)
@@ -694,6 +708,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     knownCallStates[callId] = status
                 }
+                // Listede olmayan çağrıların kaydı tutulmaz (bellek sızıntısı yok).
+                val ids = list.mapTo(HashSet()) { it.id }
+                if (_handledSeenAt.value.keys.any { it !in ids }) {
+                    _handledSeenAt.value = _handledSeenAt.value.filterKeys { it in ids }
+                }
+                knownCallStates.keys.retainAll(ids)
             }
         callsListenerRegistration = listener
     }
