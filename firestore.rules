@@ -203,7 +203,8 @@ service cloud.firestore {
     // sorguları müdür için branchId filtresi de içerir (AppViewModel.listenGarsonShiftsWithBreaks).
     match /shifts/{shiftId} {
       allow read: if isAdmin() ||
-        (isManager() && resource.data.branchId == myBranch()) ||
+        (isManager() && (resource.data.branchId == myBranch() ||
+                         resource.data.garsonUid == request.auth.uid)) ||
         (isWaiter() && (resource.data.garsonUid == request.auth.uid ||
                         resource.data.branchId == myBranch()));
 

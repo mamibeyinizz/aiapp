@@ -84,6 +84,22 @@ test('müdür başka şubenin vardiyasını okuyamaz', async () => {
     where('garsonUid', '==', 'g1'), where('branchId', '==', 'b1'))));
 });
 
+// AppViewModel.listenShiftForUser tüm roller için çalışır: müdür de garsonUid == kendi uid + durum == acik
+// sorgusunu branchId filtresi olmadan açar. Kural bu sorguyu (yalnızca kendi vardiyaları için) kabul etmeli.
+test('müdür kendi vardiya dinleyicisini (garsonUid == kendi uid) açabilir, başkasınınkini değil', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'shifts', 'sm1'), {
+      garsonUid: 'm1', branchId: 'b2', durum: 'acik', baslangic: T0, startAt: T0,
+      bitis: null, endAt: null, molada: false, molaBaslangic: null,
+    });
+  });
+  const db = as('m1');
+  await assertSucceeds(getDocs(query(collection(db, 'shifts'),
+    where('garsonUid', '==', 'm1'), where('durum', '==', 'acik'))));
+  await assertFails(getDocs(query(collection(db, 'shifts'),
+    where('garsonUid', '==', 'g2'), where('durum', '==', 'acik'))));
+});
+
 test('gönderen duyuruyu başka şubeye taşıyamaz', async () => {
   const db = as('m1');
   await assertFails(updateDoc(doc(db, 'announcements', 'a1'), { branchId: 'b2' }));
