@@ -1,0 +1,7 @@
+{
+  "name": "qrservis-migrate-roles",
+  "private": true,
+  "type": "module",
+  "description": "users.rol değerlerini admin/mudur/garson'a normalize eder. Varsayılan: kuru çalıştırma.",
+  "dependencies": { "firebase-admin": "^13.0.0" }
+}

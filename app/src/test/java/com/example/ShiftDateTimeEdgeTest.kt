@@ -1,0 +1,96 @@
+package com.example
+
+import com.example.utils.ShiftDateTimeUtils
+import com.example.utils.ShiftDateTimeUtils.MAX_VALID_SHIFT_DURATION_MS
+import com.google.firebase.Timestamp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Date
+import java.util.TimeZone
+
+/** Gece yarısı, yıl dönümü, saat dilimi ve sınır değer testleri. */
+class ShiftDateTimeEdgeTest {
+
+    private fun utc(iso: String) = Timestamp(Date.from(java.time.Instant.parse(iso)))
+
+    @Test
+    fun cihazSaatDilimiFarkliOlsaBileIstanbulSaatiGosterilir() {
+        val old = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+            // 20:30 UTC = 23:30 İstanbul (UTC+3, 2016'dan beri yaz saati yok)
+            val d = ShiftDateTimeUtils.formatShiftTimes(utc("2026-09-02T20:30:00Z"), utc("2026-09-03T04:00:00Z"))
+            assertEquals("2 Eylül 2026 · 23:30", d.girisStr)
+            assertEquals("3 Eylül 2026 · 07:00", d.cikisStr)
+            assertEquals("7 saat 30 dakika", d.durationStr)
+        } finally {
+            TimeZone.setDefault(old)
+        }
+    }
+
+    @Test
+    fun kisVeYazAyniOfset() {
+        assertEquals("1 Ocak 2026 · 03:00", ShiftDateTimeUtils.formatShiftTimes(utc("2026-01-01T00:00:00Z"), null).girisStr)
+        assertEquals("1 Temmuz 2026 · 03:00", ShiftDateTimeUtils.formatShiftTimes(utc("2026-07-01T00:00:00Z"), null).girisStr)
+    }
+
+    @Test
+    fun yilDonumuGeceYarisi() {
+        val d = ShiftDateTimeUtils.formatShiftTimes(utc("2026-12-31T20:00:00Z"), utc("2027-01-01T02:15:00Z"))
+        assertEquals("31 Aralık 2026 · 23:00", d.girisStr)
+        assertEquals("1 Ocak 2027 · 05:15", d.cikisStr)
+        assertEquals("6 saat 15 dakika", d.durationStr)
+        assertEquals("31 Aralık 2026, Perşembe", ShiftDateTimeUtils.formatShiftHeaderDate(utc("2026-12-31T20:00:00Z")))
+    }
+
+    @Test
+    fun ustSinirTamOtuzSaatGecerli_birMsFazlasiGecersiz() {
+        assertEquals("30 saat", ShiftDateTimeUtils.formatDurationDetailed(MAX_VALID_SHIFT_DURATION_MS))
+        assertEquals("Veri eksik", ShiftDateTimeUtils.formatDurationDetailed(MAX_VALID_SHIFT_DURATION_MS + 1))
+        val s = utc("2026-09-02T00:00:00Z")
+        val e = Timestamp(Date(s.toDate().time + MAX_VALID_SHIFT_DURATION_MS + 1000))
+        assertFalse(ShiftDateTimeUtils.formatShiftTimes(s, e).isValidDuration)
+    }
+
+    @Test
+    fun sifirVeSaniyeAltiSure() {
+        assertEquals("0 saniye", ShiftDateTimeUtils.formatDurationDetailed(0))
+        assertEquals("0 saniye", ShiftDateTimeUtils.formatDurationDetailed(999))
+        val t = utc("2026-09-02T10:00:00Z")
+        assertTrue(ShiftDateTimeUtils.formatShiftTimes(t, t).isValidDuration)
+    }
+
+    @Test
+    fun cikisGiristenOnceyse() {
+        val d = ShiftDateTimeUtils.formatShiftTimes(utc("2026-09-02T10:00:00Z"), utc("2026-09-02T09:59:59Z"))
+        assertEquals("Veri eksik", d.durationStr)
+        assertFalse(d.isValidDuration)
+    }
+
+    @Test
+    fun cihazSaatiGerideyseCanliSureVeriEksikDegilDurumMetniSade() {
+        // Sunucu zamanı istemciden ileride (saat kayması): canlı süre negatif.
+        val start = utc("2026-09-02T10:00:00Z")
+        val now = start.toDate().time - 5_000
+        assertEquals("Veri eksik", ShiftDateTimeUtils.formatLiveDuration(start, now))
+        assertEquals("Vardiya açık", ShiftDateTimeUtils.formatLiveShiftStatus(start, now))
+        assertEquals("Molada", ShiftDateTimeUtils.formatLiveBreakStatus(start, now))
+    }
+
+    @Test
+    fun molaGeceYarisiVeYirmiDortSaatSiniri() {
+        val s = utc("2026-09-02T20:50:00Z") // 23:50
+        val e = utc("2026-09-02T21:10:00Z") // 00:10
+        assertEquals("2 Eylül · 23:50 → 3 Eylül · 00:10 (20 dakika)", ShiftDateTimeUtils.formatBreakDisplay(s, e))
+        val tooLong = Timestamp(Date(s.toDate().time + 24 * 3600 * 1000L + 1))
+        assertEquals("2 Eylül · 23:50 → Veri eksik", ShiftDateTimeUtils.formatBreakDisplay(s, tooLong))
+        // Açık mola, saat kayması: süre yok, durum metniyle tutarlı
+        assertEquals("2 Eylül · 23:50 → Devam ediyor",
+            ShiftDateTimeUtils.formatBreakDisplay(s, null, s.toDate().time - 10_000))
+        // Açık vardiya, saat kayması: "Veri eksik" yerine "Devam ediyor"
+        assertEquals("Devam ediyor",
+            ShiftDateTimeUtils.formatShiftTimes(s, null, isOpen = true, currentMs = s.toDate().time - 10_000).durationStr)
+    }
+}
