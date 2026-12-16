@@ -17,9 +17,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # Robolectric 4.16 (SDK 36) JDK 21 ister; uygulama derlemesi 17 hedefler, testler 21'de koşar.
       - uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests
