@@ -133,7 +133,7 @@ fun WaiterAnnouncementsScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 0 }
-                        .selectedTab(isMgmtSelected)
+                        .selectedChip(isMgmtSelected)
                         .testTag("tab_announcements_management"),
                     color = if (isMgmtSelected) BrandGreenHover else Color.Transparent,
                     border = if (isMgmtSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
@@ -144,6 +144,7 @@ fun WaiterAnnouncementsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
+                        SelectedCheck(isMgmtSelected)
                         Icon(
                             imageVector = Icons.Default.AdminPanelSettings,
                             contentDescription = null,
@@ -168,7 +169,7 @@ fun WaiterAnnouncementsScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 1 }
-                        .selectedTab(isMgrSelected)
+                        .selectedChip(isMgrSelected)
                         .testTag("tab_announcements_manager"),
                     color = if (isMgrSelected) BrandGreenHover else Color.Transparent,
                     border = if (isMgrSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
@@ -179,6 +180,7 @@ fun WaiterAnnouncementsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
+                        SelectedCheck(isMgrSelected)
                         Icon(
                             imageVector = Icons.Default.SupervisorAccount,
                             contentDescription = null,
@@ -515,7 +517,7 @@ fun ManagerAnnouncementsScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 0 }
-                        .selectedTab(isMgmtSelected)
+                        .selectedChip(isMgmtSelected)
                         .testTag("tab_announcements_management"),
                     color = if (isMgmtSelected) BrandGreenHover else Color.Transparent,
                     border = if (isMgmtSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
@@ -526,6 +528,7 @@ fun ManagerAnnouncementsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
+                        SelectedCheck(isMgmtSelected)
                         Icon(
                             imageVector = Icons.Default.AdminPanelSettings,
                             contentDescription = null,
@@ -550,7 +553,7 @@ fun ManagerAnnouncementsScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 1 }
-                        .selectedTab(isMgrSelected)
+                        .selectedChip(isMgrSelected)
                         .testTag("tab_announcements_manager"),
                     color = if (isMgrSelected) BrandGreenHover else Color.Transparent,
                     border = if (isMgrSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
@@ -561,6 +564,7 @@ fun ManagerAnnouncementsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
+                        SelectedCheck(isMgrSelected)
                         Icon(
                             imageVector = Icons.Default.SupervisorAccount,
                             contentDescription = null,

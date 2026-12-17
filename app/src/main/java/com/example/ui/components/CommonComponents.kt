@@ -275,7 +275,7 @@ fun AdaptiveBranchTabRow(
                                 .width(tabWidth)
                                 .fillMaxHeight()
                                 .clickable { onTabSelected(index) }
-                                .selectedTab(isSelected)
+                                .selectedChip(isSelected) // alt çizgiyi aşağıdaki animasyonlu altın gösterge çiziyor
                                 .padding(horizontal = 2.dp)
                                 .testTag("branch_tab_$index"),
                             contentAlignment = Alignment.Center
@@ -605,15 +605,17 @@ fun FilterTabButton(
                 onClick()
             }
         },
-        modifier = modifier.selectedTab(isSelected).testTag(testTag),
+        modifier = modifier.selectedChip(isSelected).testTag(testTag),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (isSelected) BrandGreenHover else DarkSurface,
             contentColor = if (isSelected) BrandOffWhite else TextSecondary
         ),
-        border = BorderStroke(1.dp, if (isSelected) BrandGold.copy(alpha = 0.5f) else BorderColor),
+        // Seçili: dolu (opak, 2dp) altın çerçeve + ✓; ayrı alt çizgi yok.
+        border = if (isSelected) BorderStroke(2.dp, BrandGold) else BorderStroke(1.dp, BorderColor),
         shape = RoundedCornerShape(8.dp),
         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)
     ) {
+        SelectedCheck(isSelected)
         Text(
             text = title,
             style = MaterialTheme.typography.bodySmall,
