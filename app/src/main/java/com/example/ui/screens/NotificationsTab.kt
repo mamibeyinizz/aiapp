@@ -366,6 +366,11 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                         text = "Çağrı yok",
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodyLarge)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Yeni çağrılar burada görünür.",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodyMedium)
                 }
             }
         } else {
