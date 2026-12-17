@@ -6,6 +6,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
 import com.aistudio.qrservis.pqwtzm.R
@@ -26,7 +28,15 @@ val Inter = FontFamily(
  * başlık/alt başlık yan yana dururken sıkışmaz. includeFontPadding kapalı (Inter'in büyük ascent/descent'i
  * ek boşluk üretmesin).
  */
-private fun style(size: Int, line: Int, weight: FontWeight, letterSpacing: Float = 0f, tnum: Boolean = false) =
+private fun style(
+    size: Int,
+    line: Int,
+    weight: FontWeight,
+    letterSpacing: Float = 0f,
+    tnum: Boolean = false,
+    lineBreak: LineBreak = LineBreak.Unspecified,
+    hyphens: Hyphens = Hyphens.Unspecified,
+) =
     TextStyle(
         fontFamily = Inter,
         fontWeight = weight,
@@ -36,20 +46,22 @@ private fun style(size: Int, line: Int, weight: FontWeight, letterSpacing: Float
         fontFeatureSettings = if (tnum) "tnum" else null,
         lineHeightStyle = LineHeightStyle(alignment = LineHeightStyle.Alignment.Center, trim = LineHeightStyle.Trim.None),
         platformStyle = PlatformTextStyle(includeFontPadding = false),
+        lineBreak = lineBreak,
+        hyphens = hyphens,
     )
 
 // Uygulamanın metin hiyerarşisi. Ekranlarda yalnızca bu roller kullanılır (MaterialTheme.typography.X).
 private val EkranBasligi = style(28, 35, FontWeight.Bold)        // headlineMedium
 private val VurguBaslik = style(24, 30, FontWeight.Bold)         // headlineSmall
 private val KartBasligi = style(17, 24, FontWeight.SemiBold)     // titleMedium
-private val Govde = style(16, 24, FontWeight.Normal)             // bodyLarge
-private val IkincilGovde = style(14, 20, FontWeight.Normal)      // bodyMedium
-private val EtiketButon = style(15, 20, FontWeight.SemiBold)     // labelLarge (Button varsayılanı), titleSmall (Tab varsayılanı)
-private val CipDurum = style(13, 17, FontWeight.SemiBold)        // labelMedium
+private val Govde = style(16, 24, FontWeight.Normal, lineBreak = LineBreak.Paragraph)             // bodyLarge
+private val IkincilGovde = style(14, 20, FontWeight.Normal, lineBreak = LineBreak.Paragraph)      // bodyMedium
+private val EtiketButon = style(15, 20, FontWeight.SemiBold, lineBreak = LineBreak.Simple, hyphens = Hyphens.None)     // labelLarge (Button varsayılanı), titleSmall (Tab varsayılanı)
+private val CipDurum = style(13, 17, FontWeight.SemiBold, lineBreak = LineBreak.Simple, hyphens = Hyphens.None)        // labelMedium
 private val SayisalVurgu = style(20, 28, FontWeight.SemiBold, tnum = true) // titleLarge
 // Tasarımda 500; yalnızca 400/600/700 gömüldüğü için 400 (sahte kalınlaştırma yok).
-private val Dipnot = style(12, 16, FontWeight.Normal)            // bodySmall
-private val MarkaDipnot = style(11, 16, FontWeight.Normal, letterSpacing = 1.5f) // labelSmall (yalnızca QRMENUOFFICIAL)
+private val Dipnot = style(12, 16, FontWeight.Normal, lineBreak = LineBreak.Paragraph)            // bodySmall
+private val MarkaDipnot = style(11, 16, FontWeight.Normal, letterSpacing = 1.5f, lineBreak = LineBreak.Simple, hyphens = Hyphens.None) // labelSmall (yalnızca QRMENUOFFICIAL)
 
 val Typography = Typography(
     displayLarge = EkranBasligi,

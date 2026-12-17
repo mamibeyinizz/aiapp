@@ -46,4 +46,14 @@ class TypographyTest {
             assertTrue("$name: ${st.fontSize.value}sp < $min", st.fontSize.value >= min)
         }
     }
+
+    @Test fun satirKirma_etiketSimpleHyphensNone_govdeParagraph() {
+        for (n in listOf("labelLarge", "labelMedium", "labelSmall")) {
+            assertEquals("$n lineBreak", androidx.compose.ui.text.style.LineBreak.Simple, roles.getValue(n).lineBreak)
+            assertEquals("$n hyphens", androidx.compose.ui.text.style.Hyphens.None, roles.getValue(n).hyphens)
+        }
+        for (n in listOf("bodyLarge", "bodyMedium", "bodySmall")) {
+            assertEquals("$n lineBreak", androidx.compose.ui.text.style.LineBreak.Paragraph, roles.getValue(n).lineBreak)
+        }
+    }
 }
