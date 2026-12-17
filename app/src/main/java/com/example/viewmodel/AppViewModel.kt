@@ -1576,23 +1576,46 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         }.toString()
 
                         val url = URL(com.example.utils.AdminSite.endpoint(_adminSiteUrl.value, "create-user"))
-                        val conn = (url.openConnection() as HttpURLConnection).apply {
-                            requestMethod = "POST"
-                            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                            setRequestProperty("Accept", "application/json")
-                            doOutput = true
-                            doInput = true
-                            connectTimeout = 15000
-                            readTimeout = 15000
-                        }
 
-                        conn.outputStream.use { os ->
-                            os.write(jsonBody.toByteArray(Charsets.UTF_8))
+                        // 502/503/504 ve bağlantı zaman aşımında en fazla MAX_RETRIES kez (1 sn, 2 sn bekleyerek) tekrar dene.
+                        var responseCode = -1
+                        var responseText = ""
+                        var retries = 0
+                        while (true) {
+                            var failure: Exception? = null
+                            try {
+                                val conn = (url.openConnection() as HttpURLConnection).apply {
+                                    requestMethod = "POST"
+                                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                                    setRequestProperty("Accept", "application/json")
+                                    doOutput = true
+                                    doInput = true
+                                    connectTimeout = 15000
+                                    readTimeout = 15000
+                                }
+                                conn.outputStream.use { os ->
+                                    os.write(jsonBody.toByteArray(Charsets.UTF_8))
+                                }
+                                responseCode = conn.responseCode
+                                val inputStream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
+                                responseText = inputStream?.bufferedReader()?.use { it.readText() } ?: ""
+                            } catch (e: java.io.IOException) {
+                                failure = e
+                            }
+                            val transient = if (failure != null) {
+                                com.example.utils.AdminSite.shouldRetryException(failure)
+                            } else {
+                                com.example.utils.AdminSite.shouldRetryStatus(responseCode)
+                            }
+                            if (transient && retries < com.example.utils.AdminSite.MAX_RETRIES) {
+                                retries++
+                                kotlinx.coroutines.delay(com.example.utils.AdminSite.retryDelayMs(retries))
+                                continue
+                            }
+                            if (failure != null) throw failure
+                            break
                         }
-
-                        val responseCode = conn.responseCode
-                        val inputStream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
-                        val responseText = inputStream?.bufferedReader()?.use { it.readText() } ?: ""
+                        val serverBusy = com.example.utils.AdminSite.shouldRetryStatus(responseCode)
 
                         val jsonResponse = try { JSONObject(responseText) } catch (_: Exception) { null }
                         val success = jsonResponse?.optBoolean("success", false) ?: false
@@ -1603,6 +1626,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             } else if (com.example.utils.AdminSite.isNoRoute(responseCode, responseText)) {
                                 Toast.makeText(context, com.example.utils.AdminSite.UNREACHABLE_MESSAGE, Toast.LENGTH_LONG).show()
                                 onError(com.example.utils.AdminSite.UNREACHABLE_MESSAGE)
+                            } else if (serverBusy) {
+                                Toast.makeText(context, com.example.utils.AdminSite.SERVER_BUSY_MESSAGE, Toast.LENGTH_LONG).show()
+                                onError(com.example.utils.AdminSite.SERVER_BUSY_MESSAGE)
                             } else {
                                 val serverMsg = jsonResponse?.optString("msg")?.takeIf { it.isNotBlank() }
                                     ?: jsonResponse?.optString("message")?.takeIf { it.isNotBlank() }
@@ -1615,7 +1641,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
-                            val errMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: ErrorUtils.parseError(e, "Bağlantı hatası, tekrar deneyin")
+                            val errMsg = if (com.example.utils.AdminSite.shouldRetryException(e)) {
+                                com.example.utils.AdminSite.SERVER_BUSY_MESSAGE
+                            } else {
+                                e.localizedMessage?.takeIf { it.isNotBlank() } ?: ErrorUtils.parseError(e, "Bağlantı hatası, tekrar deneyin")
+                            }
                             Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
                             onError(errMsg)
                         }

@@ -10,6 +10,27 @@ object AdminSite {
     const val PREF_KEY = "admin_site_url"
     const val UNREACHABLE_MESSAGE = "Yönetim sitesine ulaşılamıyor. Yöneticinize başvurun."
 
+    const val SERVER_BUSY_MESSAGE = "Sunucu geçici olarak yanıt vermedi. Biraz sonra tekrar deneyin."
+
+    /** Geçici hatada en fazla bu kadar yeniden deneme (ilk istek hariç). */
+    const val MAX_RETRIES = 2
+
+    /** Yeniden deneme beklemesi: 1. deneme 1 sn, 2. deneme 2 sn. */
+    fun retryDelayMs(retryNumber: Int): Long = 1000L * retryNumber.coerceAtLeast(1)
+
+    /**
+     * Yalnızca 502/503/504 yeniden denenir (gövde JSON olsa da olmasa da: ters vekil/bakım sayfası
+     * da, WP'nin kendi JSON'u da geçici hata olabilir). 400/401/403/429 ve diğerleri denenmez.
+     */
+    fun shouldRetryStatus(httpCode: Int): Boolean = httpCode == 502 || httpCode == 503 || httpCode == 504
+
+    /**
+     * Yalnızca BAĞLANTI kurma zaman aşımı yeniden denenir: istek sunucuya hiç ulaşmadı, tekrar güvenli.
+     * Okuma zaman aşımı (istek gitmiş olabilir; kullanıcı oluşmuş olabilir) denenmez.
+     */
+    fun shouldRetryException(e: Throwable): Boolean =
+        e is java.net.SocketTimeoutException && (e.message ?: "").contains("connect", ignoreCase = true)
+
     const val ALLOWED_DOMAIN = "qrmenuofficial.com"
 
     /**
