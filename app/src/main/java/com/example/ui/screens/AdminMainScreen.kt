@@ -1,6 +1,7 @@
 package com.example.ui
 
 
+import com.example.ui.LogoutConfirmDialog
 import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -58,6 +59,17 @@ fun AdminMainScreen(
         showExitDialog = true
     }
 
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    if (showLogoutDialog) {
+        LogoutConfirmDialog(
+            onDismiss = { showLogoutDialog = false },
+            onConfirm = {
+                showLogoutDialog = false
+                ErrorUtils.safeUiAction(context, "Çıkış yapılamadı") { viewModel.logout() }
+            }
+        )
+    }
+
     if (showExitDialog) {
         ExitConfirmDialog(
             onDismiss = { showExitDialog = false },
@@ -85,11 +97,7 @@ fun AdminMainScreen(
                         Icon(Icons.Default.Campaign, contentDescription = "Duyuru Gönder", tint = BrandGoldLight)
                     }
                     IconButton(
-                        onClick = {
-                            ErrorUtils.safeUiAction(context, "Çıkış yapılamadı") {
-                                viewModel.logout()
-                            }
-                        },
+                        onClick = { showLogoutDialog = true },
                         modifier = Modifier.testTag("logout_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Çıkış Yap", tint = TextSecondary)

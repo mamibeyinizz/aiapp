@@ -1,6 +1,7 @@
 package com.example.ui
 
 
+import com.example.ui.LogoutConfirmDialog
 import com.example.ui.NavLabel
 import com.example.ui.CappedNavFontScale
 import android.app.Activity
@@ -98,6 +99,17 @@ fun ManagerMainScreen(
         }
     }
 
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    if (showLogoutDialog) {
+        LogoutConfirmDialog(
+            onDismiss = { showLogoutDialog = false },
+            onConfirm = {
+                showLogoutDialog = false
+                ErrorUtils.safeUiAction(context, "Çıkış yapılamadı") { viewModel.logout() }
+            }
+        )
+    }
+
     if (showExitDialog) {
         ExitConfirmDialog(
             onDismiss = { showExitDialog = false },
@@ -173,11 +185,7 @@ fun ManagerMainScreen(
                         Icon(Icons.Default.LocationOn, contentDescription = "Şube Konumu", tint = TextSecondary)
                     }
                     IconButton(
-                        onClick = {
-                            ErrorUtils.safeUiAction(context, "Çıkış yapılamadı") {
-                                viewModel.logout()
-                            }
-                        },
+                        onClick = { showLogoutDialog = true },
                         modifier = Modifier.testTag("logout_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Çıkış Yap", tint = TextSecondary)

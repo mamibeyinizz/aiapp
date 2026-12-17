@@ -104,6 +104,30 @@ fun LiveApprovalBanner(info: ApprovedCallInfo?, onDismiss: () -> Unit) {
     }
 }
 
+/** Hesaptan çıkış onayı (yıkıcı eylem: kırmızı onay butonu). */
+@Composable
+fun LogoutConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DarkSurface,
+        title = { Text("Çıkış Yap", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+        text = { Text("Çıkış yapılsın mı?", color = TextSecondary, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = StatusRed, contentColor = BrandOffWhite),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_logout_button")
+            ) { Text("Çıkış Yap", style = MaterialTheme.typography.labelLarge) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp).testTag("cancel_logout_button")) {
+                Text("İptal", color = TextSecondary)
+            }
+        }
+    )
+}
+
 @Composable
 fun ExitConfirmDialog(
     onDismiss: () -> Unit,
