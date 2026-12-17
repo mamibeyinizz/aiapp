@@ -45,9 +45,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // MapLibre artık yalnızca harita ekranı açılınca başlatılıyor (LocationComponents).
-        // Uygulama her zaman koyu tema: sistem açık temadayken de durum çubuğu simgeleri (saat vb.) açık renk olsun.
+        // Uygulama her zaman koyu tema: sistem açık temadayken de durum ve navigasyon çubuğu simgeleri açık renk olsun.
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
             MyApplicationTheme {
