@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.Call
 import com.example.data.CallOrderItem
+import com.google.firebase.Timestamp
 import com.example.utils.CallUrgency
 import com.example.utils.LiveCalls
 import com.example.utils.UrgencyLevel
@@ -54,5 +55,37 @@ class LiveCallsTest {
         assertEquals("Acil, 3 dakikadır bekliyor", LiveCalls.waitDescription(180_000))
         assertEquals("Acil, 4 dakikadır bekliyor", LiveCalls.waitDescription(4 * 60_000L + 5_000))
         assertEquals("Acil, 2 saattir bekliyor", LiveCalls.waitDescription(2 * 3_600_000L))
+    }
+
+    private fun call(id: String, durum: String, sec: Long?) =
+        Call(id = id, durum = durum, createdAt = sec?.let { Timestamp(it, 0) })
+
+    @Test fun siralamaKarisikDurum() {
+        val input = listOf(
+            call("yeniBekleyen", "bekliyor", 300),
+            call("onayli", "onaylandi", 100),
+            call("eskiBekleyen", "bekliyor", 100),
+            call("iptal", "iptal", 50),
+            call("ortaBekleyen", "bekliyor", 200),
+        )
+        assertEquals(
+            listOf("eskiBekleyen", "ortaBekleyen", "yeniBekleyen", "onayli", "iptal"),
+            LiveCalls.orderLiveCalls(input).map { it.id }
+        )
+    }
+
+    @Test fun siralamaNullCreatedAtCokmezVeBekleyenlerinEnAltinda() {
+        val input = listOf(
+            call("nullBekleyen", "bekliyor", null),
+            call("onayli", "onaylandi", null),
+            call("bekleyen", "bekliyor", 10),
+        )
+        assertEquals(listOf("bekleyen", "nullBekleyen", "onayli"), LiveCalls.orderLiveCalls(input).map { it.id })
+    }
+
+    @Test fun siralamaEsitZamandaKararli() {
+        val input = listOf(call("a", "bekliyor", 5), call("b", "bekliyor", 5), call("c", "bekliyor", 5))
+        assertEquals(listOf("a", "b", "c"), LiveCalls.orderLiveCalls(input).map { it.id })
+        assertEquals(emptyList<Call>(), LiveCalls.orderLiveCalls(emptyList()))
     }
 }

@@ -38,6 +38,20 @@ object LiveCalls {
         return "${hours / 24} gün"
     }
 
+    /**
+     * Canlı liste sırası:
+     * 1) bekleyenler EN UZUN BEKLEYEN ÜSTTE (createdAt artan; eşit zamanda girdi sırası korunur — kararlı),
+     *    createdAt'i olmayan bekleyenler bekleyen grubun en altında (çökmez);
+     * 2) işlenmiş/iptal çağrılar bekleyenlerin altında, girdi sırasıyla.
+     * Görünürlük (20 sn kuralı / temizle) bu fonksiyonun işi DEĞİL; filtre önceden uygulanır.
+     */
+    fun orderLiveCalls(calls: List<Call>): List<Call> {
+        val pending = calls.filter { !CallStatus.isHandled(it.durum) }
+        val handled = calls.filter { CallStatus.isHandled(it.durum) }
+        val sortedPending = pending.sortedWith(compareBy(nullsLast()) { it.createdAt })
+        return sortedPending + handled
+    }
+
     /** Çağrı tipi adı (garson/hesap/siparis; bilinmeyen/boş → garson). */
     fun typeLabel(tip: String): String = when (tip) {
         "siparis" -> "Sipariş"

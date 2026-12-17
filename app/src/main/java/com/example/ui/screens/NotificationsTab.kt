@@ -2,6 +2,7 @@ package com.example.ui
 
 import com.example.utils.CallStatus
 import com.example.utils.FormatUtils
+import com.example.utils.LiveCalls
 import com.example.utils.ShiftDateTimeUtils
 
 import android.Manifest
@@ -114,6 +115,9 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
             }
         }
     }
+
+    // En uzun bekleyen üstte; işlenmişler bekleyenlerin altında (saf fonksiyon: LiveCalls.orderLiveCalls).
+    val orderedCalls = remember(visibleCalls) { LiveCalls.orderLiveCalls(visibleCalls) }
 
     val isWaiter = userRole == "garson"
     val isShiftActive = activeShift != null
@@ -376,7 +380,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                items(visibleCalls, key = { it.id }) { call ->
+                items(orderedCalls, key = { it.id }) { call ->
                     LiveCallCard(
                         call = call,
                         nowMs = currentTime,
