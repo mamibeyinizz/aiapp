@@ -19,17 +19,28 @@ object AdminSite {
     fun retryDelayMs(retryNumber: Int): Long = 1000L * retryNumber.coerceAtLeast(1)
 
     /**
-     * Yalnızca 502/503/504 yeniden denenir (gövde JSON olsa da olmasa da: ters vekil/bakım sayfası
-     * da, WP'nin kendi JSON'u da geçici hata olabilir). 400/401/403/429 ve diğerleri denenmez.
+     * Yalnızca 502/503. 504 DENENMEZ: ağ geçidi zaman aşımında istek arka uçta işlenmiş olabilir
+     * (kullanıcı oluşmuş olabilir), tekrar çift kayıt/"zaten var" hatası üretir.
      */
-    fun shouldRetryStatus(httpCode: Int): Boolean = httpCode == 502 || httpCode == 503 || httpCode == 504
+    fun shouldRetryStatus(httpCode: Int): Boolean = httpCode == 502 || httpCode == 503
 
     /**
-     * Yalnızca BAĞLANTI kurma zaman aşımı yeniden denenir: istek sunucuya hiç ulaşmadı, tekrar güvenli.
-     * Okuma zaman aşımı (istek gitmiş olabilir; kullanıcı oluşmuş olabilir) denenmez.
+     * Gövde JSON ise (WordPress/uygulama kendi hatasını üretmiştir) sunucu mesajı gösterilir, denenmez.
+     * org.json JVM testlerinde stub olduğundan ayrıştırma yok: '{' ile başlamıyorsa JSON sayılmaz.
      */
-    fun shouldRetryException(e: Throwable): Boolean =
-        e is java.net.SocketTimeoutException && (e.message ?: "").contains("connect", ignoreCase = true)
+    fun isJsonBody(body: String?): Boolean = (body ?: "").trimStart().startsWith("{")
+
+    /** Yeniden deneme kararı: 502/503 VE gövde JSON değil (ters vekil / bakım sayfası). */
+    fun shouldRetryResponse(httpCode: Int, body: String?): Boolean =
+        shouldRetryStatus(httpCode) && !isJsonBody(body)
+
+    /**
+     * YALNIZCA bağlantı kurma aşamasında (HttpURLConnection.connect()) fırlayan bu hatalar denenir:
+     * istek sunucuya hiç gitmedi. Yazma/okuma aşamasındaki hiçbir hata denenmez; bu fonksiyon o
+     * aşamalarda çağrılmaz.
+     */
+    fun isConnectPhaseRetryable(e: Throwable): Boolean =
+        e is java.net.SocketTimeoutException || e is java.net.ConnectException || e is java.net.UnknownHostException
 
     const val ALLOWED_DOMAIN = "qrmenuofficial.com"
 

@@ -47,6 +47,15 @@ data class ApprovedCallInfo(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+/** create-user isteğinin sonucu (yeniden deneme döngüsü için). */
+private sealed class CreateUserOutcome {
+    data class Response(val code: Int, val body: String) : CreateUserOutcome()
+    /** Bağlantı kurma aşamasında hata (istek gitmedi); hak bitince "sunucu yanıt vermedi". */
+    data class ConnectFailure(val error: java.io.IOException) : CreateUserOutcome()
+    /** Denenmeyen hata (bağlantı dışı, yazma/okuma). */
+    data class Failure(val error: java.io.IOException) : CreateUserOutcome()
+}
+
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val CALL_HISTORY_PAGE_SIZE = 50L
@@ -1577,14 +1586,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
                         val url = URL(com.example.utils.AdminSite.endpoint(_adminSiteUrl.value, "create-user"))
 
-                        // 502/503/504 ve bağlantı zaman aşımında en fazla MAX_RETRIES kez (1 sn, 2 sn bekleyerek) tekrar dene.
-                        var responseCode = -1
-                        var responseText = ""
-                        var retries = 0
-                        while (true) {
-                            var failure: Exception? = null
-                            try {
-                                val conn = (url.openConnection() as HttpURLConnection).apply {
+                        // 502/503 (JSON olmayan gövde) ve YALNIZCA bağlantı kurma aşaması hatalarında
+                        // en fazla MAX_RETRIES kez (1 sn, 2 sn) tekrar dene. Yazma/okuma hatasında deneme yok.
+                        val outcome = com.example.utils.retrying(
+                            maxRetries = com.example.utils.AdminSite.MAX_RETRIES,
+                            delayMs = { com.example.utils.AdminSite.retryDelayMs(it) },
+                            sleep = { Thread.sleep(it) }
+                        ) {
+                            val conn = try {
+                                (url.openConnection() as HttpURLConnection).apply {
                                     requestMethod = "POST"
                                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                                     setRequestProperty("Accept", "application/json")
@@ -1592,30 +1602,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                     doInput = true
                                     connectTimeout = 15000
                                     readTimeout = 15000
+                                    connect() // bağlantı aşaması
                                 }
-                                conn.outputStream.use { os ->
-                                    os.write(jsonBody.toByteArray(Charsets.UTF_8))
-                                }
-                                responseCode = conn.responseCode
-                                val inputStream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
-                                responseText = inputStream?.bufferedReader()?.use { it.readText() } ?: ""
                             } catch (e: java.io.IOException) {
-                                failure = e
+                                return@retrying if (com.example.utils.AdminSite.isConnectPhaseRetryable(e)) {
+                                    com.example.utils.Attempt.Transient(CreateUserOutcome.ConnectFailure(e))
+                                } else {
+                                    com.example.utils.Attempt.Final(CreateUserOutcome.Failure(e))
+                                }
                             }
-                            val transient = if (failure != null) {
-                                com.example.utils.AdminSite.shouldRetryException(failure)
-                            } else {
-                                com.example.utils.AdminSite.shouldRetryStatus(responseCode)
+                            try {
+                                // yazma + okuma aşaması: hata olursa istek gitmiş olabilir → DENEME YOK
+                                conn.outputStream.use { os -> os.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+                                val code = conn.responseCode
+                                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                                val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                                val r = CreateUserOutcome.Response(code, text)
+                                if (com.example.utils.AdminSite.shouldRetryResponse(code, text)) {
+                                    com.example.utils.Attempt.Transient(r)
+                                } else {
+                                    com.example.utils.Attempt.Final(r)
+                                }
+                            } catch (e: java.io.IOException) {
+                                com.example.utils.Attempt.Final(CreateUserOutcome.Failure(e))
                             }
-                            if (transient && retries < com.example.utils.AdminSite.MAX_RETRIES) {
-                                retries++
-                                kotlinx.coroutines.delay(com.example.utils.AdminSite.retryDelayMs(retries))
-                                continue
-                            }
-                            if (failure != null) throw failure
-                            break
                         }
-                        val serverBusy = com.example.utils.AdminSite.shouldRetryStatus(responseCode)
+                        var serverBusy = false
+                        var responseCode = -1
+                        var responseText = ""
+                        when (outcome) {
+                            is CreateUserOutcome.Failure -> throw outcome.error
+                            is CreateUserOutcome.ConnectFailure -> serverBusy = true
+                            is CreateUserOutcome.Response -> {
+                                responseCode = outcome.code
+                                responseText = outcome.body
+                                serverBusy = com.example.utils.AdminSite.shouldRetryResponse(responseCode, responseText)
+                            }
+                        }
 
                         val jsonResponse = try { JSONObject(responseText) } catch (_: Exception) { null }
                         val success = jsonResponse?.optBoolean("success", false) ?: false
@@ -1641,11 +1664,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
-                            val errMsg = if (com.example.utils.AdminSite.shouldRetryException(e)) {
-                                com.example.utils.AdminSite.SERVER_BUSY_MESSAGE
-                            } else {
-                                e.localizedMessage?.takeIf { it.isNotBlank() } ?: ErrorUtils.parseError(e, "Bağlantı hatası, tekrar deneyin")
-                            }
+                            val errMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: ErrorUtils.parseError(e, "Bağlantı hatası, tekrar deneyin")
                             Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
                             onError(errMsg)
                         }
