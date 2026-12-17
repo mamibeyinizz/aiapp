@@ -94,7 +94,7 @@ fun PersonelListContent(
     ) {
         Text(
             text = "Personel Canlı Durumu",
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             color = TextPrimary,
             modifier = Modifier.padding(bottom = 12.dp)
         )
