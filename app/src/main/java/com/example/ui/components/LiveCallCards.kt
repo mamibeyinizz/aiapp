@@ -13,7 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.testTag as semanticsTestTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -49,7 +51,7 @@ fun LiveCallCard(
         HandledCallCard(call)
     } else {
         Card(
-            modifier = Modifier.fillMaxWidth().testTag("call_card_${call.id}"),
+            modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = DarkSurface),
             border = BorderStroke(1.dp, BorderColor),
             shape = RoundedCornerShape(16.dp)
@@ -82,12 +84,10 @@ fun LiveCallGroupCard(
         )
         calls.forEach { call ->
             HorizontalDivider(color = BorderColor, thickness = 1.dp, modifier = Modifier.padding(top = 12.dp))
-            Box(modifier = Modifier.fillMaxWidth().testTag("call_card_${call.id}")) {
-                PendingCallContent(
-                    call, now, showMasa = false, onApprove = onApprove, onCancel = onCancel,
-                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp)
-                )
-            }
+            PendingCallContent(
+                call, now, showMasa = false, onApprove = onApprove, onCancel = onCancel,
+                contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp)
+            )
         }
         Spacer(modifier = Modifier.height(12.dp))
     }
@@ -103,8 +103,24 @@ private fun PendingCallContent(
     onCancel: (Call) -> Unit,
     contentPadding: PaddingValues = PaddingValues(16.dp),
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(contentPadding)) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+    val masaTitle = FormatUtils.formatMasaTitle(call.masaNo)
+    // Kart = TEK anlamsal birim ("Masa 5, hesap isteği, 3 dakikadır bekliyor, acil"). Açıklama lambdası
+    // semantik oluşturulurken okunur: saniyelik tik kartı yeniden kompoze ETMEZ. Onayla/İptal kendi
+    // tıklanabilir düğümleri olarak ayrı odaklanır.
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("call_card_${call.id}")
+            .semantics(mergeDescendants = true) {
+                val waitMs = (now.longValue - (call.createdAt?.toDate()?.time ?: now.longValue)).coerceAtLeast(0L)
+                contentDescription = LiveCalls.cardDescription(masaTitle, call, waitMs)
+            }
+            .padding(contentPadding)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+            verticalAlignment = Alignment.Top
+        ) {
             Column(modifier = Modifier.weight(1f)) {
                 if (showMasa) {
                     Text(
@@ -261,8 +277,15 @@ private fun CallItemsBody(call: Call) {
 private fun HandledCallCard(call: Call) {
     val isApproved = CallStatus.isProcessed(call.durum)
     val accent = if (isApproved) StatusGreen else StatusRed
+    val description = LiveCalls.handledDescription(FormatUtils.formatMasaTitle(call.masaNo), call)
     Card(
-        modifier = Modifier.fillMaxWidth().alpha(0.7f).testTag("call_card_${call.id}"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(0.7f)
+            .clearAndSetSemantics {
+                semanticsTestTag = "call_card_${call.id}"
+                contentDescription = description
+            },
         colors = CardDefaults.cardColors(containerColor = DarkSurface),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
         shape = RoundedCornerShape(16.dp)

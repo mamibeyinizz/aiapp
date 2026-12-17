@@ -112,6 +112,33 @@ object LiveCalls {
         }
     }
 
+    /** Sesli okuma için tip ("hesap isteği", "sipariş, 3 ürün"). */
+    private fun spokenType(call: Call): String = when (call.tip) {
+        "siparis" -> productCount(call).let { if (it > 0) "sipariş, $it ürün" else "sipariş" }
+        "hesap" -> "hesap isteği"
+        else -> "garson çağrısı"
+    }
+
+    /** Kartın tek anlamsal birimi: "Masa 5, hesap isteği, 3 dakikadır bekliyor, acil". */
+    fun cardDescription(masaTitle: String, call: Call, waitMs: Long): String {
+        val suffix = when (urgencyLevel(waitMs)) {
+            UrgencyLevel.URGENT -> ", acil"
+            UrgencyLevel.ATTENTION -> ", dikkat"
+            UrgencyLevel.NORMAL -> ""
+        }
+        return "$masaTitle, ${spokenType(call)}, ${spokenWait(waitMs)} bekliyor$suffix"
+    }
+
+    /** İşlenmiş/iptal kart: "Masa 5, hesap isteği, onaylandı" / "…, iptal edildi". */
+    fun handledDescription(masaTitle: String, call: Call): String {
+        val state = when {
+            CallStatus.isCancelled(call.durum) -> "iptal edildi"
+            call.durum == CallStatus.ONAYLANDI -> "onaylandı"
+            else -> CallStatus.label(call.durum).lowercase(java.util.Locale("tr", "TR"))
+        }
+        return "$masaTitle, ${spokenType(call)}, $state"
+    }
+
     /** Erişilebilirlik: "Acil, 4 dakikadır bekliyor" / "Dikkat, 2 dakikadır bekliyor" / "1 dakikadan az süredir bekliyor". */
     fun waitDescription(waitMs: Long): String {
         val prefix = when (urgencyLevel(waitMs)) {

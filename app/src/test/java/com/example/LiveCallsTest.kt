@@ -129,4 +129,15 @@ class LiveCallsTest {
         val ordered = LiveCalls.orderLiveCalls(listOf(mc("n", "4", "bekliyor", null), mc("d", "4", "bekliyor", 5)))
         assertEquals(listOf("G(4:d,n)"), describe(LiveCalls.groupLiveCalls(ordered)))
     }
+
+    @Test fun kartAciklamasiTekBirim() {
+        val hesap = Call(id = "1", masaNo = "5", tip = "hesap", durum = "bekliyor")
+        assertEquals("Masa 5, hesap isteği, 3 dakikadır bekliyor, acil", LiveCalls.cardDescription("Masa 5", hesap, 3 * 60_000L))
+        assertEquals("Masa 5, hesap isteği, 2 dakikadır bekliyor, dikkat", LiveCalls.cardDescription("Masa 5", hesap, 2 * 60_000L))
+        assertEquals("Masa 5, garson çağrısı, 1 dakikadan az süredir bekliyor", LiveCalls.cardDescription("Masa 5", Call(tip = "garson"), 10_000))
+        val siparis = Call(tip = "siparis", items = listOf(CallOrderItem("a", 2), CallOrderItem("b", 1)))
+        assertEquals("Masa 5, sipariş, 3 ürün, 1 dakikadır bekliyor, dikkat", LiveCalls.cardDescription("Masa 5", siparis, 60_000))
+        assertEquals("Masa 5, hesap isteği, onaylandı", LiveCalls.handledDescription("Masa 5", hesap.copy(durum = "onaylandi")))
+        assertEquals("Masa 5, hesap isteği, iptal edildi", LiveCalls.handledDescription("Masa 5", hesap.copy(durum = "iptal")))
+    }
 }
