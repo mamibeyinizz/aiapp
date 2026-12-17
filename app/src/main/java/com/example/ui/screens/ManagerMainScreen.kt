@@ -1,6 +1,8 @@
 package com.example.ui
 
 
+import com.example.ui.NavLabel
+import com.example.ui.CappedNavFontScale
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
@@ -184,58 +186,61 @@ fun ManagerMainScreen(
             )
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = DarkSurface,
-                modifier = Modifier.testTag("bottom_nav")
-            ) {
-                val tabs = listOf(
-                    Triple(0, "Bildirimler", Icons.Default.Notifications),
-                    Triple(1, "Geçmiş", Icons.Default.History),
-                    Triple(2, "Garsonlar", Icons.Default.People),
-                    Triple(3, "Personel", Icons.Default.Badge)
-                )
+            val tabs = listOf(
+                Triple(0, "Bildirimler", Icons.Default.Notifications),
+                Triple(1, "Geçmiş", Icons.Default.History),
+                Triple(2, "Garsonlar", Icons.Default.People),
+                Triple(3, "Personel", Icons.Default.Badge)
+            )
+            CappedNavFontScale(tabs.map { it.second }) { labelsOnlySelected ->
+                NavigationBar(
+                    containerColor = DarkSurface,
+                    modifier = Modifier.testTag("bottom_nav")
+                ) {
 
-                tabs.forEach { (index, label, icon) ->
-                    val isSelected = selectedTab == index
-                    NavigationBarItem(
-                        selected = isSelected,
-                        onClick = {
-                            ErrorUtils.safeUiAction(context) {
-                                selectedTab = index
-                            }
-                        },
-                        icon = {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                if (isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(20.dp)
-                                            .height(2.dp)
-                                            .background(BrandGold, RoundedCornerShape(1.dp))
-                                    )
-                                } else {
-                                    Spacer(modifier = Modifier.height(2.dp))
+                    tabs.forEach { (index, label, icon) ->
+                        val isSelected = selectedTab == index
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = {
+                                ErrorUtils.safeUiAction(context) {
+                                    selectedTab = index
                                 }
-                                Icon(icon, contentDescription = label)
+                            },
+                            icon = {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(20.dp)
+                                                .height(2.dp)
+                                                .background(BrandGold, RoundedCornerShape(1.dp))
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                    }
+                                    Icon(icon, contentDescription = label)
+                                }
+                            },
+                            label = { NavLabel(label, Modifier.testTag("manager_nav_label_$index")) },
+                            alwaysShowLabel = !labelsOnlySelected,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = BrandOffWhite,
+                                selectedTextColor = BrandOffWhite,
+                                indicatorColor = Color.Transparent,
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = when (index) {
+                                1 -> Modifier.testTag("history_nav_item")
+                                3 -> Modifier.testTag("personel_nav_item")
+                                else -> Modifier
                             }
-                        },
-                        label = { Text(label, style = MaterialTheme.typography.bodySmall) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = BrandOffWhite,
-                            selectedTextColor = BrandOffWhite,
-                            indicatorColor = Color.Transparent,
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary
-                        ),
-                        modifier = when (index) {
-                            1 -> Modifier.testTag("history_nav_item")
-                            3 -> Modifier.testTag("personel_nav_item")
-                            else -> Modifier
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }

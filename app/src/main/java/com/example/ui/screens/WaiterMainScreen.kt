@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.ui.NavLabel
+import com.example.ui.CappedNavFontScale
 import com.example.utils.CallStatus
 import com.example.utils.FormatUtils
 import com.example.utils.ShiftDateTimeUtils
@@ -168,65 +170,68 @@ fun WaiterMainScreen(
             )
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = DarkSurface,
-                modifier = Modifier.testTag("waiter_bottom_nav")
-            ) {
-                waiterTabs.forEach { (index, label, icon) ->
-                    val isSelected = selectedTab == index
-                    NavigationBarItem(
-                        selected = isSelected,
-                        onClick = {
-                            ErrorUtils.safeUiAction(context) {
-                                selectedTab = index
-                            }
-                        },
-                        icon = {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                if (isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(16.dp)
-                                            .height(2.dp)
-                                            .background(BrandGold, RoundedCornerShape(1.dp))
-                                    )
-                                } else {
-                                    Spacer(modifier = Modifier.height(2.dp))
+            CappedNavFontScale(waiterTabs.map { it.second }) { labelsOnlySelected ->
+                NavigationBar(
+                    containerColor = DarkSurface,
+                    modifier = Modifier.testTag("waiter_bottom_nav")
+                ) {
+                    waiterTabs.forEach { (index, label, icon) ->
+                        val isSelected = selectedTab == index
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = {
+                                ErrorUtils.safeUiAction(context) {
+                                    selectedTab = index
                                 }
+                            },
+                            icon = {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(16.dp)
+                                                .height(2.dp)
+                                                .background(BrandGold, RoundedCornerShape(1.dp))
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                    }
 
-                                if (index == 3 && unreadAnnouncementsCount > 0) {
-                                    BadgedBox(
-                                        badge = {
-                                            Badge(
-                                                containerColor = BrandGold,
-                                                contentColor = BrandDeepForest
-                                            ) {
-                                                Text(
-                                                    unreadAnnouncementsCount.toString(),
-                                                    style = MaterialTheme.typography.labelMedium)
+                                    if (index == 3 && unreadAnnouncementsCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(
+                                                    containerColor = BrandGold,
+                                                    contentColor = BrandDeepForest
+                                                ) {
+                                                    Text(
+                                                        unreadAnnouncementsCount.toString(),
+                                                        style = MaterialTheme.typography.labelMedium)
+                                                }
                                             }
+                                        ) {
+                                            Icon(icon, contentDescription = label)
                                         }
-                                    ) {
+                                    } else {
                                         Icon(icon, contentDescription = label)
                                     }
-                                } else {
-                                    Icon(icon, contentDescription = label)
                                 }
-                            }
-                        },
-                        label = { Text(label, style = MaterialTheme.typography.bodySmall) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = BrandOffWhite,
-                            selectedTextColor = BrandOffWhite,
-                            indicatorColor = Color.Transparent,
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary
-                        ),
-                        modifier = Modifier.testTag("waiter_tab_$index")
-                    )
+                            },
+                            label = { NavLabel(label, Modifier.testTag("waiter_nav_label_$index")) },
+                            alwaysShowLabel = !labelsOnlySelected,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = BrandOffWhite,
+                                selectedTextColor = BrandOffWhite,
+                                indicatorColor = Color.Transparent,
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = Modifier.testTag("waiter_tab_$index")
+                        )
+                    }
                 }
             }
         }
