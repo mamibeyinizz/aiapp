@@ -1,10 +1,12 @@
 package com.example.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
 import com.aistudio.qrservis.pqwtzm.R
 
@@ -18,6 +20,12 @@ val Inter = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold),
 )
 
+/**
+ * Tek yerden rol üretimi. lineHeight en az fontSize*1.25 (TypographyTest doğrular); satır kutusu
+ * LineHeightStyle(Center, Trim.None) ile glifi ortalar → Türkçe İ Ş Ğ işaretleri üstten/alttan kesilmez,
+ * başlık/alt başlık yan yana dururken sıkışmaz. includeFontPadding kapalı (Inter'in büyük ascent/descent'i
+ * ek boşluk üretmesin).
+ */
 private fun style(size: Int, line: Int, weight: FontWeight, letterSpacing: Float = 0f, tnum: Boolean = false) =
     TextStyle(
         fontFamily = Inter,
@@ -26,16 +34,18 @@ private fun style(size: Int, line: Int, weight: FontWeight, letterSpacing: Float
         lineHeight = line.sp,
         letterSpacing = letterSpacing.sp,
         fontFeatureSettings = if (tnum) "tnum" else null,
+        lineHeightStyle = LineHeightStyle(alignment = LineHeightStyle.Alignment.Center, trim = LineHeightStyle.Trim.None),
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
 
 // Uygulamanın metin hiyerarşisi. Ekranlarda yalnızca bu roller kullanılır (MaterialTheme.typography.X).
-private val EkranBasligi = style(28, 34, FontWeight.Bold)        // headlineMedium
+private val EkranBasligi = style(28, 35, FontWeight.Bold)        // headlineMedium
 private val VurguBaslik = style(24, 30, FontWeight.Bold)         // headlineSmall
 private val KartBasligi = style(17, 24, FontWeight.SemiBold)     // titleMedium
 private val Govde = style(16, 24, FontWeight.Normal)             // bodyLarge
 private val IkincilGovde = style(14, 20, FontWeight.Normal)      // bodyMedium
 private val EtiketButon = style(15, 20, FontWeight.SemiBold)     // labelLarge (Button varsayılanı), titleSmall (Tab varsayılanı)
-private val CipDurum = style(13, 16, FontWeight.SemiBold)        // labelMedium
+private val CipDurum = style(13, 17, FontWeight.SemiBold)        // labelMedium
 private val SayisalVurgu = style(20, 28, FontWeight.SemiBold, tnum = true) // titleLarge
 // Tasarımda 500; yalnızca 400/600/700 gömüldüğü için 400 (sahte kalınlaştırma yok).
 private val Dipnot = style(12, 16, FontWeight.Normal)            // bodySmall
