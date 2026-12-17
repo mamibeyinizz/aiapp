@@ -119,4 +119,29 @@ class ShiftDateTimeEdgeTest {
         val r = live(-1.0)
         assertEquals("Başlangıç zamanı okunamadı", (r as ShiftDateTimeUtils.LiveShiftDuration.Unreadable).message)
     }
+
+    private fun label(hoursAgo: Double, isBreak: Boolean = false): ShiftDateTimeUtils.ShiftCardLabel {
+        val now = utc("2026-09-03T12:00:00Z").toDate().time
+        val start = Timestamp(Date(now - (hoursAgo * 3600_000).toLong()))
+        return ShiftDateTimeUtils.shiftCardLabel(start, isBreak, now)
+    }
+
+    @Test fun kartEtiketi_normal() {
+        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Vardiya açık · 2 saat"), label(2.0))
+        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Molada · 15 dakika"), label(0.25, isBreak = true))
+    }
+
+    @Test fun kartEtiketi_30SaatUstu_uyari() {
+        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Vardiya açık · 30+ saat, bitirin", warning = true), label(31.0))
+    }
+
+    @Test fun kartEtiketi_okunamadi_sadeceDurum() {
+        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Vardiya açık"), ShiftDateTimeUtils.shiftCardLabel(null, false, 0L))
+        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Vardiya açık"), label(-1.0))
+        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Molada"), ShiftDateTimeUtils.shiftCardLabel(null, true, 0L))
+    }
+
+    @Test fun kartEtiketi_uzunMola_uyarisizMolada() {
+        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Molada"), label(31.0, isBreak = true))
+    }
 }

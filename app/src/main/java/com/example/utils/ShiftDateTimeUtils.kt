@@ -206,6 +206,20 @@ object ShiftDateTimeUtils {
         }
     }
 
+    /** Çağrılar ekranındaki tek satırlık vardiya/mola kartı metni; [warning] true ise uyarı rengiyle çizilir. */
+    data class ShiftCardLabel(val text: String, val warning: Boolean = false)
+
+    /** Karar [liveShiftDuration] sonucundan verilir (metin karşılaştırması yok). */
+    fun shiftCardLabel(start: Timestamp?, isBreak: Boolean, currentMs: Long = System.currentTimeMillis()): ShiftCardLabel {
+        val prefix = if (isBreak) "Molada" else "Vardiya açık"
+        return when (val d = liveShiftDuration(start, currentMs)) {
+            is LiveShiftDuration.Duration -> ShiftCardLabel("$prefix · ${d.text}")
+            is LiveShiftDuration.TooLong ->
+                if (isBreak) ShiftCardLabel(prefix) else ShiftCardLabel("$prefix · 30+ saat, bitirin", warning = true)
+            is LiveShiftDuration.Unreadable -> ShiftCardLabel(prefix)
+        }
+    }
+
     /**
      * Formats live break status string:
      * - "Molada — 23 saniye"

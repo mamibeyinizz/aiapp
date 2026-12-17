@@ -273,16 +273,10 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 val isBreak = activeShift?.molada == true
 
                 // Tek satır: yüksek eylem butonları (Molaya Çık/Moladan Dön/Vardiyayı Bitir) yalnızca Vardiyam sekmesinde.
-                val statusText = if (isBreak) {
-                    val d = remember(activeShift?.molaBaslangic, currentTime) {
-                        ShiftDateTimeUtils.formatLiveDuration(activeShift?.molaBaslangic, currentTime)
-                    }
-                    if (d == "Veri eksik") "Molada" else "Molada · $d"
-                } else {
-                    val d = remember(activeShift?.baslangic, currentTime) {
-                        ShiftDateTimeUtils.formatLiveDuration(activeShift?.baslangic, currentTime)
-                    }
-                    if (d == "Veri eksik") "Vardiya açık" else "Vardiya açık · $d"
+                val cardLabel = remember(activeShift?.baslangic, activeShift?.molaBaslangic, isBreak, currentTime) {
+                    ShiftDateTimeUtils.shiftCardLabel(
+                        if (isBreak) activeShift?.molaBaslangic else activeShift?.baslangic, isBreak, currentTime
+                    )
                 }
 
                 Card(
@@ -309,8 +303,8 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                                 .background(if (isBreak) StatusAmber else StatusGreen, CircleShape)
                         )
                         Text(
-                            text = statusText,
-                            color = TextPrimary,
+                            text = cardLabel.text,
+                            color = if (cardLabel.warning) StatusAmber else TextPrimary,
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.weight(1f)
                         )
