@@ -527,12 +527,18 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                                         modifier = Modifier.testTag("approved_text_${call.id}")
                                     )
                                 } else if (isCancelled) {
-                                    Text(
-                                        text = "✕ İptal",
-                                        color = StatusRed,
-                                        style = MaterialTheme.typography.labelMedium,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.testTag("cancelled_text_${call.id}")
-                                    )
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = null, tint = StatusRed, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "İptal",
+                                            color = StatusRed,
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
                                 } else {
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),

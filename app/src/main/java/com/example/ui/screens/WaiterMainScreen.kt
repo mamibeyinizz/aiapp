@@ -420,10 +420,21 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                                     }
                                 }
 
-                                Text(
-                                    text = if (isApproved) "✓ ${CallStatus.label(call.durum)}" else "✕ İptal",
-                                    color = if (isApproved) StatusGreen else StatusRed,
-                                    style = MaterialTheme.typography.labelMedium)
+                                if (isApproved) {
+                                    Text(
+                                        text = "✓ ${CallStatus.label(call.durum)}",
+                                        color = StatusGreen,
+                                        style = MaterialTheme.typography.labelMedium)
+                                } else {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Close, contentDescription = null, tint = StatusRed, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "İptal",
+                                            color = StatusRed,
+                                            style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))
