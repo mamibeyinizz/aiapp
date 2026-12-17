@@ -1,0 +1,251 @@
+package com.example.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.dp
+import com.example.data.Call
+import com.example.ui.theme.*
+import com.example.utils.CallStatus
+import com.example.utils.FormatUtils
+import com.example.utils.LiveCalls
+
+// Canlı çağrı kartları (garson ve müdür aynı NotificationsTab'dan kullanır).
+// Metin rolleri: headlineSmall (masa), bodyMedium (tip/gövde), labelMedium (rozet/durum), labelLarge (eylem).
+
+private val ActionMinHeight = 48.dp
+
+private fun typeIcon(tip: String): ImageVector = when (tip) {
+    "siparis" -> Icons.Default.ShoppingCart
+    "hesap" -> Icons.Default.Receipt
+    else -> Icons.Default.RoomService
+}
+
+/** Aktif (bekleyen) veya işlenmiş çağrı kartı. */
+@Composable
+fun LiveCallCard(
+    call: Call,
+    nowMs: Long,
+    onApprove: (Call) -> Unit,
+    onCancel: (Call) -> Unit,
+) {
+    if (CallStatus.isHandled(call.durum)) {
+        HandledCallCard(call)
+    } else {
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("call_card_${call.id}"),
+            colors = CardDefaults.cardColors(containerColor = DarkSurface),
+            border = BorderStroke(1.dp, BorderColor),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            PendingCallContent(call, nowMs, showMasa = true, onApprove = onApprove, onCancel = onCancel)
+        }
+    }
+}
+
+/** Masa → tip (+ürün sayısı) → süre → eylem. */
+@Composable
+private fun PendingCallContent(
+    call: Call,
+    nowMs: Long,
+    showMasa: Boolean,
+    onApprove: (Call) -> Unit,
+    onCancel: (Call) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f)) {
+                if (showMasa) {
+                    Text(
+                        text = FormatUtils.formatMasaTitle(call.masaNo),
+                        color = TextPrimary,
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                CallTypeLine(call)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            WaitBadge(waitMs = nowMs - (call.createdAt?.toDate()?.time ?: nowMs))
+        }
+
+        if (call.tip == "siparis" && call.items.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = BorderColor, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(10.dp))
+            CallItemsBody(call)
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (call.tip == "siparis") {
+                // İkincil eylem: iptal (neden soran onay diyaloğu NotificationsTab'da).
+                OutlinedButton(
+                    onClick = { onCancel(call) },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusRed),
+                    border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = ActionMinHeight).testTag("cancel_button_${call.id}")
+                ) {
+                    Text("İptal", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            // Birincil eylem: geniş Onayla.
+            Button(
+                onClick = { onApprove(call) },
+                colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
+                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = ActionMinHeight)
+                    .testTag("approve_button_${call.id}")
+            ) {
+                Text("Onayla", style = MaterialTheme.typography.labelLarge, color = BrandOffWhite)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallTypeLine(call: Call) {
+    val count = if (call.tip == "siparis") LiveCalls.productCount(call) else 0L
+    val text = if (call.tip == "siparis" && count > 0) "${LiveCalls.typeLabel(call.tip)} · $count ürün"
+    else LiveCalls.typeLabel(call.tip)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(typeIcon(call.tip), contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = text, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Canlı bekleme süresi rozeti (tabular rakam). */
+@Composable
+private fun WaitBadge(waitMs: Long) {
+    Surface(
+        color = BrandSecondaryForest,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, BorderColor)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+        ) {
+            Text(
+                text = LiveCalls.formatWaitBadge(waitMs),
+                color = TextSecondary,
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+    }
+}
+
+@Composable
+private fun CallItemsBody(call: Call) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        call.items.forEach { item ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "• ${item.adet}x ${item.urunAdi}",
+                    color = TextPrimary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                val hasError = item.ceviri_hata == true
+                val noteToShow = if (hasError) item.notOrijinal
+                else item.notTr.takeIf { !it.isNullOrEmpty() } ?: item.notOrijinal
+                if (!noteToShow.isNullOrEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
+                        Text(
+                            text = "Not: $noteToShow",
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontStyle = FontStyle.Italic
+                        )
+                        if (hasError) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "(çevrilemedi)",
+                                color = StatusAmber,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontStyle = FontStyle.Italic
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** İşlenmiş/iptal çağrı: soluk görünüm + durum etiketi; aciliyet yok. */
+@Composable
+private fun HandledCallCard(call: Call) {
+    val isApproved = CallStatus.isProcessed(call.durum)
+    val accent = if (isApproved) StatusGreen else StatusRed
+    Card(
+        modifier = Modifier.fillMaxWidth().alpha(0.7f).testTag("call_card_${call.id}"),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = FormatUtils.formatMasaTitle(call.masaNo),
+                        color = TextPrimary,
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CallTypeLine(call)
+                    if (!isApproved && call.iptalNedeni.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Neden: ${call.iptalNedeni}",
+                            color = StatusRed,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontStyle = FontStyle.Italic
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                if (isApproved) {
+                    val who = call.onaylayanAd.ifEmpty { "Personel" }
+                    Text(
+                        text = if (call.durum == CallStatus.ONAYLANDI) "✓ $who onayladı"
+                        else "✓ ${CallStatus.label(call.durum)}",
+                        color = StatusGreen,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.testTag("approved_text_${call.id}")
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.testTag("cancelled_text_${call.id}")
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = null, tint = StatusRed, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("İptal", color = StatusRed, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}

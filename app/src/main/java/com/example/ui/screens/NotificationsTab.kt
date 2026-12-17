@@ -136,7 +136,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                     Text(
                         text = "Aktif bekleyen ve son ${CallStatus.HANDLED_VISIBLE_SECONDS}sn onaylanan çağrılar",
                         color = TextSecondary,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
                 Button(
@@ -205,7 +205,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                             Text(
                                 text = if (branchLocEnabled) "Konum Doğrulaması Aktif" else "Konum Doğrulaması Kapalı",
                                 color = if (branchLocEnabled) TextPrimary else TextSecondary,
-                                style = MaterialTheme.typography.bodySmall)
+                                style = MaterialTheme.typography.labelMedium)
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
@@ -338,7 +338,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                     Text(
                         text = "Vardiya Kapalı",
                         color = TextSecondary,
-                        style = MaterialTheme.typography.bodyLarge)
+                        style = MaterialTheme.typography.titleMedium)
                 }
             }
         } else if (visibleCalls.isEmpty()) {
@@ -359,7 +359,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                     Text(
                         text = "Çağrı yok",
                         color = TextSecondary,
-                        style = MaterialTheme.typography.bodyLarge)
+                        style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Yeni çağrılar burada görünür.",
@@ -377,272 +377,23 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 items(visibleCalls, key = { it.id }) { call ->
-                    val isApproved = CallStatus.isProcessed(call.durum)
-                    val isCancelled = CallStatus.isCancelled(call.durum)
-                    val isPending = !isApproved && !isCancelled
-
-                    val pulseTransition = rememberInfiniteTransition(label = "badgePulse_${call.id}")
-                    val pulseAlpha by if (isPending && (call.tip == "garson" || call.tip == "hesap" || call.tip.isEmpty())) {
-                        pulseTransition.animateFloat(
-                            initialValue = 0.50f,
-                            targetValue = 0.95f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "pulseAlpha"
-                        )
-                    } else {
-                        remember { mutableFloatStateOf(0.40f) }
-                    }
-
-                    val borderStroke = when {
-                        isApproved -> BorderStroke(1.dp, StatusGreen.copy(alpha = 0.4f))
-                        isCancelled -> BorderStroke(1.dp, StatusRed.copy(alpha = 0.4f))
-                        else -> BorderStroke(1.dp, BorderColor)
-                    }
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("call_card_${call.id}"),
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        border = borderStroke,
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Left: Table No & Elapsed time / Approval status / Cancel status
-                                Column(
-                                    horizontalAlignment = Alignment.Start,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = FormatUtils.formatMasaTitle(call.masaNo),
-                                        color = TextPrimary,
-                                        style = MaterialTheme.typography.headlineSmall)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    val statusSubtext = when {
-                                        isApproved && call.durum != CallStatus.ONAYLANDI -> {
-                                            // WordPress panelinden işlenen çağrı: durum etiketi
-                                            CallStatus.label(call.durum) +
-                                                if (call.onaylayanAd.isNotEmpty()) " — ${call.onaylayanAd}" else ""
-                                        }
-                                        isApproved -> {
-                                            if (call.createdAt != null && call.onaylandiAt != null) {
-                                                val sec = (call.onaylandiAt.toDate().time - call.createdAt.toDate().time) / 1000
-                                                if (sec >= 0) "$sec. saniyede onaylandı" else "${call.onaylayanAd.ifEmpty { "Personel" }} onayladı"
-                                            } else if (call.onaylayanAd.isNotEmpty()) {
-                                                "${call.onaylayanAd} onayladı"
-                                            } else {
-                                                "Onaylandı"
-                                            }
-                                        }
-                                        isCancelled -> {
-                                            val iptalEden = call.iptalEdenAd.ifEmpty { "Personel" }
-                                            "İptal edildi — $iptalEden"
-                                        }
-                                        else -> formatPendingCallTime(call.createdAt, currentTime)
-                                    }
-
-                                    Text(
-                                        text = statusSubtext,
-                                        color = when {
-                                            isApproved -> StatusGreen
-                                            isCancelled -> StatusRed
-                                            else -> TextSecondary
-                                        },
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-
-                                    if (isCancelled && call.iptalNedeni.isNotEmpty()) {
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = "Neden: ${call.iptalNedeni}",
-                                            color = StatusRed,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
-                                        )
-                                    }
+                    LiveCallCard(
+                        call = call,
+                        nowMs = currentTime,
+                        onApprove = { c ->
+                            viewModel.approveCall(
+                                callId = c.id,
+                                onError = { errorMsg ->
+                                    Toast.makeText(context, "Onay hatası: $errorMsg", Toast.LENGTH_LONG).show()
                                 }
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                // Center: Call type Label (sakin yüzey + görünür muted/amber metin, altın border yok)
-                                val badgeTextColor = when (call.tip) {
-                                    "siparis" -> StatusGreen
-                                    "hesap" -> StatusAmber
-                                    else -> BrandOffWhite
-                                }
-                                val badgeLabel = when (call.tip) {
-                                    "siparis" -> "Sipariş"
-                                    "hesap" -> "Hesap İstiyor"
-                                    else -> "Garson Çağırıyor"
-                                }
-
-                                Surface(
-                                    color = BrandSecondaryForest,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, BorderColor)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                    ) {
-                                        if (isPending) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .background(
-                                                        color = (if (call.tip == "hesap") StatusAmber else BrandGoldLight).copy(alpha = pulseAlpha),
-                                                        shape = CircleShape
-                                                    )
-                                            )
-                                        }
-                                        Text(
-                                            text = badgeLabel,
-                                            color = badgeTextColor,
-                                            style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                // Right: Actions or Status
-                                if (isApproved) {
-                                    val onaylayan = call.onaylayanAd.ifEmpty { "Personel" }
-                                    Text(
-                                        text = if (call.durum == CallStatus.ONAYLANDI) "✓ $onaylayan onayladı"
-                                            else "✓ ${CallStatus.label(call.durum)}",
-                                        color = StatusGreen,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.testTag("approved_text_${call.id}")
-                                    )
-                                } else if (isCancelled) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.testTag("cancelled_text_${call.id}")
-                                    ) {
-                                        Icon(Icons.Default.Close, contentDescription = null, tint = StatusRed, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "İptal",
-                                            color = StatusRed,
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                    }
-                                } else {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (call.tip == "siparis") {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    cancelCallId = call.id
-                                                    cancelReason = ""
-                                                    cancelReasonError = false
-                                                },
-                                                colors = ButtonDefaults.outlinedButtonColors(
-                                                    contentColor = StatusRed
-                                                ),
-                                                border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.45f)),
-                                                shape = RoundedCornerShape(10.dp),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("cancel_button_${call.id}")
-                                            ) {
-                                                Text("İptal", style = MaterialTheme.typography.labelMedium)
-                                            }
-                                        }
-
-                                        Button(
-                                            onClick = {
-                                                viewModel.approveCall(
-                                                    callId = call.id,
-                                                    onError = { errorMsg ->
-                                                        Toast.makeText(context, "Onay hatası: $errorMsg", Toast.LENGTH_LONG).show()
-                                                    }
-                                                )
-                                            },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = BrandGreenHover,
-                                                contentColor = BrandOffWhite
-                                            ),
-                                            border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f)),
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("approve_button_${call.id}")
-                                        ) {
-                                            Text("Onayla", style = MaterialTheme.typography.labelMedium, color = BrandOffWhite)
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Body for Sipariş products list
-                            if (call.tip == "siparis" && call.items.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                HorizontalDivider(color = BorderColor, thickness = 1.dp)
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    call.items.forEach { item ->
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            Text(
-                                                text = "• ${item.adet}x ${item.urunAdi}",
-                                                color = TextPrimary,
-                                                style = MaterialTheme.typography.bodyMedium)
-
-                                            val hasError = item.ceviri_hata == true
-                                            val noteToShow = if (hasError) {
-                                                item.notOrijinal
-                                            } else {
-                                                item.notTr.takeIf { !it.isNullOrEmpty() } ?: item.notOrijinal
-                                            }
-
-                                            if (!noteToShow.isNullOrEmpty()) {
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.padding(start = 12.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "Not: $noteToShow",
-                                                        color = TextSecondary,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
-                                                    )
-                                                    if (hasError) {
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = "(çevrilemedi)",
-                                                            color = StatusAmber,
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            )
+                        },
+                        onCancel = { c ->
+                            cancelCallId = c.id
+                            cancelReason = ""
+                            cancelReasonError = false
                         }
-                    }
+                    )
                 }
             }
         }
@@ -700,7 +451,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                         Text(
                             text = "Lütfen iptal nedenini giriniz.",
                             color = StatusRed,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
