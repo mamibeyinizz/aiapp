@@ -489,7 +489,7 @@ fun BranchDetailScreen(
                                         }
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Yeni Personel Duyurusu", color = TextPrimary, style = MaterialTheme.typography.labelLarge)
+                                            Text("Yeni Personel Duyurusu", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                                             Text("Personellere operasyonel bilgi iletin", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                                         }
                                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextSecondary)
@@ -547,7 +547,7 @@ fun BranchDetailScreen(
                                                         Text(
                                                             text = a.title,
                                                             color = TextPrimary,
-                                                            style = MaterialTheme.typography.labelLarge,
+                                                            style = MaterialTheme.typography.titleMedium,
                                                             modifier = Modifier.weight(1f)
                                                         )
 
@@ -1134,7 +1134,7 @@ fun BranchDetailScreen(
                                         ) {
                                             Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Şubeyi Sil", style = MaterialTheme.typography.labelLarge)
+                                            Text("Şubeyi Sil", style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                 }

@@ -129,7 +129,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
         Column(modifier = Modifier.padding(bottom = 12.dp)) {
             Text(
                 text = "Çağrı Geçmişi",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary
             )
             Text(

@@ -736,7 +736,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                     Text(
                         text = "Vardiya İşlemleri",
                         color = TextPrimary,
-                        style = MaterialTheme.typography.labelLarge)
+                        style = MaterialTheme.typography.titleMedium)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -763,7 +763,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null, tint = StatusGreen, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Moladan Dön", style = MaterialTheme.typography.labelMedium)
+                                Text("Moladan Dön", style = MaterialTheme.typography.labelLarge)
                             }
                         } else {
                             Button(
@@ -786,7 +786,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             ) {
                                 Icon(Icons.Default.Pause, contentDescription = null, tint = StatusAmber, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Molaya Çık", style = MaterialTheme.typography.labelMedium)
+                                Text("Molaya Çık", style = MaterialTheme.typography.labelLarge)
                             }
                         }
 
@@ -804,7 +804,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.5f)),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Vardiyayı Bitir", style = MaterialTheme.typography.labelMedium)
+                            Text("Vardiyayı Bitir", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -830,11 +830,11 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         Text(
                             text = "Mola Geçmişi",
                             color = TextPrimary,
-                            style = MaterialTheme.typography.labelLarge)
+                            style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = "${activeShiftBreaks.size} mola",
                             color = TextSecondary,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
 
@@ -883,7 +883,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                                 Text(
                                     text = "$startFormatted – $endFormatted ($durationStr)",
                                     color = TextSecondary,
-                                    style = MaterialTheme.typography.bodySmall
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
                         }
