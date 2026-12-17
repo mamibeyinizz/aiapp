@@ -625,9 +625,10 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(it)
                         } ?: ""
                     }
-                    val elapsedStr = remember(activeShift?.baslangic, currentTime) {
-                        ShiftDateTimeUtils.formatLiveDuration(activeShift?.baslangic, currentTime)
+                    val liveDuration = remember(activeShift?.baslangic, currentTime) {
+                        ShiftDateTimeUtils.liveShiftDuration(activeShift?.baslangic, currentTime)
                     }
+                    val elapsedStr = (liveDuration as? ShiftDateTimeUtils.LiveShiftDuration.Duration)?.text ?: "--"
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -641,6 +642,17 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             Text("Geçen Süre", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                             Text(elapsedStr.ifEmpty { "0 saniye" }, color = BrandGoldLight, style = MaterialTheme.typography.titleLarge)
                         }
+                    }
+                    when (val d = liveDuration) {
+                        is ShiftDateTimeUtils.LiveShiftDuration.TooLong -> {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(d.message, color = StatusAmber, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        is ShiftDateTimeUtils.LiveShiftDuration.Unreadable -> {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(d.message, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        is ShiftDateTimeUtils.LiveShiftDuration.Duration -> Unit
                     }
                 } else {
                     Text(

@@ -93,4 +93,30 @@ class ShiftDateTimeEdgeTest {
         assertEquals("Devam ediyor",
             ShiftDateTimeUtils.formatShiftTimes(s, null, isOpen = true, currentMs = s.toDate().time - 10_000).durationStr)
     }
+
+    private fun live(hoursAgo: Double): ShiftDateTimeUtils.LiveShiftDuration {
+        val now = utc("2026-09-03T12:00:00Z").toDate().time
+        val start = Timestamp(Date(now - (hoursAgo * 3600_000).toLong()))
+        return ShiftDateTimeUtils.liveShiftDuration(start, now)
+    }
+
+    @Test fun canliSure_29Saat_sureGosterir() {
+        assertEquals(ShiftDateTimeUtils.LiveShiftDuration.Duration("29 saat"), live(29.0))
+    }
+
+    @Test fun canliSure_31Saat_uyariMetni() {
+        val r = live(31.0)
+        assertTrue(r is ShiftDateTimeUtils.LiveShiftDuration.TooLong)
+        assertEquals("30 saatten uzun açık. Lütfen vardiyayı bitirin.", (r as ShiftDateTimeUtils.LiveShiftDuration.TooLong).message)
+    }
+
+    @Test fun canliSure_baslangicYoksa_okunamadi() {
+        val r = ShiftDateTimeUtils.liveShiftDuration(null, 0L)
+        assertEquals("Başlangıç zamanı okunamadı", (r as ShiftDateTimeUtils.LiveShiftDuration.Unreadable).message)
+    }
+
+    @Test fun canliSure_negatifFark_okunamadi() {
+        val r = live(-1.0)
+        assertEquals("Başlangıç zamanı okunamadı", (r as ShiftDateTimeUtils.LiveShiftDuration.Unreadable).message)
+    }
 }

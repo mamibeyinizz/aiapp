@@ -183,6 +183,29 @@ object ShiftDateTimeUtils {
         return formatDurationDetailed(diffMs)
     }
 
+    /** Açık vardiyanın canlı süresi: gösterilecek metin ve durumu (ekran renk/mesaj seçer). */
+    sealed class LiveShiftDuration {
+        data class Duration(val text: String) : LiveShiftDuration()
+        /** MAX_VALID_SHIFT_DURATION_MS'den uzun açık: vardiya büyük olasılıkla unutulmuş. */
+        data class TooLong(val message: String = TOO_LONG_MESSAGE) : LiveShiftDuration()
+        /** Başlangıç zamanı yok ya da şimdiden ileride (negatif fark). */
+        data class Unreadable(val message: String = START_UNREADABLE_MESSAGE) : LiveShiftDuration()
+    }
+
+    const val TOO_LONG_MESSAGE = "30 saatten uzun açık. Lütfen vardiyayı bitirin."
+    const val START_UNREADABLE_MESSAGE = "Başlangıç zamanı okunamadı"
+
+    /** "Veri eksik" yerine iki ayrı durum: çok uzun açık vardiya / okunamayan başlangıç. */
+    fun liveShiftDuration(start: Timestamp?, currentMs: Long = System.currentTimeMillis()): LiveShiftDuration {
+        if (start == null) return LiveShiftDuration.Unreadable()
+        val diffMs = currentMs - start.toDate().time
+        return when {
+            diffMs < 0 -> LiveShiftDuration.Unreadable()
+            diffMs > MAX_VALID_SHIFT_DURATION_MS -> LiveShiftDuration.TooLong()
+            else -> LiveShiftDuration.Duration(formatDurationDetailed(diffMs))
+        }
+    }
+
     /**
      * Formats live break status string:
      * - "Molada — 23 saniye"
