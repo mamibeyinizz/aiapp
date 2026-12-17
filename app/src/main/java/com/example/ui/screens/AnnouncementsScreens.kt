@@ -1660,7 +1660,7 @@ fun SendAnnouncementDialog(
                                 placeholder = {
                                     Text(
                                         "Örn: Akşam Servisi Hazırlığı ve Görev Dağılımı",
-                                        color = TextSecondary.copy(alpha = 0.65f),
+                                        color = TextSecondary.copy(alpha = 0.80f),
                                         style = MaterialTheme.typography.bodyLarge
                                     )
                                 },
@@ -1708,7 +1708,7 @@ fun SendAnnouncementDialog(
                                 placeholder = {
                                     Text(
                                         "Personelin ekranında ve anlık bildiriminde görünecek duyuru metnini buraya rahatça yazabilirsiniz...",
-                                        color = TextSecondary.copy(alpha = 0.65f),
+                                        color = TextSecondary.copy(alpha = 0.80f),
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 },
