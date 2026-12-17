@@ -1,6 +1,9 @@
 package com.example.ui
 
 
+import com.example.ui.SelectedCheck
+import com.example.ui.selectedChip
+import com.example.ui.selectedTab
 import com.example.utils.Roles
 import android.widget.Toast
 import androidx.compose.animation.*
@@ -130,6 +133,7 @@ fun WaiterAnnouncementsScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 0 }
+                        .selectedTab(isMgmtSelected)
                         .testTag("tab_announcements_management"),
                     color = if (isMgmtSelected) BrandGreenHover else Color.Transparent,
                     border = if (isMgmtSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
@@ -164,6 +168,7 @@ fun WaiterAnnouncementsScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 1 }
+                        .selectedTab(isMgrSelected)
                         .testTag("tab_announcements_manager"),
                     color = if (isMgrSelected) BrandGreenHover else Color.Transparent,
                     border = if (isMgrSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
@@ -510,6 +515,7 @@ fun ManagerAnnouncementsScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 0 }
+                        .selectedTab(isMgmtSelected)
                         .testTag("tab_announcements_management"),
                     color = if (isMgmtSelected) BrandGreenHover else Color.Transparent,
                     border = if (isMgmtSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
@@ -544,6 +550,7 @@ fun ManagerAnnouncementsScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 1 }
+                        .selectedTab(isMgrSelected)
                         .testTag("tab_announcements_manager"),
                     color = if (isMgrSelected) BrandGreenHover else Color.Transparent,
                     border = if (isMgrSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
@@ -1434,6 +1441,7 @@ fun SendAnnouncementDialog(
                                             val isAllSelected = selectedBranchId.isEmpty() || selectedBranchId == "all"
                                             Surface(
                                                 modifier = Modifier
+                                                    .selectedChip(isAllSelected)
                                                     .clickable {
                                                         selectedBranchId = "all"
                                                     },
@@ -1452,6 +1460,7 @@ fun SendAnnouncementDialog(
                                                         modifier = Modifier.size(14.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
+                                                    SelectedCheck(isAllSelected)
                                                     Text(
                                                         text = "Tüm Şubeler",
                                                         color = if (isAllSelected) BrandOffWhite else TextSecondary,
@@ -1465,6 +1474,7 @@ fun SendAnnouncementDialog(
                                             val isSelected = selectedBranchId == b.id
                                             Surface(
                                                 modifier = Modifier
+                                                    .selectedChip(isSelected)
                                                     .clickable {
                                                         selectedBranchId = b.id
                                                         if (targetScope == "branch") {
@@ -1488,6 +1498,7 @@ fun SendAnnouncementDialog(
                                                         modifier = Modifier.size(14.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
+                                                    SelectedCheck(isSelected)
                                                     Text(
                                                         text = b.ad,
                                                         color = if (isSelected) BrandOffWhite else TextSecondary,
@@ -1531,6 +1542,7 @@ fun SendAnnouncementDialog(
                                             Surface(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
+                                                    .selectedChip(isSelected)
                                                     .clickable {
                                                         selectedPersonnelUid = u.uid
                                                         selectedPersonnelName = u.ad.ifEmpty { u.kullaniciAdi }
@@ -1553,6 +1565,7 @@ fun SendAnnouncementDialog(
                                                             modifier = Modifier.size(16.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(8.dp))
+                                                        SelectedCheck(isSelected)
                                                         Text(
                                                             text = "${u.ad.ifEmpty { u.kullaniciAdi }}$branchLabel",
                                                             color = if (isSelected) BrandOffWhite else TextPrimary,
@@ -1743,6 +1756,7 @@ private fun TargetScopeButton(
         border = BorderStroke(1.dp, if (isSelected) BrandGold.copy(alpha = 0.7f) else BorderColor),
         modifier = modifier
             .heightIn(min = 48.dp)
+            .selectedChip(isSelected)
             .testTag(testTag)
     ) {
         Row(
@@ -1759,6 +1773,7 @@ private fun TargetScopeButton(
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
+            SelectedCheck(isSelected)
             Text(
                 text = title,
                 color = if (isSelected) BrandOffWhite else TextSecondary,

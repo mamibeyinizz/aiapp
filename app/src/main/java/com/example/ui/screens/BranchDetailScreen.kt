@@ -1,6 +1,8 @@
 package com.example.ui
 
 
+import com.example.ui.SelectedCheck
+import com.example.ui.selectedChip
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -227,17 +229,22 @@ fun BranchDetailScreen(
                                     filters.forEach { (key, label) ->
                                         val isSelected = userFilter == key
                                         Surface(
-                                            modifier = Modifier.clickable { userFilter = key },
+                                            modifier = Modifier.selectedChip(isSelected).clickable { userFilter = key },
                                             shape = RoundedCornerShape(16.dp),
                                             color = if (isSelected) BrandGreenHover else DarkSurfaceSecondary,
                                             border = BorderStroke(1.dp, if (isSelected) BrandGold.copy(alpha = 0.6f) else BorderColor.copy(alpha = 0.3f))
                                         ) {
-                                            Text(
-                                                text = label,
-                                                color = if (isSelected) BrandOffWhite else TextSecondary,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                            )
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                SelectedCheck(isSelected)
+                                                Text(
+                                                    text = label,
+                                                    color = if (isSelected) BrandOffWhite else TextSecondary,
+                                                    style = MaterialTheme.typography.labelMedium
+                                                )
+                                            }
                                         }
                                     }
                                 }

@@ -240,6 +240,7 @@ fun AdaptiveBranchTabRow(
                                 .width(tabWidth)
                                 .fillMaxHeight()
                                 .clickable { onTabSelected(index) }
+                                .selectedTab(isSelected)
                                 .padding(horizontal = 2.dp)
                                 .testTag("branch_tab_$index"),
                             contentAlignment = Alignment.Center
@@ -568,7 +569,7 @@ fun FilterTabButton(
                 onClick()
             }
         },
-        modifier = modifier.testTag(testTag),
+        modifier = modifier.selectedTab(isSelected).testTag(testTag),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (isSelected) BrandGreenHover else DarkSurface,
             contentColor = if (isSelected) BrandOffWhite else TextSecondary

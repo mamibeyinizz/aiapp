@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.selectedChip
 import android.content.Context
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
@@ -525,6 +526,7 @@ private fun CallTypeSoundCard(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (isSelected) BrandGreenHover else Color.Transparent)
+                                .selectedChip(isSelected)
                                 .clickable {
                                     ErrorUtils.safeUiAction(context) {
                                         onSoundSelected(option.id)
