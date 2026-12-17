@@ -40,4 +40,12 @@ class TypographyGuardTest {
             assertTrue("3 ihlal bekleniyordu: $v", v.size == 3 && v.all { it.contains("Ihlal.kt:") })
         } finally { tmp.deleteRecursively() }
     }
+
+    @Test fun silinmisRollerKullanilmiyor() {
+        val removed = Regex("""typography\.(displayLarge|displayMedium|displaySmall|headlineLarge|titleSmall)\b""")
+        val v = sourceRoot().walkTopDown().filter { it.isFile && it.extension == "kt" && it.name != "AnalyticsTab.kt" }.flatMap { f ->
+            f.readLines().withIndex().filter { (_, l) -> removed.containsMatchIn(l) }.map { (i, l) -> "${f.path}:${i + 1}: ${l.trim()}" }
+        }.toList()
+        assertTrue("Silinmiş (Inter olmayan) rol kullanılıyor:\n" + v.joinToString("\n"), v.isEmpty())
+    }
 }

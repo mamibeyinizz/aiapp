@@ -56,23 +56,21 @@ private val VurguBaslik = style(24, 30, FontWeight.Bold)         // headlineSmal
 private val KartBasligi = style(17, 24, FontWeight.SemiBold)     // titleMedium
 private val Govde = style(16, 24, FontWeight.Normal, lineBreak = LineBreak.Paragraph)             // bodyLarge
 private val IkincilGovde = style(14, 20, FontWeight.Normal, lineBreak = LineBreak.Paragraph)      // bodyMedium
-private val EtiketButon = style(15, 20, FontWeight.SemiBold, lineBreak = LineBreak.Simple, hyphens = Hyphens.None)     // labelLarge (Button varsayılanı), titleSmall (Tab varsayılanı)
+private val EtiketButon = style(15, 20, FontWeight.SemiBold, lineBreak = LineBreak.Simple, hyphens = Hyphens.None)     // labelLarge (Button varsayılanı)
 private val CipDurum = style(13, 17, FontWeight.SemiBold, lineBreak = LineBreak.Simple, hyphens = Hyphens.None)        // labelMedium
 private val SayisalVurgu = style(20, 28, FontWeight.SemiBold, tnum = true) // titleLarge
 // Tasarımda 500; yalnızca 400/600/700 gömüldüğü için 400 (sahte kalınlaştırma yok).
 private val Dipnot = style(12, 16, FontWeight.Normal, lineBreak = LineBreak.Paragraph)            // bodySmall
 private val MarkaDipnot = style(11, 16, FontWeight.Normal, letterSpacing = 1.5f, lineBreak = LineBreak.Simple, hyphens = Hyphens.None) // labelSmall (yalnızca QRMENUOFFICIAL)
 
+// Tanımsız roller (displayLarge/Medium/Small, headlineLarge, titleSmall) hiçbir ekranda ve M3 bileşeninde
+// (Tab/TabRow ve M3 DatePicker kullanılmıyor) kullanılmıyor; kullanılırsa M3 varsayılan fontuna düşer.
+// TypographyGuardTest bu rollerin kullanımını engeller.
 val Typography = Typography(
-    displayLarge = EkranBasligi,
-    displayMedium = EkranBasligi,
-    displaySmall = EkranBasligi,
-    headlineLarge = EkranBasligi,
     headlineMedium = EkranBasligi,
     headlineSmall = VurguBaslik,
     titleLarge = SayisalVurgu,
     titleMedium = KartBasligi,
-    titleSmall = EtiketButon,
     bodyLarge = Govde,
     bodyMedium = IkincilGovde,
     bodySmall = Dipnot,
