@@ -74,6 +74,16 @@ class InterFontTest {
         }
     }
 
+    @Test fun uiSembolleriVar() {
+        // ✓ (U+2713) ve ✗ (U+2717) Inter kaynağında var; ✕ (U+2715) yok -> Icon ile çiziliyor.
+        val sample = "✓✗•—–…"
+        for (f in files) {
+            val b = load(f)
+            val missing = sample.filter { !hasGlyph(b, it.code) }
+            assertTrue("$f eksik UI sembolleri: '$missing'", missing.isEmpty())
+        }
+    }
+
     @Test fun tnumKernCaltKorunmus() {
         for (f in files) {
             val b = load(f)
