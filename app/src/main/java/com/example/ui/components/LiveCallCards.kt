@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LongState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -25,6 +26,7 @@ import com.example.utils.UrgencyLevel
 import com.example.utils.urgencyLevel
 
 // Canlı çağrı kartları (garson ve müdür aynı NotificationsTab'dan kullanır).
+// Süre: tek zamanlayıcı NotificationsTab'da; kartlarda LaunchedEffect/ticker/sonsuz animasyon YOK.
 // Metin rolleri: headlineSmall (masa), bodyMedium (tip/gövde), labelMedium (rozet/durum), labelLarge (eylem).
 
 private val ActionMinHeight = 48.dp
@@ -39,7 +41,7 @@ private fun typeIcon(tip: String): ImageVector = when (tip) {
 @Composable
 fun LiveCallCard(
     call: Call,
-    nowMs: Long,
+    now: LongState,
     onApprove: (Call) -> Unit,
     onCancel: (Call) -> Unit,
 ) {
@@ -52,7 +54,7 @@ fun LiveCallCard(
             border = BorderStroke(1.dp, BorderColor),
             shape = RoundedCornerShape(16.dp)
         ) {
-            PendingCallContent(call, nowMs, showMasa = true, onApprove = onApprove, onCancel = onCancel)
+            PendingCallContent(call, now, showMasa = true, onApprove = onApprove, onCancel = onCancel)
         }
     }
 }
@@ -62,7 +64,7 @@ fun LiveCallCard(
 fun LiveCallGroupCard(
     masaNo: String,
     calls: List<Call>,
-    nowMs: Long,
+    now: LongState,
     onApprove: (Call) -> Unit,
     onCancel: (Call) -> Unit,
 ) {
@@ -82,7 +84,7 @@ fun LiveCallGroupCard(
             HorizontalDivider(color = BorderColor, thickness = 1.dp, modifier = Modifier.padding(top = 12.dp))
             Box(modifier = Modifier.fillMaxWidth().testTag("call_card_${call.id}")) {
                 PendingCallContent(
-                    call, nowMs, showMasa = false, onApprove = onApprove, onCancel = onCancel,
+                    call, now, showMasa = false, onApprove = onApprove, onCancel = onCancel,
                     contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp)
                 )
             }
@@ -95,7 +97,7 @@ fun LiveCallGroupCard(
 @Composable
 private fun PendingCallContent(
     call: Call,
-    nowMs: Long,
+    now: LongState,
     showMasa: Boolean,
     onApprove: (Call) -> Unit,
     onCancel: (Call) -> Unit,
@@ -115,7 +117,7 @@ private fun PendingCallContent(
                 CallTypeLine(call)
             }
             Spacer(modifier = Modifier.width(8.dp))
-            WaitBadge(waitMs = nowMs - (call.createdAt?.toDate()?.time ?: nowMs))
+            WaitBadge(createdAtMs = call.createdAt?.toDate()?.time, now = now)
         }
 
         if (call.tip == "siparis" && call.items.isNotEmpty()) {
@@ -179,7 +181,9 @@ private fun CallTypeLine(call: Call) {
  * dikkat → saat ikonu, acil → ünlem ikonu + anlamsal açıklama ("Acil, 4 dakikadır bekliyor").
  */
 @Composable
-private fun WaitBadge(waitMs: Long) {
+private fun WaitBadge(createdAtMs: Long?, now: LongState) {
+    // `now` YALNIZCA burada okunur: saniyelik tikte yalnızca rozet yeniden çizilir (kart ve liste değil).
+    val waitMs = (now.longValue - (createdAtMs ?: now.longValue)).coerceAtLeast(0L)
     val level = urgencyLevel(waitMs)
     val tint = when (level) {
         UrgencyLevel.NORMAL -> TextSecondary

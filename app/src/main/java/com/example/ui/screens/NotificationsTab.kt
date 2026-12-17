@@ -86,17 +86,20 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
     }
 
     // Timer to update elapsed seconds and expire handled calls after HANDLED_VISIBLE_SECONDS
-    var currentTime by remember { mutableStateOf(System.currentTimeMillis()) }
+    // Ekran başına TEK zamanlayıcı. Değer yalnızca rozet/vardiya etiketi gibi küçük yaprak composable'larda okunur;
+    // liste süzgeci derivedStateOf ile hesaplanır (görünür küme değişmedikçe yeniden çizim yok).
+    val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(1000)
-            currentTime = System.currentTimeMillis()
+            now.longValue = System.currentTimeMillis()
         }
     }
 
     // İşlenmiş/iptal çağrılar HANDLED_VISIBLE_SECONDS sonra veya müdür temizleyince kaybolur.
     val handledSeenAt by viewModel.handledSeenAt.collectAsStateWithLifecycle()
-    val visibleCalls = remember(calls, currentTime, clearedTs, handledSeenAt) {
+    val visibleCalls by remember(calls, clearedTs, handledSeenAt) { derivedStateOf {
+        val currentTime = now.longValue
         calls.filter { call ->
             if (CallStatus.isHandled(call.durum)) {
                 val sinceMs = CallStatus.handledSinceMs(
@@ -115,7 +118,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 true // bekliyor calls stay indefinitely until approved or cancelled
             }
         }
-    }
+    } }
 
     // En uzun bekleyen üstte; işlenmişler bekleyenlerin altında (saf fonksiyon: LiveCalls.orderLiveCalls).
     val orderedCalls = remember(visibleCalls) { LiveCalls.orderLiveCalls(visibleCalls) }
@@ -280,12 +283,6 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 val isBreak = activeShift?.molada == true
 
                 // Tek satır: yüksek eylem butonları (Molaya Çık/Moladan Dön/Vardiyayı Bitir) yalnızca Vardiyam sekmesinde.
-                val cardLabel = remember(activeShift?.baslangic, activeShift?.molaBaslangic, isBreak, currentTime) {
-                    ShiftDateTimeUtils.shiftCardLabel(
-                        if (isBreak) activeShift?.molaBaslangic else activeShift?.baslangic, isBreak, currentTime
-                    )
-                }
-
                 Card(
                     onClick = onOpenShiftTab,
                     modifier = Modifier
@@ -309,10 +306,10 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                                 .size(8.dp)
                                 .background(if (isBreak) StatusAmber else StatusGreen, CircleShape)
                         )
-                        Text(
-                            text = cardLabel.text,
-                            color = if (cardLabel.warning) StatusAmber else TextPrimary,
-                            style = MaterialTheme.typography.labelLarge,
+                        ShiftCardLabel(
+                            startedAt = if (isBreak) activeShift?.molaBaslangic else activeShift?.baslangic,
+                            isBreak = isBreak,
+                            now = now,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
@@ -398,8 +395,8 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                         cancelReasonError = false
                     }
                     when (item) {
-                        is LiveCallItem.Single -> LiveCallCard(item.call, currentTime, onApprove, onCancel)
-                        is LiveCallItem.Group -> LiveCallGroupCard(item.masaNo, item.calls, currentTime, onApprove, onCancel)
+                        is LiveCallItem.Single -> LiveCallCard(item.call, now, onApprove, onCancel)
+                        is LiveCallItem.Group -> LiveCallGroupCard(item.masaNo, item.calls, now, onApprove, onCancel)
                     }
                 }
             }
@@ -540,4 +537,21 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
             }
         )
     }
+}
+
+/** Vardiya kartı etiketi: saniyelik zamanı yalnızca burada okur (üst composable yeniden çizilmez). */
+@Composable
+private fun ShiftCardLabel(
+    startedAt: com.google.firebase.Timestamp?,
+    isBreak: Boolean,
+    now: androidx.compose.runtime.LongState,
+    modifier: Modifier = Modifier,
+) {
+    val cardLabel = ShiftDateTimeUtils.shiftCardLabel(startedAt, isBreak, now.longValue)
+    Text(
+        text = cardLabel.text,
+        color = if (cardLabel.warning) StatusAmber else TextPrimary,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = modifier
+    )
 }
