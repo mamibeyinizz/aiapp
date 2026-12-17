@@ -952,7 +952,7 @@ fun WaiterProfileTab(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("QR Servis — Operasyon Yönetimi", color = BrandGoldLight, style = MaterialTheme.typography.labelLarge)
-                    Text("Versiyon: 29.0", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    Text("Versiyon: ${com.aistudio.qrservis.pqwtzm.BuildConfig.VERSION_NAME}", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                     Text("Altyapı: QRMENUOFFICIAL", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("Garson & Yönetim Canlı Çağrı ve Operasyon Sistemi.", color = BrandOffWhite, style = MaterialTheme.typography.bodySmall)
@@ -1089,7 +1089,7 @@ fun WaiterProfileTab(
                 ProfileMenuRow(
                     icon = Icons.Default.Info,
                     title = "Uygulama Hakkında",
-                    subtitle = "QR Servis Operasyon Paneli v29.0",
+                    subtitle = "QR Servis · v${com.aistudio.qrservis.pqwtzm.BuildConfig.VERSION_NAME}",
                     onClick = { showAboutDialog = true },
                     testTag = "profile_about_row"
                 )

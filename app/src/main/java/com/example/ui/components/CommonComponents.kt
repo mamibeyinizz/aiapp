@@ -373,6 +373,7 @@ fun ProfileMenuRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, color = titleColor, style = MaterialTheme.typography.labelLarge)
+            Spacer(modifier = Modifier.height(2.dp))
             Text(text = subtitle, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
         }
 
