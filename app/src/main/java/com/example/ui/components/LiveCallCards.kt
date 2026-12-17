@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.example.data.Call
@@ -19,6 +21,8 @@ import com.example.ui.theme.*
 import com.example.utils.CallStatus
 import com.example.utils.FormatUtils
 import com.example.utils.LiveCalls
+import com.example.utils.UrgencyLevel
+import com.example.utils.urgencyLevel
 
 // Canlı çağrı kartları (garson ve müdür aynı NotificationsTab'dan kullanır).
 // Metin rolleri: headlineSmall (masa), bodyMedium (tip/gövde), labelMedium (rozet/durum), labelLarge (eylem).
@@ -135,21 +139,40 @@ private fun CallTypeLine(call: Call) {
     }
 }
 
-/** Canlı bekleme süresi rozeti (tabular rakam). */
+/**
+ * Canlı bekleme süresi rozeti (tabular rakam). Renk TEK BAŞINA değil:
+ * dikkat → saat ikonu, acil → ünlem ikonu + anlamsal açıklama ("Acil, 4 dakikadır bekliyor").
+ */
 @Composable
 private fun WaitBadge(waitMs: Long) {
+    val level = urgencyLevel(waitMs)
+    val tint = when (level) {
+        UrgencyLevel.NORMAL -> TextSecondary
+        UrgencyLevel.ATTENTION -> StatusAmber
+        UrgencyLevel.URGENT -> StatusRed
+    }
+    val borderColor = if (level == UrgencyLevel.NORMAL) BorderColor else tint.copy(alpha = 0.6f)
     Surface(
         color = BrandSecondaryForest,
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, BorderColor)
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = LiveCalls.waitDescription(waitMs)
+        }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
         ) {
+            when (level) {
+                UrgencyLevel.ATTENTION -> Icon(Icons.Default.Schedule, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+                UrgencyLevel.URGENT -> Icon(Icons.Default.PriorityHigh, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+                UrgencyLevel.NORMAL -> Unit
+            }
+            if (level != UrgencyLevel.NORMAL) Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = LiveCalls.formatWaitBadge(waitMs),
-                color = TextSecondary,
+                color = tint,
                 style = MaterialTheme.typography.labelMedium
             )
         }

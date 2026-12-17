@@ -2,6 +2,22 @@ package com.example.utils
 
 import com.example.data.Call
 
+/** Bekleyen çağrının aciliyet seviyesi. */
+enum class UrgencyLevel { NORMAL, ATTENTION, URGENT }
+
+/** Aciliyet eşikleri — TEK yer. (0–60 sn normal, 60–180 sn dikkat, 180 sn+ acil.) */
+object CallUrgency {
+    const val ATTENTION_AFTER_MS = 60_000L
+    const val URGENT_AFTER_MS = 180_000L
+}
+
+/** Saf fonksiyon: bekleme süresine (ms) göre seviye. Sınırlar alt uçta dahil: 60.000 → dikkat, 180.000 → acil. */
+fun urgencyLevel(waitMs: Long): UrgencyLevel = when {
+    waitMs >= CallUrgency.URGENT_AFTER_MS -> UrgencyLevel.URGENT
+    waitMs >= CallUrgency.ATTENTION_AFTER_MS -> UrgencyLevel.ATTENTION
+    else -> UrgencyLevel.NORMAL
+}
+
 /**
  * Canlı çağrı listesi için saf (UI'dan bağımsız, test edilebilir) yardımcılar.
  * Firestore'a yazan kod burada YOK; yalnızca gösterim/biçim mantığı.
@@ -31,4 +47,25 @@ object LiveCalls {
 
     /** Siparişteki toplam ürün adedi (adet toplamı). */
     fun productCount(call: Call): Long = call.items.sumOf { it.adet.coerceAtLeast(0L) }
+
+    /** Sesli okuma için süre ("3 dakikadır"). Dakikaya yuvarlanır (her saniye değişmez). */
+    private fun spokenWait(waitMs: Long): String {
+        val min = waitMs.coerceAtLeast(0L) / 60_000
+        return when {
+            min < 1 -> "1 dakikadan az süredir"
+            min < 60 -> "$min dakikadır"
+            min < 24 * 60 -> "${min / 60} saattir"
+            else -> "${min / (24 * 60)} gündür"
+        }
+    }
+
+    /** Erişilebilirlik: "Acil, 4 dakikadır bekliyor" / "Dikkat, 2 dakikadır bekliyor" / "1 dakikadan az süredir bekliyor". */
+    fun waitDescription(waitMs: Long): String {
+        val prefix = when (urgencyLevel(waitMs)) {
+            UrgencyLevel.URGENT -> "Acil, "
+            UrgencyLevel.ATTENTION -> "Dikkat, "
+            UrgencyLevel.NORMAL -> ""
+        }
+        return prefix + spokenWait(waitMs) + " bekliyor"
+    }
 }
