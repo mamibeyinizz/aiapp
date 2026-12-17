@@ -126,7 +126,7 @@ fun WaiterAnnouncementsScreen(
             ) {
                 // Tab 0: YÖNETİM
                 val isMgmtSelected = selectedSourceTab == 0
-                val mgmtTitle = if (unreadManagementCount > 0) "Yönetim ($unreadManagementCount)" else "Yönetim"
+                val mgmtTitle = if (unreadManagementCount > 0) "Yönetim · $unreadManagementCount" else "Yönetim"
                 Surface(
                     modifier = Modifier
                         .weight(1f)
@@ -155,14 +155,14 @@ fun WaiterAnnouncementsScreen(
                         Text(
                             text = mgmtTitle,
                             color = if (isMgmtSelected) BrandOffWhite else TextSecondary,
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelMedium
                         )
                     }
                 }
 
                 // Tab 1: MÜDÜR
                 val isMgrSelected = selectedSourceTab == 1
-                val mgrTitle = if (unreadManagerCount > 0) "Müdür ($unreadManagerCount)" else "Müdür"
+                val mgrTitle = if (unreadManagerCount > 0) "Müdür · $unreadManagerCount" else "Müdür"
                 Surface(
                     modifier = Modifier
                         .weight(1f)
@@ -191,7 +191,7 @@ fun WaiterAnnouncementsScreen(
                         Text(
                             text = mgrTitle,
                             color = if (isMgrSelected) BrandOffWhite else TextSecondary,
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelMedium
                         )
                     }
                 }
@@ -221,33 +221,12 @@ fun WaiterAnnouncementsScreen(
             }
 
             if (filteredList.isEmpty()) {
-                val emptyMessage = when {
-                    filterType == 1 && selectedSourceTab == 0 -> "Okunmamış yönetim duyurunuz yok"
-                    filterType == 1 && selectedSourceTab == 1 -> "Okunmamış müdür duyurunuz yok"
-                    selectedSourceTab == 0 -> "Henüz yönetim duyurusu yok"
-                    else -> "Henüz müdür duyurusu yok"
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = if (selectedSourceTab == 0) Icons.Default.AdminPanelSettings else Icons.Default.SupervisorAccount,
-                            contentDescription = null,
-                            tint = TextSecondary.copy(alpha = 0.35f),
-                            modifier = Modifier.size(56.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = emptyMessage,
-                            color = TextPrimary,
-                            style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
+                AnnouncementEmptyState(
+                    icon = if (selectedSourceTab == 0) Icons.Default.AdminPanelSettings else Icons.Default.SupervisorAccount,
+                    title = if (filterType == 1) "Okunmamış duyuru yok" else "Henüz duyuru yok",
+                    description = if (selectedSourceTab == 0) "Yönetimden gelen duyurular burada görünür." else "Müdürden gelen duyurular burada görünür.",
+                    modifier = Modifier.fillMaxSize().weight(1f)
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -256,141 +235,17 @@ fun WaiterAnnouncementsScreen(
                 ) {
                     items(filteredList, key = { it.id }) { item ->
                         val isRead = item.readUids.contains(currentUserId)
-                        val isPersonal = item.targetType == "user"
                         val isManagementItem = item.isManagement()
-                        val dateStr = remember(item.createdAt) {
-                            item.createdAt?.toDate()?.let {
-                                java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.forLanguageTag("tr")).format(it)
-                            } ?: ""
-                        }
-
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (!isRead) {
-                                        viewModel.markAnnouncementAsRead(item.id)
-                                    }
-                                }
-                                .testTag("announcement_card_${item.id}"),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isRead) DarkSurface else BrandSecondaryForest
-                            ),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isRead) BorderColor else StatusAmber.copy(alpha = 0.35f)
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        // Source Tag
-                                        Surface(
-                                            color = if (isManagementItem) BrandGold.copy(alpha = 0.15f) else BrandGreenHover,
-                                            shape = RoundedCornerShape(4.dp),
-                                            border = BorderStroke(1.dp, if (isManagementItem) BrandGold.copy(alpha = 0.45f) else BorderColor)
-                                        ) {
-                                            Text(
-                                                text = if (isManagementItem) "Yönetim" else "Müdür",
-                                                color = if (isManagementItem) BrandGoldLight else BrandOffWhite,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-
-                                        Text(
-                                            text = item.title,
-                                            color = BrandOffWhite,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    if (!isRead) {
-                                        Surface(
-                                            color = StatusAmber.copy(alpha = 0.15f),
-                                            shape = RoundedCornerShape(6.dp),
-                                            border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.35f)),
-                                            modifier = Modifier.clickable {
-                                                viewModel.markAnnouncementAsRead(item.id)
-                                            }.testTag("mark_read_button_${item.id}")
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(6.dp)
-                                                        .background(StatusAmber, CircleShape)
-                                                )
-                                                Text(
-                                                    text = "Yeni",
-                                                    color = StatusAmber,
-                                                    style = MaterialTheme.typography.labelMedium)
-                                            }
-                                        }
-                                    } else {
-                                        Text(
-                                            text = "✓ Okundu",
-                                            color = TextSecondary.copy(alpha = 0.7f),
-                                            style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                Text(
-                                    text = item.message,
-                                    color = BrandOffWhite.copy(alpha = 0.9f),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${item.senderName.ifEmpty { if (isManagementItem) "Yönetim (Admin)" else "Şube Müdürü" }} · $dateStr",
-                                        color = TextSecondary,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-
-                                    if (isPersonal) {
-                                        Surface(
-                                            color = BrandGreenHover,
-                                            shape = RoundedCornerShape(4.dp),
-                                            border = BorderStroke(1.dp, BorderColor)
-                                        ) {
-                                            Text(
-                                                text = "Size Özel",
-                                                color = BrandTextMuted,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        AnnouncementCard(
+                            item = item,
+                            sourceLabel = if (isManagementItem) "Yönetim" else "Müdür",
+                            sourceIsManagement = isManagementItem,
+                            senderFallback = if (isManagementItem) "Yönetim (Admin)" else "Şube Müdürü",
+                            unread = !isRead,
+                            extraChip = if (item.targetType == "user") "Size Özel" else null,
+                            onMarkRead = { viewModel.markAnnouncementAsRead(item.id) },
+                            modifier = Modifier.testTag("announcement_card_${item.id}")
+                        )
                     }
                 }
             }
@@ -510,7 +365,7 @@ fun ManagerAnnouncementsScreen(
             ) {
                 // Tab 0: YÖNETİM
                 val isMgmtSelected = selectedSourceTab == 0
-                val mgmtTitle = if (unreadManagementCount > 0) "Yönetim ($unreadManagementCount)" else "Yönetim"
+                val mgmtTitle = if (unreadManagementCount > 0) "Yönetim · $unreadManagementCount" else "Yönetim"
                 Surface(
                     modifier = Modifier
                         .weight(1f)
@@ -539,7 +394,7 @@ fun ManagerAnnouncementsScreen(
                         Text(
                             text = mgmtTitle,
                             color = if (isMgmtSelected) BrandOffWhite else TextSecondary,
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelMedium
                         )
                     }
                 }
@@ -575,7 +430,7 @@ fun ManagerAnnouncementsScreen(
                         Text(
                             text = mgrTitle,
                             color = if (isMgrSelected) BrandOffWhite else TextSecondary,
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.labelMedium
                         )
                     }
                 }
@@ -623,27 +478,12 @@ fun ManagerAnnouncementsScreen(
             // List or Empty State
             if (selectedSourceTab == 0) {
                 if (filteredManagementList.isEmpty()) {
-                    val emptyMsg = if (filterType == 1) "Okunmamış yönetim duyurunuz yok" else "Henüz yönetim duyurusu yok"
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Default.AdminPanelSettings,
-                                contentDescription = null,
-                                tint = TextSecondary.copy(alpha = 0.35f),
-                                modifier = Modifier.size(56.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = emptyMsg,
-                                color = TextPrimary,
-                                style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
+                        AnnouncementEmptyState(
+                        icon = Icons.Default.AdminPanelSettings,
+                        title = if (filterType == 1) "Okunmamış duyuru yok" else "Henüz duyuru yok",
+                        description = "Yönetimden gelen duyurular burada görünür.",
+                        modifier = Modifier.fillMaxSize().weight(1f)
+                    )
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -652,171 +492,28 @@ fun ManagerAnnouncementsScreen(
                     ) {
                         items(filteredManagementList, key = { it.id }) { item ->
                             val isRead = item.readUids.contains(currentUserId)
-                            val isPersonal = item.targetType == "user"
-                            val dateStr = remember(item.createdAt) {
-                                item.createdAt?.toDate()?.let {
-                                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.forLanguageTag("tr")).format(it)
-                                } ?: ""
-                            }
-
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        if (!isRead) {
-                                            viewModel.markAnnouncementAsRead(item.id)
-                                        }
-                                    }
-                                    .testTag("announcement_card_${item.id}"),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isRead) DarkSurface else BrandSecondaryForest
-                                ),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isRead) BorderColor else StatusAmber.copy(alpha = 0.35f)
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Surface(
-                                                color = BrandGold.copy(alpha = 0.15f),
-                                                shape = RoundedCornerShape(4.dp),
-                                                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.45f))
-                                            ) {
-                                                Text(
-                                                    text = "Yönetim",
-                                                    color = BrandGoldLight,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
-
-                                            Text(
-                                                text = item.title,
-                                                color = BrandOffWhite,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-
-                                        if (!isRead) {
-                                            Surface(
-                                                color = StatusAmber.copy(alpha = 0.15f),
-                                                shape = RoundedCornerShape(6.dp),
-                                                border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.35f)),
-                                                modifier = Modifier.clickable {
-                                                    viewModel.markAnnouncementAsRead(item.id)
-                                                }.testTag("mark_read_button_${item.id}")
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(6.dp)
-                                                            .background(StatusAmber, CircleShape)
-                                                    )
-                                                    Text(
-                                                        text = "Yeni",
-                                                        color = StatusAmber,
-                                                        style = MaterialTheme.typography.labelMedium)
-                                                }
-                                            }
-                                        } else {
-                                            Text(
-                                                text = "✓ Okundu",
-                                                color = TextSecondary.copy(alpha = 0.7f),
-                                                style = MaterialTheme.typography.bodySmall)
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(6.dp))
-
-                                    Text(
-                                        text = item.message,
-                                        color = BrandOffWhite.copy(alpha = 0.9f),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-
-                                    Spacer(modifier = Modifier.height(8.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "${item.senderName.ifEmpty { "Yönetim (Admin)" }} · $dateStr",
-                                            color = TextSecondary,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-
-                                        if (isPersonal) {
-                                            Surface(
-                                                color = BrandGreenHover,
-                                                shape = RoundedCornerShape(4.dp),
-                                                border = BorderStroke(1.dp, BorderColor)
-                                            ) {
-                                                Text(
-                                                    text = "Müdüre Özel",
-                                                    color = BrandTextMuted,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            AnnouncementCard(
+                                item = item,
+                                sourceLabel = "Yönetim",
+                                sourceIsManagement = true,
+                                senderFallback = "Yönetim (Admin)",
+                                unread = !isRead,
+                                extraChip = if (item.targetType == "user") "Müdüre Özel" else null,
+                                onMarkRead = { viewModel.markAnnouncementAsRead(item.id) },
+                                modifier = Modifier.testTag("announcement_card_${item.id}")
+                            )
                         }
                     }
                 }
             } else {
                 // Tab 1: MÜDÜR (Gönderdiklerim)
                 if (managerSentList.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Default.SupervisorAccount,
-                                contentDescription = null,
-                                tint = TextSecondary.copy(alpha = 0.35f),
-                                modifier = Modifier.size(56.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Henüz müdür duyurusu yok",
-                                color = TextPrimary,
-                                style = MaterialTheme.typography.bodyLarge)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Personelinize duyuru göndermek için alttaki butonu kullanın",
-                                color = TextSecondary,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
+                    AnnouncementEmptyState(
+                        icon = Icons.Default.SupervisorAccount,
+                        title = "Henüz duyuru yok",
+                        description = "Personelinize duyuru göndermek için alttaki butonu kullanın",
+                        modifier = Modifier.fillMaxSize().weight(1f)
+                    )
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -824,105 +521,22 @@ fun ManagerAnnouncementsScreen(
                         contentPadding = PaddingValues(bottom = 80.dp)
                     ) {
                         items(managerSentList, key = { it.id }) { item ->
-                            val isPersonal = item.targetType == "user"
-                            val dateStr = remember(item.createdAt) {
-                                item.createdAt?.toDate()?.let {
-                                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.forLanguageTag("tr")).format(it)
-                                } ?: ""
-                            }
-                            val targetDesc = if (isPersonal) {
+                            val targetDesc = if (item.targetType == "user") {
                                 "Personel: ${item.targetUserName.ifEmpty { "Seçili Personel" }}"
                             } else {
                                 "Tüm Personelim"
                             }
-
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("manager_sent_card_${item.id}"),
-                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                                border = BorderStroke(1.dp, BorderColor),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Surface(
-                                                color = BrandGreenHover,
-                                                shape = RoundedCornerShape(4.dp),
-                                                border = BorderStroke(1.dp, BorderColor)
-                                            ) {
-                                                Text(
-                                                    text = "Müdür",
-                                                    color = BrandOffWhite,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
-
-                                            Text(
-                                                text = item.title,
-                                                color = BrandOffWhite,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-
-                                        Surface(
-                                            color = BrandGreenHover.copy(alpha = 0.5f),
-                                            shape = RoundedCornerShape(6.dp),
-                                            border = BorderStroke(1.dp, BorderColor.copy(alpha = 0.5f))
-                                        ) {
-                                            Text(
-                                                text = targetDesc,
-                                                color = BrandGoldLight,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(6.dp))
-
-                                    Text(
-                                        text = item.message,
-                                        color = BrandOffWhite.copy(alpha = 0.9f),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-
-                                    Spacer(modifier = Modifier.height(8.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "${item.senderName.ifEmpty { "Şube Müdürü" }} · $dateStr",
-                                            color = TextSecondary,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-
-                                        Text(
-                                            text = if (item.readUids.isEmpty()) "Henüz okunmadı" else "✓ ${item.readUids.size} personel okudu",
-                                            color = if (item.readUids.isEmpty()) TextSecondary else StatusGreen,
-                                            style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
+                            AnnouncementCard(
+                                item = item,
+                                sourceLabel = "Müdür",
+                                sourceIsManagement = false,
+                                senderFallback = "Şube Müdürü",
+                                unread = false,
+                                extraChip = targetDesc,
+                                footerEnd = if (item.readUids.isEmpty()) "Henüz okunmadı" else "✓ ${item.readUids.size} personel okudu",
+                                footerEndColor = if (item.readUids.isEmpty()) TextSecondary else StatusGreen,
+                                modifier = Modifier.testTag("manager_sent_card_${item.id}")
+                            )
                         }
                     }
                 }
@@ -1242,7 +856,7 @@ fun SendAnnouncementDialog(
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.height(48.dp)
                                 ) {
-                                    Text("Vazgeç", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Vazgeç", style = MaterialTheme.typography.labelLarge)
                                 }
 
                                 Button(
@@ -1282,6 +896,8 @@ fun SendAnnouncementDialog(
                                             modifier = Modifier.size(18.dp),
                                             strokeWidth = 2.dp
                                         )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(text = "Gönderiliyor…", style = MaterialTheme.typography.labelLarge)
                                     } else {
                                         Icon(
                                             imageVector = Icons.Default.Campaign,
@@ -1573,7 +1189,7 @@ fun SendAnnouncementDialog(
                                                         Text(
                                                             text = "${u.ad.ifEmpty { u.kullaniciAdi }}$branchLabel",
                                                             color = if (isSelected) BrandOffWhite else TextPrimary,
-                                                            style = MaterialTheme.typography.bodyMedium
+                                                            style = MaterialTheme.typography.bodyLarge
                                                         )
                                                     }
                                                     if (isSelected) {
@@ -1698,13 +1314,6 @@ fun SendAnnouncementDialog(
                                     text = "Duyuru Mesajı",
                                     color = TextSecondary,
                                     style = MaterialTheme.typography.labelMedium)
-                                if (message.isNotEmpty()) {
-                                    Text(
-                                        text = "${message.length} karakter",
-                                        color = TextSecondary.copy(alpha = 0.8f),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
                             }
                             OutlinedTextField(
                                 value = message,
@@ -1713,7 +1322,16 @@ fun SendAnnouncementDialog(
                                     Text(
                                         "Personelin ekranında ve anlık bildiriminde görünecek duyuru metnini buraya rahatça yazabilirsiniz...",
                                         color = TextSecondary.copy(alpha = 0.80f),
-                                        style = MaterialTheme.typography.bodyMedium
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                },
+                                supportingText = {
+                                    Text(
+                                        text = "${message.length} karakter",
+                                        color = TextSecondary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                        modifier = Modifier.fillMaxWidth().testTag("announcement_char_counter")
                                     )
                                 },
                                 minLines = 6,
