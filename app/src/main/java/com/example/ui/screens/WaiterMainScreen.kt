@@ -243,7 +243,7 @@ fun WaiterMainScreen(
                 .background(DarkBg)
         ) {
             when (selectedTab) {
-                0 -> NotificationsTab(viewModel)
+                0 -> NotificationsTab(viewModel, onOpenShiftTab = { selectedTab = 2 })
                 1 -> WaiterHistoryTab(viewModel)
                 2 -> WaiterShiftTab(viewModel)
                 3 -> WaiterProfileTab(

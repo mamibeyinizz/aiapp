@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -40,7 +41,7 @@ import kotlinx.coroutines.launch
 
 // --- TAB 1: NOTIFICATIONS (Manager & Waiter Common) ---
 @Composable
-fun NotificationsTab(viewModel: AppViewModel) {
+fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
     val calls by viewModel.calls.collectAsStateWithLifecycle()
     val userBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
     val userRole by viewModel.userRole.collectAsStateWithLifecycle()
@@ -271,157 +272,53 @@ fun NotificationsTab(viewModel: AppViewModel) {
             } else {
                 val isBreak = activeShift?.molada == true
 
+                // Tek satır: yüksek eylem butonları (Molaya Çık/Moladan Dön/Vardiyayı Bitir) yalnızca Vardiyam sekmesinde.
+                val statusText = if (isBreak) {
+                    val d = remember(activeShift?.molaBaslangic, currentTime) {
+                        ShiftDateTimeUtils.formatLiveDuration(activeShift?.molaBaslangic, currentTime)
+                    }
+                    if (d == "Veri eksik") "Molada" else "Molada · $d"
+                } else {
+                    val d = remember(activeShift?.baslangic, currentTime) {
+                        ShiftDateTimeUtils.formatLiveDuration(activeShift?.baslangic, currentTime)
+                    }
+                    if (d == "Veri eksik") "Vardiya açık" else "Vardiya açık · $d"
+                }
+
                 Card(
+                    onClick = onOpenShiftTab,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                         .testTag("shift_card_open"),
                     colors = CardDefaults.cardColors(containerColor = DarkSurface),
                     border = BorderStroke(1.dp, BorderColor),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(if (isBreak) StatusAmber else StatusGreen, CircleShape)
-                                )
-                                if (isBreak) {
-                                    val breakDurationText = remember(activeShift?.molaBaslangic, currentTime) {
-                                        ShiftDateTimeUtils.formatLiveBreakStatus(activeShift?.molaBaslangic, currentTime)
-                                    }
-                                    Text(
-                                        text = breakDurationText,
-                                        color = TextPrimary,
-                                        style = MaterialTheme.typography.labelLarge)
-                                } else {
-                                    val shiftDurationText = remember(activeShift?.baslangic, currentTime) {
-                                        ShiftDateTimeUtils.formatLiveShiftStatus(activeShift?.baslangic, currentTime)
-                                    }
-                                    Text(
-                                        text = shiftDurationText,
-                                        color = TextPrimary,
-                                        style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
-
-                            if (isBreak) {
-                                Surface(
-                                    color = StatusAmber.copy(alpha = 0.12f),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = "MOLA",
-                                        color = StatusAmber,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (isBreak) {
-                                Button(
-                                    onClick = {
-                                        viewModel.endBreak(
-                                            onSuccess = {
-                                                Toast.makeText(context, "Moladan dönüldü", Toast.LENGTH_SHORT).show()
-                                            },
-                                            onError = { msg ->
-                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                            }
-                                        )
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = BrandGreenHover,
-                                        contentColor = BrandOffWhite
-                                    ),
-                                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f)),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("end_break_button")
-                                ) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Moladan Dön", style = MaterialTheme.typography.labelMedium)
-                                }
-                            } else {
-                                Button(
-                                    onClick = {
-                                        viewModel.startBreak(
-                                            onSuccess = {
-                                                Toast.makeText(context, "Molaya çıkıldı", Toast.LENGTH_SHORT).show()
-                                            },
-                                            onError = { msg ->
-                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                            }
-                                        )
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = BrandSecondaryForest,
-                                        contentColor = BrandOffWhite
-                                    ),
-                                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f)),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag("start_break_button")
-                                ) {
-                                    Icon(Icons.Default.Pause, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Molaya Çık", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    viewModel.endShift(
-                                        onSuccess = {
-                                            Toast.makeText(context, "Vardiya bitirildi", Toast.LENGTH_SHORT).show()
-                                        },
-                                        onError = { msg ->
-                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                        }
-                                    )
-                                },
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = StatusRed
-                                ),
-                                border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.45f)),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("end_shift_button")
-                            ) {
-                                Text("Vardiyayı Bitir", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(if (isBreak) StatusAmber else StatusGreen, CircleShape)
+                        )
+                        Text(
+                            text = statusText,
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Vardiyam sekmesini aç",
+                            tint = TextSecondary
+                        )
                     }
                 }
             }
