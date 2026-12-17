@@ -411,7 +411,7 @@ fun BranchDetailScreen(
 
                                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                                             // Password management for both Manager and Garson
-                                                            if (u.rol == "mudur" || u.rol == "garson") {
+                                                            if (com.example.utils.FeatureFlags.PASSWORD_UPDATE_ENABLED && (u.rol == "mudur" || u.rol == "garson")) {
                                                                 IconButton(
                                                                     onClick = {
                                                                         selectedUserForPassword = u
@@ -1156,7 +1156,7 @@ fun BranchDetailScreen(
     }
 
     // User Password Management Dialog (Manager & Garson)
-    selectedUserForPassword?.let { u ->
+    selectedUserForPassword?.takeIf { com.example.utils.FeatureFlags.PASSWORD_UPDATE_ENABLED }?.let { u ->
         UserPasswordDialog(
             user = u,
             viewModel = viewModel,

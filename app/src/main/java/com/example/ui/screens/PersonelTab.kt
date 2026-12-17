@@ -361,7 +361,7 @@ fun GarsonShiftDetailContent(
 
     var showGarsonPasswordDialog by remember { mutableStateOf(false) }
 
-    if (showGarsonPasswordDialog) {
+    if (com.example.utils.FeatureFlags.PASSWORD_UPDATE_ENABLED && showGarsonPasswordDialog) {
         UserPasswordDialog(
             user = garson,
             viewModel = viewModel,
@@ -412,15 +412,17 @@ fun GarsonShiftDetailContent(
                 }
             }
 
-            IconButton(
-                onClick = { showGarsonPasswordDialog = true },
-                modifier = Modifier.testTag("garson_detail_password_btn_${garson.uid}")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Key,
-                    contentDescription = "Şifre Yönetimi",
-                    tint = BrandGoldLight
-                )
+            if (com.example.utils.FeatureFlags.PASSWORD_UPDATE_ENABLED) {
+                IconButton(
+                    onClick = { showGarsonPasswordDialog = true },
+                    modifier = Modifier.testTag("garson_detail_password_btn_${garson.uid}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Key,
+                        contentDescription = "Şifre Yönetimi",
+                        tint = BrandGoldLight
+                    )
+                }
             }
         }
 

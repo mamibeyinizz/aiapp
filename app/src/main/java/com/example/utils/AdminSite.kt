@@ -10,6 +10,38 @@ object AdminSite {
     const val PREF_KEY = "admin_site_url"
     const val UNREACHABLE_MESSAGE = "Yönetim sitesine ulaşılamıyor. Yöneticinize başvurun."
 
+    const val SERVER_BUSY_MESSAGE = "Sunucu geçici olarak yanıt vermedi. Biraz sonra tekrar deneyin."
+
+    /** Geçici hatada en fazla bu kadar yeniden deneme (ilk istek hariç). */
+    const val MAX_RETRIES = 2
+
+    /** Yeniden deneme beklemesi: 1. deneme 1 sn, 2. deneme 2 sn. */
+    fun retryDelayMs(retryNumber: Int): Long = 1000L * retryNumber.coerceAtLeast(1)
+
+    /**
+     * Yalnızca 502/503. 504 DENENMEZ: ağ geçidi zaman aşımında istek arka uçta işlenmiş olabilir
+     * (kullanıcı oluşmuş olabilir), tekrar çift kayıt/"zaten var" hatası üretir.
+     */
+    fun shouldRetryStatus(httpCode: Int): Boolean = httpCode == 502 || httpCode == 503
+
+    /**
+     * Gövde JSON ise (WordPress/uygulama kendi hatasını üretmiştir) sunucu mesajı gösterilir, denenmez.
+     * org.json JVM testlerinde stub olduğundan ayrıştırma yok: '{' ile başlamıyorsa JSON sayılmaz.
+     */
+    fun isJsonBody(body: String?): Boolean = (body ?: "").trimStart().startsWith("{")
+
+    /** Yeniden deneme kararı: 502/503 VE gövde JSON değil (ters vekil / bakım sayfası). */
+    fun shouldRetryResponse(httpCode: Int, body: String?): Boolean =
+        shouldRetryStatus(httpCode) && !isJsonBody(body)
+
+    /**
+     * YALNIZCA bağlantı kurma aşamasında (HttpURLConnection.connect()) fırlayan bu hatalar denenir:
+     * istek sunucuya hiç gitmedi. Yazma/okuma aşamasındaki hiçbir hata denenmez; bu fonksiyon o
+     * aşamalarda çağrılmaz.
+     */
+    fun isConnectPhaseRetryable(e: Throwable): Boolean =
+        e is java.net.SocketTimeoutException || e is java.net.ConnectException || e is java.net.UnknownHostException
+
     const val ALLOWED_DOMAIN = "qrmenuofficial.com"
 
     /**
