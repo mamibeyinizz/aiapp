@@ -317,6 +317,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _activeShift.value = null
             return
         }
+        // Vardiya yalnızca garsona özgü (müdür/admin vardiya açmaz). Müdür için bu sorgu
+        // branchId filtresi taşımaz; gereksiz okuma ve izin hatası olmasın diye açılmaz.
+        if (_userRole.value != Roles.GARSON) {
+            shiftListenerRegistration?.remove()
+            shiftListenerRegistration = null
+            _activeShift.value = null
+            return
+        }
         if (shiftListenerRegistration != null) return
 
         shiftListenerRegistration = db.collection("shifts")
