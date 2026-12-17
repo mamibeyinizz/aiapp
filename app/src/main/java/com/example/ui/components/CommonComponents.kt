@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.example.utils.FormatUtils
 
 import androidx.compose.animation.*
@@ -195,11 +196,18 @@ fun AdaptiveBranchTabRow(
         // On standard mobile screens (300dp - 639dp): all 4 tabs share 100% of the screen width equally (totalWidth / 4).
         // Zero right-edge cut-off, zero half-visible tabs, clean 4-tab fit across 320dp, 360dp, 390dp.
         // On extreme narrow screens (<300dp): tabs have min 75dp width with smooth auto-scroll to active tab.
-        val minTabWidth = 75.dp
+        // En uzun etiketin gerçek genişliği (yazı ölçeği dahil): sığmıyorsa satır kaydırılabilir olur,
+        // etiket kesilmez (fontScale 2.0'da "Kullanıcılar" 75dp'ye sığmıyordu).
+        val labelStyle = MaterialTheme.typography.bodySmall
+        val textMeasurer = rememberTextMeasurer()
+        val longestLabel = with(density) {
+            tabs.maxOf { textMeasurer.measure(it.first, labelStyle, softWrap = false, maxLines = 1).size.width }.toDp()
+        }
+        val minTabWidth = maxOf(75.dp, longestLabel + 16.dp)
         val needsScroll = totalWidth < (minTabWidth * tabs.size)
 
         val tabWidth = when {
-            isWideScreen -> 160.dp
+            isWideScreen -> maxOf(160.dp, minTabWidth)
             needsScroll -> minTabWidth
             else -> totalWidth / tabs.size
         }
@@ -225,11 +233,14 @@ fun AdaptiveBranchTabRow(
             Box(
                 modifier = Modifier
                     .width(contentWidth)
-                    .height(54.dp)
+                    .heightIn(min = 54.dp)
             ) {
                 // Tab Items
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .heightIn(min = 54.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     tabs.forEach { (title, icon, index) ->
@@ -248,7 +259,7 @@ fun AdaptiveBranchTabRow(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.padding(vertical = 4.dp)
                             ) {
                                 Icon(
                                     imageVector = icon,
@@ -263,7 +274,8 @@ fun AdaptiveBranchTabRow(
                                     color = if (isSelected) BrandOffWhite else TextSecondary,
                                     maxLines = 1,
                                     softWrap = false,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.testTag("branch_tab_label_$index")
                                 )
                             }
                         }
