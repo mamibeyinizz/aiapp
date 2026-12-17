@@ -855,7 +855,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                                 val liveDiffMs = (currentTime - brk.baslangic.toDate().time).coerceAtLeast(0L)
                                 ShiftDateTimeUtils.formatDurationDetailed(liveDiffMs)
                             } else {
-                                "Veri eksik"
+                                ShiftDateTimeUtils.START_UNREADABLE_MESSAGE
                             }
 
                             Row(
