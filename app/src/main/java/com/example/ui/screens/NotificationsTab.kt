@@ -2,6 +2,7 @@ package com.example.ui
 
 import com.example.utils.CallStatus
 import com.example.utils.FormatUtils
+import com.example.utils.LiveCallItem
 import com.example.utils.LiveCalls
 import com.example.utils.ShiftDateTimeUtils
 
@@ -118,6 +119,8 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
 
     // En uzun bekleyen üstte; işlenmişler bekleyenlerin altında (saf fonksiyon: LiveCalls.orderLiveCalls).
     val orderedCalls = remember(visibleCalls) { LiveCalls.orderLiveCalls(visibleCalls) }
+    // Aynı masanın birden fazla bekleyen çağrısı tek grup kartında (onay yine çağrı bazında).
+    val liveItems = remember(orderedCalls) { LiveCalls.groupLiveCalls(orderedCalls) }
 
     val isWaiter = userRole == "garson"
     val isShiftActive = activeShift != null
@@ -380,24 +383,24 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                items(orderedCalls, key = { it.id }) { call ->
-                    LiveCallCard(
-                        call = call,
-                        nowMs = currentTime,
-                        onApprove = { c ->
-                            viewModel.approveCall(
-                                callId = c.id,
-                                onError = { errorMsg ->
-                                    Toast.makeText(context, "Onay hatası: $errorMsg", Toast.LENGTH_LONG).show()
-                                }
-                            )
-                        },
-                        onCancel = { c ->
-                            cancelCallId = c.id
-                            cancelReason = ""
-                            cancelReasonError = false
-                        }
-                    )
+                items(liveItems, key = { it.key }) { item ->
+                    val onApprove: (Call) -> Unit = { c ->
+                        viewModel.approveCall(
+                            callId = c.id,
+                            onError = { errorMsg ->
+                                Toast.makeText(context, "Onay hatası: $errorMsg", Toast.LENGTH_LONG).show()
+                            }
+                        )
+                    }
+                    val onCancel: (Call) -> Unit = { c ->
+                        cancelCallId = c.id
+                        cancelReason = ""
+                        cancelReasonError = false
+                    }
+                    when (item) {
+                        is LiveCallItem.Single -> LiveCallCard(item.call, currentTime, onApprove, onCancel)
+                        is LiveCallItem.Group -> LiveCallGroupCard(item.masaNo, item.calls, currentTime, onApprove, onCancel)
+                    }
                 }
             }
         }

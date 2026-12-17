@@ -5,6 +5,20 @@ import com.example.data.Call
 /** Bekleyen çağrının aciliyet seviyesi. */
 enum class UrgencyLevel { NORMAL, ATTENTION, URGENT }
 
+/** Canlı listedeki bir satır: tek çağrı kartı veya aynı masanın birden fazla bekleyen çağrısı. */
+sealed interface LiveCallItem {
+    /** LazyColumn key: çağrı id'si; grupta grup anahtarı. */
+    val key: String
+
+    data class Single(val call: Call) : LiveCallItem {
+        override val key: String get() = call.id
+    }
+
+    data class Group(val masaNo: String, val calls: List<Call>) : LiveCallItem {
+        override val key: String get() = "group_$masaNo"
+    }
+}
+
 /** Aciliyet eşikleri — TEK yer. (0–60 sn normal, 60–180 sn dikkat, 180 sn+ acil.) */
 object CallUrgency {
     const val ATTENTION_AFTER_MS = 60_000L
@@ -50,6 +64,31 @@ object LiveCalls {
         val handled = calls.filter { CallStatus.isHandled(it.durum) }
         val sortedPending = pending.sortedWith(compareBy(nullsLast()) { it.createdAt })
         return sortedPending + handled
+    }
+
+    /**
+     * Masaya göre gruplama (girdi: [orderLiveCalls] çıktısı). Aynı masanın 2+ BEKLEYEN çağrısı tek grup olur;
+     * grup, en eski çağrısının yerinde durur, içindeki çağrılar girdi sırasında kalır. Tek çağrılı masalar,
+     * masaNo'su boş olanlar ve işlenmiş/iptal çağrılar tek başına (Single) kalır. Onay/iptal yine çağrı bazında.
+     */
+    fun groupLiveCalls(ordered: List<Call>): List<LiveCallItem> {
+        val pendingByMasa = LinkedHashMap<String, MutableList<Call>>()
+        for (c in ordered) {
+            val masa = c.masaNo.trim()
+            if (!CallStatus.isHandled(c.durum) && masa.isNotEmpty()) pendingByMasa.getOrPut(masa) { mutableListOf() }.add(c)
+        }
+        val emitted = HashSet<String>()
+        val result = ArrayList<LiveCallItem>(ordered.size)
+        for (c in ordered) {
+            val masa = c.masaNo.trim()
+            val group = if (!CallStatus.isHandled(c.durum) && masa.isNotEmpty()) pendingByMasa[masa] else null
+            if (group == null || group.size < 2) {
+                result.add(LiveCallItem.Single(c))
+            } else if (emitted.add(masa)) {
+                result.add(LiveCallItem.Group(masa, group.toList()))
+            }
+        }
+        return result
     }
 
     /** Çağrı tipi adı (garson/hesap/siparis; bilinmeyen/boş → garson). */

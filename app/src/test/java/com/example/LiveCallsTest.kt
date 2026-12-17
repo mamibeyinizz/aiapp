@@ -4,10 +4,12 @@ import com.example.data.Call
 import com.example.data.CallOrderItem
 import com.google.firebase.Timestamp
 import com.example.utils.CallUrgency
+import com.example.utils.LiveCallItem
 import com.example.utils.LiveCalls
 import com.example.utils.UrgencyLevel
 import com.example.utils.urgencyLevel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveCallsTest {
@@ -87,5 +89,44 @@ class LiveCallsTest {
         val input = listOf(call("a", "bekliyor", 5), call("b", "bekliyor", 5), call("c", "bekliyor", 5))
         assertEquals(listOf("a", "b", "c"), LiveCalls.orderLiveCalls(input).map { it.id })
         assertEquals(emptyList<Call>(), LiveCalls.orderLiveCalls(emptyList()))
+    }
+
+    private fun mc(id: String, masa: String, durum: String, sec: Long?) =
+        Call(id = id, masaNo = masa, durum = durum, createdAt = sec?.let { Timestamp(it, 0) })
+
+    private fun describe(items: List<LiveCallItem>) = items.map {
+        when (it) {
+            is LiveCallItem.Single -> it.call.id
+            is LiveCallItem.Group -> "G(" + it.masaNo + ":" + it.calls.joinToString(",") { c -> c.id } + ")"
+        }
+    }
+
+    @Test fun gruplamaAyniMasaBekleyenler() {
+        val ordered = LiveCalls.orderLiveCalls(listOf(
+            mc("a1", "5", "bekliyor", 100),   // masa 5 en eski
+            mc("b1", "7", "bekliyor", 150),
+            mc("a2", "5", "bekliyor", 200),
+            mc("c1", "9", "bekliyor", 250),
+            mc("a3", "5", "onaylandi", 10),   // işlenmiş: gruba girmez
+        ))
+        val items = LiveCalls.groupLiveCalls(ordered)
+        // Grup, en eski çağrısının yerinde (b1'den önce); tek çağrılı masalar normal; işlenmiş sonda.
+        assertEquals(listOf("G(5:a1,a2)", "b1", "c1", "a3"), describe(items))
+        assertEquals("group_5", items[0].key)
+        assertEquals("b1", items[1].key)
+    }
+
+    @Test fun gruplamaTekCagrilarVeBosMasaGruplanmaz() {
+        val items = LiveCalls.groupLiveCalls(listOf(
+            mc("x", "", "bekliyor", 1), mc("y", "", "bekliyor", 2), mc("z", "3", "bekliyor", 3),
+        ))
+        assertEquals(listOf("x", "y", "z"), describe(items))
+        assertTrue(items.all { it is LiveCallItem.Single })
+        assertEquals(emptyList<LiveCallItem>(), LiveCalls.groupLiveCalls(emptyList()))
+    }
+
+    @Test fun gruplamaNullCreatedAtGrupIciSonda() {
+        val ordered = LiveCalls.orderLiveCalls(listOf(mc("n", "4", "bekliyor", null), mc("d", "4", "bekliyor", 5)))
+        assertEquals(listOf("G(4:d,n)"), describe(LiveCalls.groupLiveCalls(ordered)))
     }
 }

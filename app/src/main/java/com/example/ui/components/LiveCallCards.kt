@@ -57,6 +57,40 @@ fun LiveCallCard(
     }
 }
 
+/** Aynı masanın birden fazla bekleyen çağrısı: masa başlığı bir kez, her çağrı kendi tip/süre/Onayla'sıyla. */
+@Composable
+fun LiveCallGroupCard(
+    masaNo: String,
+    calls: List<Call>,
+    nowMs: Long,
+    onApprove: (Call) -> Unit,
+    onCancel: (Call) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag("call_group_$masaNo"),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        border = BorderStroke(1.dp, BorderColor),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Text(
+            text = FormatUtils.formatMasaTitle(masaNo),
+            color = TextPrimary,
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)
+        )
+        calls.forEach { call ->
+            HorizontalDivider(color = BorderColor, thickness = 1.dp, modifier = Modifier.padding(top = 12.dp))
+            Box(modifier = Modifier.fillMaxWidth().testTag("call_card_${call.id}")) {
+                PendingCallContent(
+                    call, nowMs, showMasa = false, onApprove = onApprove, onCancel = onCancel,
+                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
 /** Masa → tip (+ürün sayısı) → süre → eylem. */
 @Composable
 private fun PendingCallContent(
@@ -65,8 +99,9 @@ private fun PendingCallContent(
     showMasa: Boolean,
     onApprove: (Call) -> Unit,
     onCancel: (Call) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(contentPadding)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
                 if (showMasa) {
