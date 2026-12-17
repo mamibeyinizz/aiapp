@@ -23,10 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.ErrorUtils
@@ -120,7 +118,7 @@ fun ManagerMainScreen(
                             2 -> "Garsonlar"
                             else -> "Personel"
                         },
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = TextPrimary
                     )
                 },
@@ -144,9 +142,7 @@ fun ManagerMainScreen(
                                     ) {
                                         Text(
                                             text = "$unreadManagementCount",
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                            style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -226,7 +222,7 @@ fun ManagerMainScreen(
                                 Icon(icon, contentDescription = label)
                             }
                         },
-                        label = { Text(label, fontSize = 12.sp) },
+                        label = { Text(label, style = MaterialTheme.typography.bodySmall) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = BrandOffWhite,
                             selectedTextColor = BrandOffWhite,
@@ -276,11 +272,9 @@ fun ManagerMainScreen(
                                 Text(
                                     text = "Yönetimden $unreadManagementCount yeni duyurunuz var",
                                     color = BrandOffWhite,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                    style = MaterialTheme.typography.labelMedium)
                             }
-                            Text("Görüntüle →", color = BrandGoldLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Görüntüle →", color = BrandGoldLight, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }

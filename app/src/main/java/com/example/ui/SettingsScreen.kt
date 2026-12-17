@@ -25,9 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
 import com.example.utils.ErrorUtils
 import com.example.utils.SoundSettingsManager
@@ -56,7 +54,7 @@ fun SettingsScreen(
                 title = {
                     Text(
                         text = "Bildirim ve Ses Ayarları",
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = TextPrimary
                     )
                 },
@@ -91,10 +89,8 @@ fun SettingsScreen(
             // Section Header: Call Sounds
             Text(
                 text = "ÇAĞRI TİPİNE GÖRE BİLDİRİM SESLERİ",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = TealAccent,
-                letterSpacing = 1.sp
+                style = MaterialTheme.typography.labelMedium,
+                color = TealAccent
             )
 
             // Garson Call Sound Card
@@ -148,10 +144,8 @@ fun SettingsScreen(
             // Section Header: Volume & Vibration
             Text(
                 text = "SES SEVİYESİ VE TİTREŞİM",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = TealAccent,
-                letterSpacing = 1.sp
+                style = MaterialTheme.typography.labelMedium,
+                color = TealAccent
             )
 
             Card(
@@ -192,20 +186,18 @@ fun SettingsScreen(
                             ) {
                                 Text(
                                     text = "Bildirim Ses Seviyesi",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary
                                 )
                                 Text(
                                     text = "%${volume.toInt()}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = BrandGoldLight
                                 )
                             }
                             Text(
                                 text = "Bildirim sesi için genel ses düzeyi",
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
                             )
                         }
@@ -258,13 +250,12 @@ fun SettingsScreen(
                             Column {
                                 Text(
                                     text = "Titreşim",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary
                                 )
                                 Text(
                                     text = "Çağrı geldiğinde cihaz titresin",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
                                 )
                             }
@@ -320,13 +311,12 @@ fun SettingsScreen(
                             Column {
                                 Text(
                                     text = "Sessiz modda da çal",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary
                                 )
                                 Text(
                                     text = "Cihaz sessiz veya Rahatsız Etme modundayken de çağrı sesi çalar. Ses seviyesi cihazın alarm ses seviyesine bağlıdır.",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
                                 )
                             }
@@ -379,9 +369,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Örnek Bildirim ve Titreşimi Test Et",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
-                )
+                    style = MaterialTheme.typography.labelLarge)
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -443,13 +431,12 @@ private fun CallTypeSoundCard(
                     Column {
                         Text(
                             text = title,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
+                            style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary
                         )
                         Text(
                             text = description,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
                     }
@@ -479,9 +466,7 @@ private fun CallTypeSoundCard(
                     Text(
                         text = "Dinle",
                         color = BrandOffWhite,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                        style = MaterialTheme.typography.labelMedium)
                 }
             }
 
@@ -511,10 +496,8 @@ private fun CallTypeSoundCard(
                         )
                         Text(
                             text = currentOption.name,
-                            fontWeight = FontWeight.Medium,
-                            color = TextPrimary,
-                            fontSize = 14.sp
-                        )
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary)
                     }
 
                     Icon(
@@ -558,8 +541,7 @@ private fun CallTypeSoundCard(
                             Text(
                                 text = option.name,
                                 color = if (isSelected) BrandOffWhite else TextPrimary,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 14.sp
+                                style = MaterialTheme.typography.bodyMedium
                             )
 
                             if (isSelected) {

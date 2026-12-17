@@ -30,9 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.*
@@ -279,7 +277,7 @@ fun NotificationsBlockedBanner(onOpenSettings: () -> Unit, onDismiss: () -> Unit
             Text(
                 text = "Bildirimler kapalı. Çağrıları kaçırmamak için açın.",
                 color = TextPrimary,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -287,7 +285,7 @@ fun NotificationsBlockedBanner(onOpenSettings: () -> Unit, onDismiss: () -> Unit
                 onClick = onOpenSettings,
                 colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover)
             ) {
-                Text(text = "Ayarları aç", fontSize = 12.sp)
+                Text(text = "Ayarları aç", style = MaterialTheme.typography.bodySmall)
             }
             IconButton(onClick = onDismiss) {
                 Icon(imageVector = Icons.Default.Close, contentDescription = "Kapat", tint = TextSecondary)
@@ -316,7 +314,7 @@ fun ListenerErrorBanner(error: com.example.utils.UiError, onRetry: () -> Unit) {
             Text(
                 text = error.message,
                 color = TextPrimary,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
             if (error.retryable) {
@@ -325,7 +323,7 @@ fun ListenerErrorBanner(error: com.example.utils.UiError, onRetry: () -> Unit) {
                     onClick = onRetry,
                     colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover)
                 ) {
-                    Text(text = com.example.utils.UiError.RETRY_LABEL, fontSize = 12.sp)
+                    Text(text = com.example.utils.UiError.RETRY_LABEL, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -361,13 +359,11 @@ fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit) {
                 Text(
                     text = "Pil Optimizasyon Uyarısı",
                     color = TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
+                    style = MaterialTheme.typography.labelLarge)
                 Text(
                     text = "Çağrı bildirimlerini zamanında alabilmek için pil tasarrufundan muaf tutmanız önerilir.",
                     color = TextSecondary,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
@@ -385,7 +381,7 @@ fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit) {
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("İzin Ver", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("İzin Ver", style = MaterialTheme.typography.labelMedium)
             }
         }
     }

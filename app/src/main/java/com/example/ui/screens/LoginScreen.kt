@@ -37,15 +37,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.ErrorUtils
@@ -328,12 +325,8 @@ fun LoginScreen(
                     // App Context Title with calm gold light sweep
                     Text(
                         text = "Operasyon Yönetimi",
-                        style = TextStyle(
+                        style = MaterialTheme.typography.headlineMedium.copy(
                             brush = titleBrush,
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp,
-                            lineHeight = 36.sp,
                             textAlign = TextAlign.Center
                         ),
                         modifier = Modifier
@@ -347,10 +340,7 @@ fun LoginScreen(
                     Text(
                         text = "Yönetim · Servis · Operasyon",
                         color = BrandTextMuted,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeight = 20.sp,
-                        letterSpacing = 0.25.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center
                     )
 
@@ -499,9 +489,7 @@ fun LoginScreen(
                                 Text(
                                     text = "Giriş Yap",
                                     color = BrandOffWhite,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 16.sp,
-                                    letterSpacing = 0.5.sp
+                                    style = MaterialTheme.typography.titleMedium
                                 )
                             }
                         }
@@ -511,7 +499,7 @@ fun LoginScreen(
                             Text(
                                 text = (loginState as LoginState.Error).message,
                                 color = ErrorColor,
-                                fontSize = 14.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .padding(top = 10.dp)
@@ -526,9 +514,7 @@ fun LoginScreen(
                 Text(
                     text = "QRMENUOFFICIAL",
                     color = BrandTextMuted.copy(alpha = 0.60f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 2.5.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )

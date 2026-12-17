@@ -38,10 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.LocationUtils
@@ -129,9 +127,9 @@ fun BranchDetailScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(branch?.ad ?: "Şube Detayı", fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 18.sp)
+                        Text(branch?.ad ?: "Şube Detayı", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
                         branch?.slug?.let {
-                            Text(it, color = TextSecondary, fontSize = 12.sp)
+                            Text(it, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 },
@@ -237,8 +235,7 @@ fun BranchDetailScreen(
                                             Text(
                                                 text = label,
                                                 color = if (isSelected) BrandOffWhite else TextSecondary,
-                                                fontSize = 12.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                style = MaterialTheme.typography.labelMedium,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                             )
                                         }
@@ -262,7 +259,7 @@ fun BranchDetailScreen(
                                                 modifier = Modifier.size(48.dp)
                                             )
                                             Spacer(modifier = Modifier.height(8.dp))
-                                            Text("Bu filtreye uygun kullanıcı bulunamadı.", color = TextSecondary, fontSize = 14.sp)
+                                            Text("Bu filtreye uygun kullanıcı bulunamadı.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                                         }
                                     }
                                 } else {
@@ -292,8 +289,7 @@ fun BranchDetailScreen(
                                                         Text(
                                                             text = u.ad.ifBlank { u.kullaniciAdi },
                                                             color = TextPrimary,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 16.sp,
+                                                            style = MaterialTheme.typography.titleMedium,
                                                             modifier = Modifier.weight(1f)
                                                         )
 
@@ -310,9 +306,7 @@ fun BranchDetailScreen(
                                                             Text(
                                                                 text = if (u.rol == "mudur") "Müdür" else "Garson",
                                                                 color = if (u.rol == "mudur") BrandGoldLight else BrandOffWhite,
-                                                                fontSize = 11.sp,
-                                                                fontWeight = FontWeight.SemiBold
-                                                            )
+                                                                style = MaterialTheme.typography.labelMedium)
                                                         }
 
                                                         Spacer(modifier = Modifier.width(6.dp))
@@ -330,9 +324,7 @@ fun BranchDetailScreen(
                                                             Text(
                                                                 text = if (u.aktif) "Aktif" else "Pasif",
                                                                 color = if (u.aktif) StatusGreen else TextSecondary,
-                                                                fontSize = 11.sp,
-                                                                fontWeight = FontWeight.Medium
-                                                            )
+                                                                style = MaterialTheme.typography.bodySmall)
                                                         }
                                                     }
 
@@ -346,15 +338,15 @@ fun BranchDetailScreen(
                                                         Text(
                                                             text = "@${u.kullaniciAdi}",
                                                             color = TextSecondary,
-                                                            fontSize = 13.sp
+                                                            style = MaterialTheme.typography.bodyMedium
                                                         )
                                                         Spacer(modifier = Modifier.width(8.dp))
-                                                        Text("•", color = TextSecondary.copy(alpha = 0.5f), fontSize = 12.sp)
+                                                        Text("•", color = TextSecondary.copy(alpha = 0.5f), style = MaterialTheme.typography.bodySmall)
                                                         Spacer(modifier = Modifier.width(8.dp))
                                                         Text(
                                                             text = branch.ad,
                                                             color = TextSecondary.copy(alpha = 0.8f),
-                                                            fontSize = 12.sp
+                                                            style = MaterialTheme.typography.bodySmall
                                                         )
                                                     }
 
@@ -406,7 +398,7 @@ fun BranchDetailScreen(
                                                             Text(
                                                                 text = if (u.aktif) "Aktif" else "Pasif",
                                                                 color = TextSecondary,
-                                                                fontSize = 12.sp
+                                                                style = MaterialTheme.typography.bodySmall
                                                             )
                                                         }
 
@@ -490,8 +482,8 @@ fun BranchDetailScreen(
                                         }
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Yeni Personel Duyurusu", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                            Text("Personellere operasyonel bilgi iletin", color = TextSecondary, fontSize = 12.sp)
+                                            Text("Yeni Personel Duyurusu", color = TextPrimary, style = MaterialTheme.typography.labelLarge)
+                                            Text("Personellere operasyonel bilgi iletin", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                                         }
                                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextSecondary)
                                     }
@@ -502,9 +494,7 @@ fun BranchDetailScreen(
                                 Text(
                                     text = "Duyuru Geçmişi (${branchAnnouncements.size})",
                                     color = TextPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                    style = MaterialTheme.typography.titleMedium)
 
                                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -523,7 +513,7 @@ fun BranchDetailScreen(
                                                 modifier = Modifier.size(48.dp)
                                             )
                                             Spacer(modifier = Modifier.height(8.dp))
-                                            Text("Henüz duyuru gönderilmemiş.", color = TextSecondary, fontSize = 14.sp)
+                                            Text("Henüz duyuru gönderilmemiş.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                                         }
                                     }
                                 } else {
@@ -550,8 +540,7 @@ fun BranchDetailScreen(
                                                         Text(
                                                             text = a.title,
                                                             color = TextPrimary,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 15.sp,
+                                                            style = MaterialTheme.typography.labelLarge,
                                                             modifier = Modifier.weight(1f)
                                                         )
 
@@ -568,12 +557,12 @@ fun BranchDetailScreen(
                                                                 .background(BrandGreenHover.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
                                                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                                                         ) {
-                                                            Text(targetText, color = BrandGoldLight, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                                            Text(targetText, color = BrandGoldLight, style = MaterialTheme.typography.bodySmall)
                                                         }
                                                     }
 
                                                     Spacer(modifier = Modifier.height(6.dp))
-                                                    Text(a.message, color = BrandOffWhite, fontSize = 13.sp)
+                                                    Text(a.message, color = BrandOffWhite, style = MaterialTheme.typography.bodyMedium)
 
                                                     Spacer(modifier = Modifier.height(10.dp))
                                                     HorizontalDivider(color = BorderColor.copy(alpha = 0.25f), thickness = 0.5.dp)
@@ -598,7 +587,7 @@ fun BranchDetailScreen(
                                                                 Text(
                                                                     text = if (isRead) "Okundu" else "Henüz Okunmadı",
                                                                     color = if (isRead) StatusGreen else StatusAmber,
-                                                                    fontSize = 12.sp
+                                                                    style = MaterialTheme.typography.bodySmall
                                                                 )
                                                             } else {
                                                                 Icon(
@@ -611,7 +600,7 @@ fun BranchDetailScreen(
                                                                 Text(
                                                                     text = "${a.readUids.size} kişi okudu",
                                                                     color = BrandTextMuted,
-                                                                    fontSize = 12.sp
+                                                                    style = MaterialTheme.typography.bodySmall
                                                                 )
                                                             }
                                                         }
@@ -621,7 +610,7 @@ fun BranchDetailScreen(
                                                             val dateStr = a.createdAt?.toDate()?.let {
                                                                 java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(it)
                                                             } ?: ""
-                                                            Text(dateStr, color = TextSecondary, fontSize = 11.sp)
+                                                            Text(dateStr, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                                                             Spacer(modifier = Modifier.width(8.dp))
                                                             IconButton(
                                                                 onClick = {
@@ -667,8 +656,8 @@ fun BranchDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column {
-                                                Text("Şube Bilgisi", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                                Text("Şube adı ve web slug bağlantısı", color = TextSecondary, fontSize = 12.sp)
+                                                Text("Şube Bilgisi", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                                                Text("Şube adı ve web slug bağlantısı", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                                             }
                                             IconButton(onClick = { showEditBranchDialog = true }) {
                                                 Icon(Icons.Default.Edit, contentDescription = "Düzenle", tint = BrandGoldLight)
@@ -678,13 +667,13 @@ fun BranchDetailScreen(
                                         HorizontalDivider(color = BorderColor.copy(alpha = 0.3f), thickness = 0.5.dp)
                                         Spacer(modifier = Modifier.height(10.dp))
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Şube Adı:", color = TextSecondary, fontSize = 13.sp)
-                                            Text(branch.ad, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                            Text("Şube Adı:", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                                            Text(branch.ad, color = TextPrimary, style = MaterialTheme.typography.labelMedium)
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Şube Slug:", color = TextSecondary, fontSize = 13.sp)
-                                            Text("@${branch.slug}", color = TealAccent, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                                            Text("Şube Slug:", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                                            Text("@${branch.slug}", color = TealAccent, style = MaterialTheme.typography.bodyMedium)
                                         }
                                     }
                                 }
@@ -705,14 +694,14 @@ fun BranchDetailScreen(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(20.dp))
                                                 Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Konum Doğrulama & GPS", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                                Text("Konum Doğrulama & GPS", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                                             }
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             "Garsonların vardiyaya yalnızca şube sınırları içerisinde başlayabilmesini sağlar.",
                                             color = TextSecondary,
-                                            fontSize = 12.sp
+                                            style = MaterialTheme.typography.bodySmall
                                         )
 
                                         Spacer(modifier = Modifier.height(12.dp))
@@ -727,11 +716,11 @@ fun BranchDetailScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("GPS Kısıtı Açık", color = TextPrimary, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                                                Text("GPS Kısıtı Açık", color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
                                                 Text(
                                                     if (branch.locationCheckEnabled) "Vardiya açılışında mesafe kontrol edilir" else "Mesafe kontrolü devre dışı",
                                                     color = TextSecondary,
-                                                    fontSize = 11.sp
+                                                    style = MaterialTheme.typography.bodySmall
                                                 )
                                             }
                                             Switch(
@@ -818,7 +807,7 @@ fun BranchDetailScreen(
                                                 ) {
                                                     Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(18.dp), tint = BrandGoldLight)
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    Text("Haritadan Konum Seç", color = BrandOffWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                                    Text("Haritadan Konum Seç", color = BrandOffWhite, style = MaterialTheme.typography.labelMedium)
                                                 }
 
                                                 // 2. [ Şu Anki Konumumu Kullan ] (Real Device GPS)
@@ -876,11 +865,11 @@ fun BranchDetailScreen(
                                                     if (isLocatingGpsBranch) {
                                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = BrandGold, strokeWidth = 2.dp)
                                                         Spacer(modifier = Modifier.width(8.dp))
-                                                        Text("Gerçek GPS Konumu Alınıyor...", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = TextPrimary)
+                                                        Text("Gerçek GPS Konumu Alınıyor...", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                                     } else {
                                                         Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp), tint = BrandGoldLight)
                                                         Spacer(modifier = Modifier.width(8.dp))
-                                                        Text("Şu Anki Konumumu Kullan", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextPrimary)
+                                                        Text("Şu Anki Konumumu Kullan", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                                                     }
                                                 }
                                             }
@@ -928,7 +917,7 @@ fun BranchDetailScreen(
                                                     shape = RoundedCornerShape(8.dp),
                                                     modifier = Modifier.height(54.dp)
                                                 ) {
-                                                    Text("Kaydet", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    Text("Kaydet", style = MaterialTheme.typography.labelMedium)
                                                 }
                                             }
 
@@ -937,13 +926,13 @@ fun BranchDetailScreen(
                                             // Manuel koordinat girişi ikincil seçenek
                                             OutlinedButton(
                                                 onClick = { showManualLocationDialog = true },
-                                                modifier = Modifier.fillMaxWidth().height(42.dp),
+                                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                                 shape = RoundedCornerShape(8.dp),
                                                 border = BorderStroke(0.7.dp, BorderColor.copy(alpha = 0.5f))
                                             ) {
                                                 Icon(Icons.Default.EditLocation, contentDescription = null, modifier = Modifier.size(15.dp), tint = TextSecondary)
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Manuel Koordinat Girişi (İkincil)", color = TextSecondary, fontSize = 12.sp)
+                                                Text("Manuel Koordinat Girişi (İkincil)", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                                             }
                                         } else {
                                             // Garson or Unauthorized Notice
@@ -969,8 +958,7 @@ fun BranchDetailScreen(
                                                         "Bu şubenin konumunu yalnızca yetkili Şube Müdürü veya Admin değiştirebilir."
                                                     },
                                                     color = TextSecondary,
-                                                    fontSize = 12.sp,
-                                                    lineHeight = 16.sp
+                                                    style = MaterialTheme.typography.bodySmall
                                                 )
                                             }
                                         }
@@ -993,14 +981,14 @@ fun BranchDetailScreen(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(Icons.Default.Key, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(20.dp))
                                                 Spacer(modifier = Modifier.width(8.dp))
-                                                Text("API Anahtarı", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                                Text("API Anahtarı", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                                             }
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             "QR menü entegrasyonu ve sunucu iletişimi için kullanılan gizli güvenlik anahtarı.",
                                             color = TextSecondary,
-                                            fontSize = 12.sp
+                                            style = MaterialTheme.typography.bodySmall
                                         )
 
                                         Spacer(modifier = Modifier.height(12.dp))
@@ -1021,8 +1009,7 @@ fun BranchDetailScreen(
                                             Text(
                                                 text = maskedKey,
                                                 color = if (isApiKeyVisible) TealAccent else TextSecondary,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Medium,
+                                                style = MaterialTheme.typography.bodyMedium,
                                                 modifier = Modifier.weight(1f).testTag("api_key_text")
                                             )
 
@@ -1080,12 +1067,12 @@ fun BranchDetailScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text("Şube Durumu", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                                Text("Şube Durumu", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                                                 Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
                                                     text = if (branch.aktif) "Şube aktif, operasyon ve servisler açık." else "Şube pasif, işlemler geçici olarak durduruldu.",
                                                     color = TextSecondary,
-                                                    fontSize = 12.sp
+                                                    style = MaterialTheme.typography.bodySmall
                                                 )
                                             }
                                             Switch(
@@ -1123,13 +1110,13 @@ fun BranchDetailScreen(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.WarningAmber, contentDescription = null, tint = StatusRed, modifier = Modifier.size(20.dp))
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Tehlikeli Bölge", color = StatusRed, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                            Text("Tehlikeli Bölge", color = StatusRed, style = MaterialTheme.typography.titleMedium)
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             text = "Bu işlem şubeyi ve şubeye bağlı tüm yönetim verilerini kalıcı olarak silecektir. Bu işlem geri alınamaz.",
                                             color = TextSecondary,
-                                            fontSize = 12.sp
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                         Spacer(modifier = Modifier.height(14.dp))
                                         Button(
@@ -1140,7 +1127,7 @@ fun BranchDetailScreen(
                                         ) {
                                             Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Şubeyi Sil", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                            Text("Şubeyi Sil", style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
                                 }
@@ -1226,7 +1213,7 @@ fun BranchDetailScreen(
                 }
             },
             containerColor = DarkSurface,
-            title = { Text("Kullanıcı Ekle", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("Kullanıcı Ekle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1251,7 +1238,7 @@ fun BranchDetailScreen(
                             border = BorderStroke(1.dp, if (userRol == "mudur") BrandGold.copy(alpha = 0.6f) else BorderColor),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Müdür", fontWeight = FontWeight.SemiBold)
+                            Text("Müdür", style = MaterialTheme.typography.titleMedium)
                         }
                         Button(
                             onClick = {
@@ -1267,7 +1254,7 @@ fun BranchDetailScreen(
                             border = BorderStroke(1.dp, if (userRol == "garson") BrandGold.copy(alpha = 0.6f) else BorderColor),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Garson", fontWeight = FontWeight.SemiBold)
+                            Text("Garson", style = MaterialTheme.typography.titleMedium)
                         }
                     }
 
@@ -1341,7 +1328,7 @@ fun BranchDetailScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
                     border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
                 ) {
-                    Text("Oluştur", fontWeight = FontWeight.Bold)
+                    Text("Oluştur", style = MaterialTheme.typography.titleMedium)
                 }
             },
             dismissButton = {
@@ -1585,7 +1572,7 @@ fun SetBranchLocationDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = BrandGoldLight)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Şube Konumu & GPS Ayarı", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("Şube Konumu & GPS Ayarı", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
             }
         },
         text = {
@@ -1626,7 +1613,7 @@ fun SetBranchLocationDialog(
                     ) {
                         Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(18.dp), tint = BrandGoldLight)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Haritadan Konum Seç", color = BrandOffWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Haritadan Konum Seç", color = BrandOffWhite, style = MaterialTheme.typography.labelMedium)
                     }
 
                     // 2. [ Şu Anki Konumumu Kullan ] (Real Device GPS)
@@ -1687,23 +1674,23 @@ fun SetBranchLocationDialog(
                         if (isLocatingGpsManager) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), color = BrandGold, strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Gerçek GPS Konumu Alınıyor...", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = TextPrimary)
+                            Text("Gerçek GPS Konumu Alınıyor...", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         } else {
                             Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp), tint = BrandGoldLight)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Şu Anki Konumumu Kullan", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextPrimary)
+                            Text("Şu Anki Konumumu Kullan", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                         }
                     }
 
                     OutlinedButton(
                         onClick = { showManualInput = true },
-                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(0.7.dp, BorderColor.copy(alpha = 0.5f))
                     ) {
                         Icon(Icons.Default.EditLocation, contentDescription = null, modifier = Modifier.size(14.dp), tint = TextSecondary)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Manuel Koordinat Girişi (İkincil)", color = TextSecondary, fontSize = 11.sp)
+                        Text("Manuel Koordinat Girişi (İkincil)", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                     }
                 } else {
                     Row(
@@ -1728,8 +1715,7 @@ fun SetBranchLocationDialog(
                                 "Bu şubenin konumunu yalnızca yetkili Şube Müdürü veya Admin değiştirebilir."
                             },
                             color = TextSecondary,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }

@@ -2,35 +2,59 @@ package com.example.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.aistudio.qrservis.pqwtzm.R
 
-// Set of Material typography styles to start with
-val Typography =
-  Typography(
-    bodyLarge =
-      TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp,
-      )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
+/**
+ * Tek font ailesi: Inter 4.1 (SIL OFL 1.1, lisans: assets/licenses/Inter-OFL.txt).
+ * Statik, gömülü (indirilebilir font değil), Latin + Latin-ext alt kümesi. Yalnızca 400/600/700.
+ */
+val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+)
+
+private fun style(size: Int, line: Int, weight: FontWeight, letterSpacing: Float = 0f, tnum: Boolean = false) =
+    TextStyle(
+        fontFamily = Inter,
+        fontWeight = weight,
+        fontSize = size.sp,
+        lineHeight = line.sp,
+        letterSpacing = letterSpacing.sp,
+        fontFeatureSettings = if (tnum) "tnum" else null,
     )
-    */
-  )
+
+// Uygulamanın metin hiyerarşisi. Ekranlarda yalnızca bu roller kullanılır (MaterialTheme.typography.X).
+private val EkranBasligi = style(28, 34, FontWeight.Bold)        // headlineMedium
+private val VurguBaslik = style(24, 30, FontWeight.Bold)         // headlineSmall
+private val KartBasligi = style(17, 24, FontWeight.SemiBold)     // titleMedium
+private val Govde = style(16, 24, FontWeight.Normal)             // bodyLarge
+private val IkincilGovde = style(14, 20, FontWeight.Normal)      // bodyMedium
+private val EtiketButon = style(15, 20, FontWeight.SemiBold)     // labelLarge (Button varsayılanı), titleSmall (Tab varsayılanı)
+private val CipDurum = style(13, 16, FontWeight.SemiBold)        // labelMedium
+private val SayisalVurgu = style(20, 28, FontWeight.SemiBold, tnum = true) // titleLarge
+// Tasarımda 500; yalnızca 400/600/700 gömüldüğü için 400 (sahte kalınlaştırma yok).
+private val Dipnot = style(12, 16, FontWeight.Normal)            // bodySmall
+private val MarkaDipnot = style(11, 16, FontWeight.Normal, letterSpacing = 1.5f) // labelSmall (yalnızca QRMENUOFFICIAL)
+
+val Typography = Typography(
+    displayLarge = EkranBasligi,
+    displayMedium = EkranBasligi,
+    displaySmall = EkranBasligi,
+    headlineLarge = EkranBasligi,
+    headlineMedium = EkranBasligi,
+    headlineSmall = VurguBaslik,
+    titleLarge = SayisalVurgu,
+    titleMedium = KartBasligi,
+    titleSmall = EtiketButon,
+    bodyLarge = Govde,
+    bodyMedium = IkincilGovde,
+    bodySmall = Dipnot,
+    labelLarge = EtiketButon,
+    labelMedium = CipDurum,
+    labelSmall = MarkaDipnot,
+)

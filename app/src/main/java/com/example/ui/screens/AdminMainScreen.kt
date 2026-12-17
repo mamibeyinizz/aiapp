@@ -29,12 +29,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.ErrorUtils
@@ -77,7 +75,7 @@ fun AdminMainScreen(
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("Şubeler", fontWeight = FontWeight.Bold, color = TextPrimary) },
+                title = { Text("Şubeler", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg),
                 actions = {
                     IconButton(
@@ -141,7 +139,7 @@ fun AdminMainScreen(
                     Text(
                         text = "Henüz şube eklenmemiş",
                         color = TextSecondary,
-                        fontSize = 16.sp
+                        style = MaterialTheme.typography.bodyLarge
                     )
                 }
             } else {
@@ -188,8 +186,7 @@ fun AdminMainScreen(
                                         Text(
                                             text = branch.ad,
                                             color = TextPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp,
+                                            style = MaterialTheme.typography.labelLarge,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -209,9 +206,7 @@ fun AdminMainScreen(
                                             Text(
                                                 text = if (branch.aktif) "Aktif" else "Pasif",
                                                 color = if (branch.aktif) StatusGreen else TextSecondary,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Medium
-                                            )
+                                                style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(3.dp))
@@ -219,23 +214,23 @@ fun AdminMainScreen(
                                         Text(
                                             text = "@${branch.slug}",
                                             color = TextSecondary,
-                                            fontSize = 12.sp
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("•", color = TextSecondary.copy(alpha = 0.4f), fontSize = 11.sp)
+                                        Text("•", color = TextSecondary.copy(alpha = 0.4f), style = MaterialTheme.typography.bodySmall)
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = if (branch.locationCheckEnabled) "GPS Açık" else "GPS Kapalı",
                                             color = if (branch.locationCheckEnabled) BrandGoldLight.copy(alpha = 0.9f) else TextSecondary.copy(alpha = 0.7f),
-                                            fontSize = 11.sp
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("•", color = TextSecondary.copy(alpha = 0.4f), fontSize = 11.sp)
+                                        Text("•", color = TextSecondary.copy(alpha = 0.4f), style = MaterialTheme.typography.bodySmall)
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = "$personnelCount Personel",
                                             color = TextSecondary,
-                                            fontSize = 11.sp
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                     }
                                 }
@@ -264,16 +259,14 @@ fun AdminMainScreen(
                 Text(
                     text = "Yeni Şube Oluştur",
                     color = TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
+                    style = MaterialTheme.typography.titleMedium)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "Yeni şube için isim ve web slug belirleyin.",
                         color = TextSecondary,
-                        fontSize = 13.sp
+                        style = MaterialTheme.typography.bodyMedium
                     )
                     OutlinedTextField(
                         value = branchName,
@@ -332,7 +325,7 @@ fun AdminMainScreen(
                     if (isSubmittingBranch) {
                         CircularProgressIndicator(color = BrandGold, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
-                        Text("Oluştur", fontWeight = FontWeight.Bold)
+                        Text("Oluştur", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             },
@@ -372,7 +365,7 @@ fun EditBranchDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DarkSurface,
-        title = { Text("Şube Bilgilerini Düzenle", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        title = { Text("Şube Bilgilerini Düzenle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -431,7 +424,7 @@ fun EditBranchDialog(
                 if (isSaving) {
                     CircularProgressIndicator(color = BrandGold, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Kaydet", fontWeight = FontWeight.Bold)
+                    Text("Kaydet", style = MaterialTheme.typography.titleMedium)
                 }
             }
         },
@@ -463,7 +456,7 @@ fun ManualLocationDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(22.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Koordinat Belirle", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text("Koordinat Belirle", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
             }
         },
         text = {
@@ -471,7 +464,7 @@ fun ManualLocationDialog(
                 Text(
                     "Haritadan aldığınız koordinatları ve vardiya yarıçapını manuel olarak belirleyin.",
                     color = TextSecondary,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
                     value = latText,
@@ -513,7 +506,7 @@ fun ManualLocationDialog(
                     modifier = Modifier.fillMaxWidth().testTag("manual_radius_input")
                 )
                 if (errorText != null) {
-                    Text(errorText!!, color = StatusRed, fontSize = 12.sp)
+                    Text(errorText!!, color = StatusRed, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -536,7 +529,7 @@ fun ManualLocationDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
                 border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
             ) {
-                Text("Kaydet", fontWeight = FontWeight.Bold)
+                Text("Kaydet", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
@@ -561,7 +554,7 @@ fun ConfirmDeleteBranchDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.WarningAmber, contentDescription = null, tint = StatusRed, modifier = Modifier.size(24.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Şubeyi Sil?", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text("Şubeyi Sil?", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
             }
         },
         text = {
@@ -569,20 +562,18 @@ fun ConfirmDeleteBranchDialog(
                 Text(
                     text = "\"${branch.ad}\" (@${branch.slug}) şubesini kalıcı olarak silmek istediğinize emin misiniz?",
                     color = TextPrimary,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium
                 )
                 if (userCount > 0) {
                     Text(
                         text = "Dikkat: Bu şubeye bağlı $userCount personel bulunmaktadır. Bu işlem şubeyi ve bağlı tüm yönetim verilerini etkileyebilir.",
                         color = StatusAmber,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                        style = MaterialTheme.typography.bodySmall)
                 }
                 Text(
                     text = "Bu işlem geri alınamaz.",
                     color = TextSecondary,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         },
@@ -592,7 +583,7 @@ fun ConfirmDeleteBranchDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = StatusRed, contentColor = BrandOffWhite),
                 modifier = Modifier.testTag("confirm_delete_branch_btn")
             ) {
-                Text("Şubeyi Sil", fontWeight = FontWeight.Bold)
+                Text("Şubeyi Sil", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
@@ -615,7 +606,7 @@ fun ConfirmRenewApiKeyDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Key, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(22.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("API Anahtarını Yenile?", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text("API Anahtarını Yenile?", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
             }
         },
         text = {
@@ -623,13 +614,11 @@ fun ConfirmRenewApiKeyDialog(
                 Text(
                     "API anahtarını yenilemek istediğinizden emin misiniz?",
                     color = TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                    style = MaterialTheme.typography.bodyMedium)
                 Text(
                     "Yenilendiğinde eski anahtar derhal geçersiz olacaktır. QR menü ve sunucu entegrasyonlarını yeni anahtarla güncellemeniz gerekecektir.",
                     color = TextSecondary,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         },
@@ -640,7 +629,7 @@ fun ConfirmRenewApiKeyDialog(
                 border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)),
                 modifier = Modifier.testTag("confirm_renew_api_key_btn")
             ) {
-                Text("Yenile", fontWeight = FontWeight.Bold)
+                Text("Yenile", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
@@ -663,7 +652,7 @@ fun EditUserDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DarkSurface,
-        title = { Text("Personel Bilgilerini Düzenle", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        title = { Text("Personel Bilgilerini Düzenle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -679,7 +668,7 @@ fun EditUserDialog(
                     modifier = Modifier.fillMaxWidth().testTag("edit_user_name_input")
                 )
 
-                Text("Rol Seçimi:", color = TextSecondary, fontSize = 12.sp)
+                Text("Rol Seçimi:", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -694,7 +683,7 @@ fun EditUserDialog(
                         border = BorderStroke(1.dp, if (role == "mudur") BrandGold.copy(alpha = 0.6f) else BorderColor.copy(alpha = 0.3f)),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("Müdür", fontWeight = FontWeight.SemiBold)
+                        Text("Müdür", style = MaterialTheme.typography.titleMedium)
                     }
                     Button(
                         onClick = { role = "garson" },
@@ -706,7 +695,7 @@ fun EditUserDialog(
                         border = BorderStroke(1.dp, if (role == "garson") BrandGold.copy(alpha = 0.6f) else BorderColor.copy(alpha = 0.3f)),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("Garson", fontWeight = FontWeight.SemiBold)
+                        Text("Garson", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
@@ -717,7 +706,7 @@ fun EditUserDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
                 border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f))
             ) {
-                Text("Kaydet", fontWeight = FontWeight.Bold)
+                Text("Kaydet", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
@@ -741,7 +730,7 @@ fun ConfirmDeleteUserDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.WarningAmber, contentDescription = null, tint = StatusRed, modifier = Modifier.size(22.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Kullanıcıyı Sil", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text("Kullanıcıyı Sil", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
             }
         },
         text = {
@@ -749,12 +738,12 @@ fun ConfirmDeleteUserDialog(
                 Text(
                     text = "\"${user.ad.ifBlank { user.kullaniciAdi }}\" (@${user.kullaniciAdi}) kullanıcısını silmek istediğinize emin misiniz?",
                     color = TextPrimary,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium
                 )
                 Text(
                     text = "Bu işlem kullanıcının hesabını ve sisteme erişimini tamamen sonlandırır. Geri alınamaz.",
                     color = TextSecondary,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         },
@@ -763,7 +752,7 @@ fun ConfirmDeleteUserDialog(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(containerColor = StatusRed.copy(alpha = 0.85f), contentColor = BrandOffWhite)
             ) {
-                Text("Evet, Sil", fontWeight = FontWeight.Bold)
+                Text("Evet, Sil", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
@@ -809,12 +798,12 @@ fun UserPasswordDialog(
         AlertDialog(
             onDismissRequest = { showConfirmModal = false },
             containerColor = DarkSurface,
-            title = { Text("Şifreyi Güncelle", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("Şifreyi Güncelle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = {
                 Text(
                     text = "\"${user.ad.ifBlank { user.kullaniciAdi }}\" (@${user.kullaniciAdi}) hesabının şifresini güncellemek istediğinize emin misiniz?",
                     color = TextPrimary,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
@@ -839,7 +828,7 @@ fun UserPasswordDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
                     border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f))
                 ) {
-                    Text("Evet, Güncelle", fontWeight = FontWeight.Bold)
+                    Text("Evet, Güncelle", style = MaterialTheme.typography.titleMedium)
                 }
             },
             dismissButton = {
@@ -854,12 +843,12 @@ fun UserPasswordDialog(
         AlertDialog(
             onDismissRequest = { showResetConfirmModal = false },
             containerColor = DarkSurface,
-            title = { Text("Şifre Sıfırlama Bağlantısı", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("Şifre Sıfırlama Bağlantısı", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = {
                 Text(
                     text = "\"${user.kullaniciAdi}@qrservis.local\" adresine şifre sıfırlama bağlantısı gönderilsin mi?",
                     color = TextPrimary,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
@@ -879,7 +868,7 @@ fun UserPasswordDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
                     border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
                 ) {
-                    Text("Gönder", fontWeight = FontWeight.Bold)
+                    Text("Gönder", style = MaterialTheme.typography.titleMedium)
                 }
             },
             dismissButton = {
@@ -895,8 +884,8 @@ fun UserPasswordDialog(
         containerColor = DarkSurface,
         title = {
             Column {
-                Text(roleTitle, color = TextSecondary, fontSize = 12.sp)
-                Text("Şifre Yönetimi", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(roleTitle, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("Şifre Yönetimi", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
             }
         },
         text = {
@@ -927,8 +916,8 @@ fun UserPasswordDialog(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(user.ad.ifBlank { user.kullaniciAdi }, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("@${user.kullaniciAdi}", color = TextSecondary, fontSize = 12.sp)
+                        Text(user.ad.ifBlank { user.kullaniciAdi }, color = TextPrimary, style = MaterialTheme.typography.labelLarge)
+                        Text("@${user.kullaniciAdi}", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                     }
                     Surface(
                         color = BrandGreenHover.copy(alpha = 0.5f),
@@ -938,8 +927,7 @@ fun UserPasswordDialog(
                         Text(
                             text = roleBadge,
                             color = BrandGoldLight,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -959,7 +947,7 @@ fun UserPasswordDialog(
                     Text(
                         text = "Güvenlik gereği mevcut şifre görüntülenemez.",
                         color = TextSecondary,
-                        fontSize = 11.sp
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
 
@@ -1016,13 +1004,13 @@ fun UserPasswordDialog(
                     Text(
                         text = if (isMinLength) "✓ En az 6 karakter" else "• En az 6 karakter girilmeli",
                         color = if (isMinLength) StatusGreen else TextSecondary,
-                        fontSize = 11.sp
+                        style = MaterialTheme.typography.bodySmall
                     )
                     if (confirmPassword.isNotEmpty()) {
                         Text(
                             text = if (isMatch) "✓ Şifreler uyuşuyor" else "✗ Şifreler uyuşmuyor",
                             color = if (isMatch) StatusGreen else StatusRed,
-                            fontSize = 11.sp
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }
@@ -1034,7 +1022,7 @@ fun UserPasswordDialog(
                 ) {
                     Icon(Icons.Default.MailOutline, contentDescription = null, modifier = Modifier.size(14.dp), tint = TextSecondary)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Sıfırlama Bağlantısı Gönder", color = TextSecondary, fontSize = 11.sp)
+                    Text("Sıfırlama Bağlantısı Gönder", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -1053,7 +1041,7 @@ fun UserPasswordDialog(
                 if (isSubmitting) {
                     CircularProgressIndicator(color = BrandGold, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Şifreyi Güncelle", fontWeight = FontWeight.Bold)
+                    Text("Şifreyi Güncelle", style = MaterialTheme.typography.titleMedium)
                 }
             }
         },

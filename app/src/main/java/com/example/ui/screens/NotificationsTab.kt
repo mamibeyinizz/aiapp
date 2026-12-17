@@ -28,9 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.LocationUtils
@@ -133,13 +131,11 @@ fun NotificationsTab(viewModel: AppViewModel) {
                     Text(
                         text = "Canlı Bildirimler",
                         color = TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
-                    )
+                        style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = "Aktif bekleyen ve son ${CallStatus.HANDLED_VISIBLE_SECONDS}sn onaylanan çağrılar",
                         color = TextSecondary,
-                        fontSize = 11.sp
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
                 Button(
@@ -160,7 +156,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Temizle", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Temizle", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -208,9 +204,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                             Text(
                                 text = if (branchLocEnabled) "Konum Doğrulaması Aktif" else "Konum Doğrulaması Kapalı",
                                 color = if (branchLocEnabled) TextPrimary else TextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+                                style = MaterialTheme.typography.bodySmall)
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
@@ -264,13 +258,13 @@ fun NotificationsTab(viewModel: AppViewModel) {
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(22.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Vardiyayı Başlat", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = BrandOffWhite)
+                            Text("Vardiyayı Başlat", style = MaterialTheme.typography.titleMedium, color = BrandOffWhite)
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = "Vardiyanı başlatınca çağrılar görünecek",
                             color = TextSecondary,
-                            fontSize = 14.sp
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
@@ -312,9 +306,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                     Text(
                                         text = breakDurationText,
                                         color = TextPrimary,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                        style = MaterialTheme.typography.labelLarge)
                                 } else {
                                     val shiftDurationText = remember(activeShift?.baslangic, currentTime) {
                                         ShiftDateTimeUtils.formatLiveShiftStatus(activeShift?.baslangic, currentTime)
@@ -322,9 +314,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                     Text(
                                         text = shiftDurationText,
                                         color = TextPrimary,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                        style = MaterialTheme.typography.labelLarge)
                                 }
                             }
 
@@ -336,8 +326,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                     Text(
                                         text = "MOLA",
                                         color = StatusAmber,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelMedium,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -371,12 +360,12 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(40.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("end_break_button")
                                 ) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Moladan Dön", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text("Moladan Dön", style = MaterialTheme.typography.labelMedium)
                                 }
                             } else {
                                 Button(
@@ -399,12 +388,12 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(40.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("start_break_button")
                                 ) {
                                     Icon(Icons.Default.Pause, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Molaya Çık", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text("Molaya Çık", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
 
@@ -427,10 +416,10 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(40.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("end_shift_button")
                             ) {
-                                Text("Vardiyayı Bitir", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text("Vardiyayı Bitir", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -458,9 +447,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                     Text(
                         text = "Vardiya Kapalı",
                         color = TextSecondary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                        style = MaterialTheme.typography.bodyLarge)
                 }
             }
         } else if (visibleCalls.isEmpty()) {
@@ -481,9 +468,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                     Text(
                         text = "Çağrı yok",
                         color = TextSecondary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                        style = MaterialTheme.typography.bodyLarge)
                 }
             }
         } else {
@@ -546,9 +531,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                     Text(
                                         text = FormatUtils.formatMasaTitle(call.masaNo),
                                         color = TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp
-                                    )
+                                        style = MaterialTheme.typography.headlineSmall)
                                     Spacer(modifier = Modifier.height(4.dp))
                                     val statusSubtext = when {
                                         isApproved && call.durum != CallStatus.ONAYLANDI -> {
@@ -580,8 +563,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                             isCancelled -> StatusRed
                                             else -> TextSecondary
                                         },
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isCancelled) FontWeight.SemiBold else FontWeight.Normal
+                                        style = MaterialTheme.typography.bodySmall
                                     )
 
                                     if (isCancelled && call.iptalNedeni.isNotEmpty()) {
@@ -589,7 +571,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                         Text(
                                             text = "Neden: ${call.iptalNedeni}",
                                             color = StatusRed,
-                                            fontSize = 11.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                                         )
                                     }
@@ -632,9 +614,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                         Text(
                                             text = badgeLabel,
                                             color = badgeTextColor,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
+                                            style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
 
@@ -647,16 +627,14 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                         text = if (call.durum == CallStatus.ONAYLANDI) "✓ $onaylayan onayladı"
                                             else "✓ ${CallStatus.label(call.durum)}",
                                         color = StatusGreen,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelMedium,
                                         modifier = Modifier.testTag("approved_text_${call.id}")
                                     )
                                 } else if (isCancelled) {
                                     Text(
                                         text = "✕ İptal",
                                         color = StatusRed,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelMedium,
                                         modifier = Modifier.testTag("cancelled_text_${call.id}")
                                     )
                                 } else {
@@ -678,10 +656,10 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                                 shape = RoundedCornerShape(10.dp),
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                                 modifier = Modifier
-                                                    .height(40.dp)
+                                                    .heightIn(min = 48.dp)
                                                     .testTag("cancel_button_${call.id}")
                                             ) {
-                                                Text("İptal", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                                Text("İptal", style = MaterialTheme.typography.labelMedium)
                                             }
                                         }
 
@@ -702,10 +680,10 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                                             modifier = Modifier
-                                                .height(42.dp)
+                                                .heightIn(min = 48.dp)
                                                 .testTag("approve_button_${call.id}")
                                         ) {
-                                            Text("Onayla", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = BrandOffWhite)
+                                            Text("Onayla", style = MaterialTheme.typography.labelMedium, color = BrandOffWhite)
                                         }
                                     }
                                 }
@@ -726,9 +704,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                             Text(
                                                 text = "• ${item.adet}x ${item.urunAdi}",
                                                 color = TextPrimary,
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 14.sp
-                                            )
+                                                style = MaterialTheme.typography.bodyMedium)
 
                                             val hasError = item.ceviri_hata == true
                                             val noteToShow = if (hasError) {
@@ -746,7 +722,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                                     Text(
                                                         text = "Not: $noteToShow",
                                                         color = TextSecondary,
-                                                        fontSize = 12.sp,
+                                                        style = MaterialTheme.typography.bodySmall,
                                                         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                                                     )
                                                     if (hasError) {
@@ -754,10 +730,8 @@ fun NotificationsTab(viewModel: AppViewModel) {
                                                         Text(
                                                             text = "(çevrilemedi)",
                                                             color = StatusAmber,
-                                                            fontSize = 11.sp,
-                                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
                                                     }
                                                 }
                                             }
@@ -785,7 +759,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                 Text(
                     text = "Siparişi İptal Et",
                     color = TextPrimary,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleMedium
                 )
             },
             text = {
@@ -793,7 +767,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                     Text(
                         text = "Lütfen siparişin iptal edilme nedenini giriniz:",
                         color = TextSecondary,
-                        fontSize = 13.sp
+                        style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
@@ -824,7 +798,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                         Text(
                             text = "Lütfen iptal nedenini giriniz.",
                             color = StatusRed,
-                            fontSize = 11.sp
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }
@@ -858,7 +832,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.testTag("confirm_cancel_button")
                 ) {
-                    Text("İptal Et", fontWeight = FontWeight.Bold)
+                    Text("İptal Et", style = MaterialTheme.typography.titleMedium)
                 }
             },
             dismissButton = {
@@ -882,7 +856,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             containerColor = DarkSurface,
-            title = { Text("Bildirimleri Temizle", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("Bildirimleri Temizle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = { Text("Onaylanmış bildirimler temizlensin mi?", color = TextSecondary) },
             confirmButton = {
                 Button(
@@ -896,7 +870,7 @@ fun NotificationsTab(viewModel: AppViewModel) {
                     colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
                     border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
                 ) {
-                    Text("Temizle", fontWeight = FontWeight.Bold)
+                    Text("Temizle", style = MaterialTheme.typography.titleMedium)
                 }
             },
             dismissButton = {

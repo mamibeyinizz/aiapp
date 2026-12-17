@@ -30,12 +30,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -92,15 +90,13 @@ fun AddressDetailItem(
         Text(
             text = "$label:",
             color = TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.width(90.dp)
         )
         Text(
             text = value.ifBlank { "—" },
             color = TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -173,9 +169,7 @@ fun BranchLocationAddressCard(
                 Text(
                     text = "Şube Konumu & Adresi",
                     color = TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                    style = MaterialTheme.typography.labelLarge)
             }
 
             if (branch.lat != null && branch.lng != null) {
@@ -197,9 +191,7 @@ fun BranchLocationAddressCard(
                         Text(
                             text = "GPS Doğrulandı",
                             color = StatusGreen,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                            style = MaterialTheme.typography.labelMedium)
                     }
                 }
             } else {
@@ -221,9 +213,7 @@ fun BranchLocationAddressCard(
                         Text(
                             text = "Konum Ayarlanmadı",
                             color = StatusAmber,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                            style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -250,7 +240,7 @@ fun BranchLocationAddressCard(
                     Text(
                         text = "Adres bilgisi çözümleniyor (Reverse Geocoding)...",
                         color = TextSecondary,
-                        fontSize = 12.sp
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             } else {
@@ -305,15 +295,12 @@ fun BranchLocationAddressCard(
                                 Text(
                                     text = "Açık Adres (Özet):",
                                     color = TextSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                    style = MaterialTheme.typography.bodySmall)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = addressDetails.fullAddress,
                                     color = BrandOffWhite,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                             IconButton(
@@ -358,16 +345,14 @@ fun BranchLocationAddressCard(
                     Text(
                         text = "GPS: ${String.format(Locale.US, "%.5f", branch.lat)}, ${String.format(Locale.US, "%.5f", branch.lng)}",
                         color = BrandTextMuted,
-                        fontSize = 11.sp
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
 
                 Text(
                     text = "İzin Yarıçapı: ${(branch.radius ?: 150.0).toInt()}m",
                     color = BrandGoldLight,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                    style = MaterialTheme.typography.bodySmall)
             }
         } else {
             // No location set warning
@@ -389,16 +374,13 @@ fun BranchLocationAddressCard(
                     Text(
                         text = "Şube konumu henüz kaydedilmedi",
                         color = BrandOffWhite,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                        style = MaterialTheme.typography.labelMedium)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Garsonların vardiyaya yalnızca şube sınırları içerisinde başlayabilmesi için aşağıdaki butonları kullanarak şube konumunu belirleyin.",
                     color = TextSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         }
@@ -627,13 +609,11 @@ fun MapLocationPickerDialog(
                             Text(
                                 text = "Haritadan Konum Seç",
                                 color = TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
+                                style = MaterialTheme.typography.titleMedium)
                             Text(
                                 text = "Şube noktasını haritadan işaretleyin",
                                 color = TextSecondary,
-                                fontSize = 11.sp
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                     }
@@ -718,14 +698,13 @@ fun MapLocationPickerDialog(
                                 Text(
                                     text = "Harita yüklenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.",
                                     color = TextPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
+                                    style = MaterialTheme.typography.labelLarge,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
                                     text = "Harita verisi OpenFreeMap üzerinden alınır. Çevrimdışı olsanız bile kayıtlı koordinat veya GPS konumu ile devam edebilirsiniz.",
                                     color = TextSecondary,
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     textAlign = TextAlign.Center
                                 )
                                 Button(
@@ -744,7 +723,7 @@ fun MapLocationPickerDialog(
                                     colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
-                                    Text("Yeniden Dene", color = BrandOffWhite, fontSize = 12.sp)
+                                    Text("Yeniden Dene", color = BrandOffWhite, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -762,7 +741,7 @@ fun MapLocationPickerDialog(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), color = BrandGold, strokeWidth = 2.dp)
                                 Spacer(modifier = Modifier.width(10.dp))
-                                Text("Harita yükleniyor...", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text("Harita yükleniyor...", color = TextPrimary, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -787,7 +766,7 @@ fun MapLocationPickerDialog(
                             Text(
                                 text = "Haritaya dokunarak şube konumunu belirleyin",
                                 color = TextPrimary,
-                                fontSize = 11.sp
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                     }
@@ -803,7 +782,7 @@ fun MapLocationPickerDialog(
                         Text(
                             text = "Harita: OpenFreeMap · © OpenStreetMap",
                             color = TextSecondary,
-                            fontSize = 9.sp
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }
@@ -821,9 +800,7 @@ fun MapLocationPickerDialog(
                     Text(
                         text = "Seçilen Konum:",
                         color = BrandGoldLight,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                        style = MaterialTheme.typography.labelMedium)
 
                     Spacer(modifier = Modifier.height(4.dp))
 
@@ -836,15 +813,14 @@ fun MapLocationPickerDialog(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(12.dp), color = BrandGold, strokeWidth = 1.5.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Adres çözümleniyor...", color = TextSecondary, fontSize = 11.sp)
+                            Text("Adres çözümleniyor...", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                         }
                     } else {
                         // Line 1: İl · İlçe · Mahalle
                         Text(
                             text = line1,
                             color = BrandOffWhite,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -854,7 +830,7 @@ fun MapLocationPickerDialog(
                             Text(
                                 text = line2,
                                 color = TextSecondary,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -872,13 +848,11 @@ fun MapLocationPickerDialog(
                         Text(
                             text = "Koordinat: ${String.format(Locale.US, "%.5f, %.5f", selectedLat, selectedLng)}",
                             color = BrandGoldLight,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                            style = MaterialTheme.typography.labelMedium)
                         Text(
                             text = "Asıl Kaynak",
                             color = TextSecondary,
-                            fontSize = 10.sp
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
 
@@ -891,7 +865,7 @@ fun MapLocationPickerDialog(
                     ) {
                         OutlinedButton(
                             onClick = onDismiss,
-                            modifier = Modifier.weight(1f).height(46.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, BorderColor)
                         ) {
@@ -910,7 +884,7 @@ fun MapLocationPickerDialog(
                                 }
                                 onConfirm(selectedLat, selectedLng, fullAddr)
                             },
-                            modifier = Modifier.weight(1.5f).height(46.dp).testTag("confirm_map_location_button"),
+                            modifier = Modifier.weight(1.5f).heightIn(min = 48.dp).testTag("confirm_map_location_button"),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = BrandGreenHover,
                                 contentColor = BrandOffWhite
@@ -920,7 +894,7 @@ fun MapLocationPickerDialog(
                         ) {
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Bu Konumu Seç", fontWeight = FontWeight.Bold)
+                            Text("Bu Konumu Seç", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }

@@ -35,11 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.LocationUtils
@@ -131,7 +129,7 @@ fun WaiterMainScreen(
                             2 -> "Vardiyam"
                             else -> "Profilim"
                         },
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = TextPrimary
                     )
                 },
@@ -155,9 +153,7 @@ fun WaiterMainScreen(
                                         ) {
                                             Text(
                                                 unreadAnnouncementsCount.toString(),
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                                style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                 ) {
@@ -210,9 +206,7 @@ fun WaiterMainScreen(
                                             ) {
                                                 Text(
                                                     unreadAnnouncementsCount.toString(),
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
+                                                    style = MaterialTheme.typography.labelMedium)
                                             }
                                         }
                                     ) {
@@ -223,7 +217,7 @@ fun WaiterMainScreen(
                                 }
                             }
                         },
-                        label = { Text(label, fontSize = 12.sp) },
+                        label = { Text(label, style = MaterialTheme.typography.bodySmall) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = BrandOffWhite,
                             selectedTextColor = BrandOffWhite,
@@ -358,13 +352,11 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                     Text(
                         text = "İşlem geçmişiniz bulunmuyor",
                         color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                        style = MaterialTheme.typography.bodyLarge)
                     Text(
                         text = "Onayladığınız veya işlem yaptığınız çağrılar burada listelenir.",
                         color = TextSecondary,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp)
                     )
@@ -403,9 +395,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                                     Text(
                                         text = FormatUtils.formatMasaTitle(call.masaNo),
                                         color = TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    )
+                                        style = MaterialTheme.typography.headlineSmall)
                                     val badgeLabel = when (call.tip) {
                                         "siparis" -> "Sipariş"
                                         "hesap" -> "Hesap"
@@ -419,8 +409,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                                         Text(
                                             text = badgeLabel,
                                             color = TextSecondary,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
+                                            style = MaterialTheme.typography.bodySmall,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -429,9 +418,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                                 Text(
                                     text = if (isApproved) "✓ ${CallStatus.label(call.durum)}" else "✕ İptal",
                                     color = if (isApproved) StatusGreen else StatusRed,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                    style = MaterialTheme.typography.labelMedium)
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))
@@ -450,16 +437,14 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                                 Text(
                                     text = actionTime,
                                     color = TextSecondary,
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.bodySmall
                                 )
 
                                 if (call.tip == "siparis" && call.items.isNotEmpty()) {
                                     Text(
                                         text = "${call.items.size} ürün",
                                         color = BrandTextMuted,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
+                                        style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -517,14 +502,14 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                 Text(
                     text = "Vardiyayı Bitir",
                     color = TextPrimary,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleMedium
                 )
             },
             text = {
                 Text(
                     text = "Aktif vardiyanızı bitirmek istediğinize emin misiniz? Çağrı bildirimleri durdurulacaktır.",
                     color = TextSecondary,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
@@ -547,7 +532,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.testTag("confirm_end_shift_button")
                 ) {
-                    Text("Vardiyayı Bitir", fontWeight = FontWeight.Bold)
+                    Text("Vardiyayı Bitir", style = MaterialTheme.typography.titleMedium)
                 }
             },
             dismissButton = {
@@ -608,9 +593,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                                 else -> "Vardiya Açık — Çalışıyor"
                             },
                             color = TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
+                            style = MaterialTheme.typography.titleMedium)
                     }
 
                     if (isShiftOpen) {
@@ -622,8 +605,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             Text(
                                 text = if (isBreak) "MOLA" else "AKTİF",
                                 color = if (isBreak) StatusAmber else StatusGreen,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -647,20 +629,19 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Başlangıç Zamanı", color = TextSecondary, fontSize = 12.sp)
-                            Text(startStr.ifEmpty { "--:--" }, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text("Başlangıç Zamanı", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                            Text(startStr.ifEmpty { "--:--" }, color = TextPrimary, style = MaterialTheme.typography.titleLarge)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("Geçen Süre", color = TextSecondary, fontSize = 12.sp)
-                            Text(elapsedStr.ifEmpty { "0 saniye" }, color = BrandGoldLight, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text("Geçen Süre", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                            Text(elapsedStr.ifEmpty { "0 saniye" }, color = BrandGoldLight, style = MaterialTheme.typography.titleLarge)
                         }
                     }
                 } else {
                     Text(
                         text = "Vardiyanızı başlattığınızda çağrı bildirimlerini almaya başlar ve masalardan gelen istekleri yanıtlayabilirsiniz.",
                         color = TextSecondary,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
+                        style = MaterialTheme.typography.bodyMedium
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -693,7 +674,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("start_shift_button_tab"),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = BrandGreenHover,
@@ -704,7 +685,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Vardiyayı Başlat", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("Vardiyayı Başlat", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -727,9 +708,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                     Text(
                         text = "Vardiya İşlemleri",
                         color = TextPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp
-                    )
+                        style = MaterialTheme.typography.labelLarge)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -745,7 +724,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(42.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("end_break_button_tab"),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = BrandGreenHover,
@@ -756,7 +735,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null, tint = StatusGreen, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Moladan Dön", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Moladan Dön", style = MaterialTheme.typography.labelMedium)
                             }
                         } else {
                             Button(
@@ -768,7 +747,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(42.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("start_break_button_tab"),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = BrandSecondaryForest,
@@ -779,7 +758,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             ) {
                                 Icon(Icons.Default.Pause, contentDescription = null, tint = StatusAmber, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Molaya Çık", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Molaya Çık", style = MaterialTheme.typography.labelMedium)
                             }
                         }
 
@@ -789,7 +768,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("end_shift_button_tab"),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = StatusRed
@@ -797,7 +776,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.5f)),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Vardiyayı Bitir", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Vardiyayı Bitir", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -823,13 +802,11 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         Text(
                             text = "Mola Geçmişi",
                             color = TextPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
-                        )
+                            style = MaterialTheme.typography.labelLarge)
                         Text(
                             text = "${activeShiftBreaks.size} mola",
                             color = TextSecondary,
-                            fontSize = 12.sp
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
 
@@ -839,7 +816,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         Text(
                             text = "Bu vardiyada henüz molaya çıkılmadı.",
                             color = TextSecondary,
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(vertical = 8.dp)
                         )
                     } else {
@@ -874,13 +851,11 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                                 Text(
                                     text = "Mola ${activeShiftBreaks.size - idx}",
                                     color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                    style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     text = "$startFormatted – $endFormatted ($durationStr)",
                                     color = TextSecondary,
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
@@ -918,10 +893,10 @@ fun WaiterProfileTab(
             onDismissRequest = { showLogoutConfirmDialog = false },
             containerColor = DarkSurface,
             title = {
-                Text("Çıkış Yap", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text("Çıkış Yap", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
             },
             text = {
-                Text("Oturumunuzu kapatmak istediğinize emin misiniz?", color = TextSecondary, fontSize = 14.sp)
+                Text("Oturumunuzu kapatmak istediğinize emin misiniz?", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
             },
             confirmButton = {
                 Button(
@@ -936,7 +911,7 @@ fun WaiterProfileTab(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.testTag("confirm_logout_button")
                 ) {
-                    Text("Çıkış Yap", fontWeight = FontWeight.Bold)
+                    Text("Çıkış Yap", style = MaterialTheme.typography.titleMedium)
                 }
             },
             dismissButton = {
@@ -955,15 +930,15 @@ fun WaiterProfileTab(
             onDismissRequest = { showAboutDialog = false },
             containerColor = DarkSurface,
             title = {
-                Text("Uygulama Hakkında", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text("Uygulama Hakkında", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("QR Servis — Operasyon Yönetimi", color = BrandGoldLight, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("Versiyon: 29.0", color = TextSecondary, fontSize = 13.sp)
-                    Text("Altyapı: QRMENUOFFICIAL", color = TextSecondary, fontSize = 13.sp)
+                    Text("QR Servis — Operasyon Yönetimi", color = BrandGoldLight, style = MaterialTheme.typography.labelLarge)
+                    Text("Versiyon: 29.0", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    Text("Altyapı: QRMENUOFFICIAL", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Garson & Yönetim Canlı Çağrı ve Operasyon Sistemi.", color = BrandOffWhite, fontSize = 12.sp)
+                    Text("Garson & Yönetim Canlı Çağrı ve Operasyon Sistemi.", color = BrandOffWhite, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
@@ -1015,13 +990,11 @@ fun WaiterProfileTab(
                     Text(
                         text = userAd.ifEmpty { "Garson" },
                         color = TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp
-                    )
+                        style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = "@$userKullaniciAdi",
                         color = TextSecondary,
-                        fontSize = 13.sp
+                        style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1033,8 +1006,7 @@ fun WaiterProfileTab(
                             Text(
                                 text = "Garson",
                                 color = StatusGreen,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -1051,15 +1023,11 @@ fun WaiterProfileTab(
                                     Text(
                                         text = "Şube: ",
                                         color = TextSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Normal
-                                    )
+                                        style = MaterialTheme.typography.bodySmall)
                                     Text(
                                         text = currentBranch?.ad ?: "",
                                         color = BrandOffWhite,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
+                                        style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }

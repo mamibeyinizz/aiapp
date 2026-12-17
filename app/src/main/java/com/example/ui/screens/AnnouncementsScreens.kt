@@ -32,10 +32,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.ui.theme.*
@@ -98,7 +96,7 @@ fun WaiterAnnouncementsScreen(
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("Duyurular", fontWeight = FontWeight.Bold, color = TextPrimary) },
+                title = { Text("Duyurular", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick, modifier = Modifier.testTag("announcements_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
@@ -129,7 +127,7 @@ fun WaiterAnnouncementsScreen(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 0 }
                         .testTag("tab_announcements_management"),
@@ -152,8 +150,7 @@ fun WaiterAnnouncementsScreen(
                         Text(
                             text = mgmtTitle,
                             color = if (isMgmtSelected) BrandOffWhite else TextSecondary,
-                            fontWeight = if (isMgmtSelected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 14.sp
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
@@ -164,7 +161,7 @@ fun WaiterAnnouncementsScreen(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 1 }
                         .testTag("tab_announcements_manager"),
@@ -187,8 +184,7 @@ fun WaiterAnnouncementsScreen(
                         Text(
                             text = mgrTitle,
                             color = if (isMgrSelected) BrandOffWhite else TextSecondary,
-                            fontWeight = if (isMgrSelected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 14.sp
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
@@ -242,9 +238,7 @@ fun WaiterAnnouncementsScreen(
                         Text(
                             text = emptyMessage,
                             color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                            style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             } else {
@@ -305,8 +299,7 @@ fun WaiterAnnouncementsScreen(
                                             Text(
                                                 text = if (isManagementItem) "Yönetim" else "Müdür",
                                                 color = if (isManagementItem) BrandGoldLight else BrandOffWhite,
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                style = MaterialTheme.typography.labelMedium,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -314,8 +307,7 @@ fun WaiterAnnouncementsScreen(
                                         Text(
                                             text = item.title,
                                             color = BrandOffWhite,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp,
+                                            style = MaterialTheme.typography.labelLarge,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -343,18 +335,14 @@ fun WaiterAnnouncementsScreen(
                                                 Text(
                                                     text = "Yeni",
                                                     color = StatusAmber,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
+                                                    style = MaterialTheme.typography.labelMedium)
                                             }
                                         }
                                     } else {
                                         Text(
                                             text = "✓ Okundu",
                                             color = TextSecondary.copy(alpha = 0.7f),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Normal
-                                        )
+                                            style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
 
@@ -363,8 +351,7 @@ fun WaiterAnnouncementsScreen(
                                 Text(
                                     text = item.message,
                                     color = BrandOffWhite.copy(alpha = 0.9f),
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
 
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -377,7 +364,7 @@ fun WaiterAnnouncementsScreen(
                                     Text(
                                         text = "${item.senderName.ifEmpty { if (isManagementItem) "Yönetim (Admin)" else "Şube Müdürü" }} · $dateStr",
                                         color = TextSecondary,
-                                        fontSize = 11.sp
+                                        style = MaterialTheme.typography.bodySmall
                                     )
 
                                     if (isPersonal) {
@@ -389,8 +376,7 @@ fun WaiterAnnouncementsScreen(
                                             Text(
                                                 text = "Size Özel",
                                                 color = BrandTextMuted,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Medium,
+                                                style = MaterialTheme.typography.bodySmall,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                             )
                                         }
@@ -467,7 +453,7 @@ fun ManagerAnnouncementsScreen(
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("Duyurular", fontWeight = FontWeight.Bold, color = TextPrimary) },
+                title = { Text("Duyurular", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick, modifier = Modifier.testTag("manager_announcements_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
@@ -496,7 +482,7 @@ fun ManagerAnnouncementsScreen(
             ) {
                 Icon(Icons.Default.Campaign, contentDescription = null, tint = BrandGoldLight)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Yeni Duyuru Gönder", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                Text("Yeni Duyuru Gönder", style = MaterialTheme.typography.labelMedium)
             }
         }
     ) { paddingValues ->
@@ -521,7 +507,7 @@ fun ManagerAnnouncementsScreen(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 0 }
                         .testTag("tab_announcements_management"),
@@ -544,8 +530,7 @@ fun ManagerAnnouncementsScreen(
                         Text(
                             text = mgmtTitle,
                             color = if (isMgmtSelected) BrandOffWhite else TextSecondary,
-                            fontWeight = if (isMgmtSelected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 14.sp
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
@@ -556,7 +541,7 @@ fun ManagerAnnouncementsScreen(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .clickable { selectedSourceTab = 1 }
                         .testTag("tab_announcements_manager"),
@@ -579,8 +564,7 @@ fun ManagerAnnouncementsScreen(
                         Text(
                             text = mgrTitle,
                             color = if (isMgrSelected) BrandOffWhite else TextSecondary,
-                            fontWeight = if (isMgrSelected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 14.sp
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
@@ -646,9 +630,7 @@ fun ManagerAnnouncementsScreen(
                             Text(
                                 text = emptyMsg,
                                 color = TextPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+                                style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 } else {
@@ -707,8 +689,7 @@ fun ManagerAnnouncementsScreen(
                                                 Text(
                                                     text = "Yönetim",
                                                     color = BrandGoldLight,
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
@@ -716,8 +697,7 @@ fun ManagerAnnouncementsScreen(
                                             Text(
                                                 text = item.title,
                                                 color = BrandOffWhite,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 15.sp,
+                                                style = MaterialTheme.typography.labelLarge,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -745,18 +725,14 @@ fun ManagerAnnouncementsScreen(
                                                     Text(
                                                         text = "Yeni",
                                                         color = StatusAmber,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
+                                                        style = MaterialTheme.typography.labelMedium)
                                                 }
                                             }
                                         } else {
                                             Text(
                                                 text = "✓ Okundu",
                                                 color = TextSecondary.copy(alpha = 0.7f),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Normal
-                                            )
+                                                style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
 
@@ -765,8 +741,7 @@ fun ManagerAnnouncementsScreen(
                                     Text(
                                         text = item.message,
                                         color = BrandOffWhite.copy(alpha = 0.9f),
-                                        fontSize = 13.sp,
-                                        lineHeight = 19.sp
+                                        style = MaterialTheme.typography.bodyMedium
                                     )
 
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -779,7 +754,7 @@ fun ManagerAnnouncementsScreen(
                                         Text(
                                             text = "${item.senderName.ifEmpty { "Yönetim (Admin)" }} · $dateStr",
                                             color = TextSecondary,
-                                            fontSize = 11.sp
+                                            style = MaterialTheme.typography.bodySmall
                                         )
 
                                         if (isPersonal) {
@@ -791,8 +766,7 @@ fun ManagerAnnouncementsScreen(
                                                 Text(
                                                     text = "Müdüre Özel",
                                                     color = BrandTextMuted,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Medium,
+                                                    style = MaterialTheme.typography.bodySmall,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                                 )
                                             }
@@ -823,14 +797,12 @@ fun ManagerAnnouncementsScreen(
                             Text(
                                 text = "Henüz müdür duyurusu yok",
                                 color = TextPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+                                style = MaterialTheme.typography.bodyLarge)
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "Personelinize duyuru göndermek için alttaki butonu kullanın",
                                 color = TextSecondary,
-                                fontSize = 12.sp
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                     }
@@ -884,8 +856,7 @@ fun ManagerAnnouncementsScreen(
                                                 Text(
                                                     text = "Müdür",
                                                     color = BrandOffWhite,
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
@@ -893,8 +864,7 @@ fun ManagerAnnouncementsScreen(
                                             Text(
                                                 text = item.title,
                                                 color = BrandOffWhite,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 15.sp,
+                                                style = MaterialTheme.typography.labelLarge,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -908,8 +878,7 @@ fun ManagerAnnouncementsScreen(
                                             Text(
                                                 text = targetDesc,
                                                 color = BrandGoldLight,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
+                                                style = MaterialTheme.typography.labelMedium,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -920,8 +889,7 @@ fun ManagerAnnouncementsScreen(
                                     Text(
                                         text = item.message,
                                         color = BrandOffWhite.copy(alpha = 0.9f),
-                                        fontSize = 13.sp,
-                                        lineHeight = 19.sp
+                                        style = MaterialTheme.typography.bodyMedium
                                     )
 
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -934,15 +902,13 @@ fun ManagerAnnouncementsScreen(
                                         Text(
                                             text = "${item.senderName.ifEmpty { "Şube Müdürü" }} · $dateStr",
                                             color = TextSecondary,
-                                            fontSize = 11.sp
+                                            style = MaterialTheme.typography.bodySmall
                                         )
 
                                         Text(
                                             text = if (item.readUids.isEmpty()) "Henüz okunmadı" else "✓ ${item.readUids.size} personel okudu",
                                             color = if (item.readUids.isEmpty()) TextSecondary else StatusGreen,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
+                                            style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -1075,7 +1041,7 @@ fun SendAnnouncementDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Campaign, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Duyuru Gönderilsin mi?", color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text("Duyuru Gönderilsin mi?", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                 }
             },
             text = {
@@ -1083,20 +1049,16 @@ fun SendAnnouncementDialog(
                     Text(
                         text = "Hedef:",
                         color = BrandGoldLight,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                        style = MaterialTheme.typography.labelMedium)
                     Text(
                         text = targetSummaryText,
                         color = TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                        style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(4.dp))
                     HorizontalDivider(color = BorderColor.copy(alpha = 0.3f), thickness = 0.5.dp)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Başlık: $title", color = BrandGoldLight, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(message, color = TextSecondary, fontSize = 12.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Text("Başlık: $title", color = BrandGoldLight, style = MaterialTheme.typography.labelMedium)
+                    Text(message, color = TextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
             },
             confirmButton = {
@@ -1132,7 +1094,7 @@ fun SendAnnouncementDialog(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.testTag("confirm_send_announcement_button")
                 ) {
-                    Text("Onayla ve Gönder", fontWeight = FontWeight.Bold)
+                    Text("Onayla ve Gönder", style = MaterialTheme.typography.titleMedium)
                 }
             },
             dismissButton = {
@@ -1218,13 +1180,12 @@ fun SendAnnouncementDialog(
                                         Text(
                                             text = "Yeni Duyuru Gönder",
                                             color = TextPrimary,
-                                            fontSize = if (isNarrow) 16.sp else 18.sp,
-                                            fontWeight = FontWeight.Bold
+                                            style = MaterialTheme.typography.titleMedium
                                         )
                                         Text(
                                             text = if (isAdmin) "Personel veya şubeye anlık bildirim" else "Şubenizdeki personellere anlık bildirim",
                                             color = TextSecondary,
-                                            fontSize = 12.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1270,7 +1231,7 @@ fun SendAnnouncementDialog(
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.height(48.dp)
                                 ) {
-                                    Text("Vazgeç", fontSize = 13.5.sp)
+                                    Text("Vazgeç", style = MaterialTheme.typography.bodyMedium)
                                 }
 
                                 Button(
@@ -1320,8 +1281,7 @@ fun SendAnnouncementDialog(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = "Duyuruyu Gönder",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = if (isNarrow) 13.5.sp else 14.5.sp
+                                            style = MaterialTheme.typography.labelLarge
                                         )
                                     }
                                 }
@@ -1358,8 +1318,7 @@ fun SendAnnouncementDialog(
                                     Text(
                                         text = sendErrorMessage ?: "",
                                         color = TextPrimary,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -1376,9 +1335,7 @@ fun SendAnnouncementDialog(
                                 Text(
                                     text = "Hedef Seçimi",
                                     color = TextSecondary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                    style = MaterialTheme.typography.labelMedium)
                                 Text(
                                     text = when {
                                         targetScope == "user" -> "Belirli bir personel hedefleniyor"
@@ -1387,9 +1344,7 @@ fun SendAnnouncementDialog(
                                         else -> "Şubenizdeki tüm personeller hedefleniyor"
                                     },
                                     color = BrandGoldLight,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                    style = MaterialTheme.typography.bodySmall)
                             }
 
                             if (isAdmin) {
@@ -1465,11 +1420,9 @@ fun SendAnnouncementDialog(
                                 Text(
                                     text = if (targetScope == "branch") "Duyuru İletilecek Şube:" else "Personel Listesini Filtrele (Şube):",
                                     color = TextSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                    style = MaterialTheme.typography.bodySmall)
                                 if (branches.isEmpty()) {
-                                    Text("Kayıtlı şube bulunamadı.", color = StatusRed, fontSize = 12.sp)
+                                    Text("Kayıtlı şube bulunamadı.", color = StatusRed, style = MaterialTheme.typography.bodySmall)
                                 } else {
                                     Row(
                                         modifier = Modifier
@@ -1502,8 +1455,7 @@ fun SendAnnouncementDialog(
                                                     Text(
                                                         text = "Tüm Şubeler",
                                                         color = if (isAllSelected) BrandOffWhite else TextSecondary,
-                                                        fontSize = 12.5.sp,
-                                                        fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Normal
+                                                        style = MaterialTheme.typography.labelMedium
                                                     )
                                                 }
                                             }
@@ -1539,8 +1491,7 @@ fun SendAnnouncementDialog(
                                                     Text(
                                                         text = b.ad,
                                                         color = if (isSelected) BrandOffWhite else TextSecondary,
-                                                        fontSize = 12.5.sp,
-                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                                        style = MaterialTheme.typography.labelMedium
                                                     )
                                                 }
                                             }
@@ -1556,11 +1507,9 @@ fun SendAnnouncementDialog(
                                 Text(
                                     text = "Personel Seçin:",
                                     color = TextSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                    style = MaterialTheme.typography.bodySmall)
                                 if (candidateUsers.isEmpty()) {
-                                    Text("Bu kapsamda kayıtlı personel bulunamadı.", color = StatusRed, fontSize = 12.sp)
+                                    Text("Bu kapsamda kayıtlı personel bulunamadı.", color = StatusRed, style = MaterialTheme.typography.bodySmall)
                                 } else {
                                     Column(
                                         modifier = Modifier
@@ -1607,8 +1556,7 @@ fun SendAnnouncementDialog(
                                                         Text(
                                                             text = "${u.ad.ifEmpty { u.kullaniciAdi }}$branchLabel",
                                                             color = if (isSelected) BrandOffWhite else TextPrimary,
-                                                            fontSize = 13.sp,
-                                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                                            style = MaterialTheme.typography.bodyMedium
                                                         )
                                                     }
                                                     if (isSelected) {
@@ -1663,17 +1611,13 @@ fun SendAnnouncementDialog(
                                     Text(
                                         text = "SEÇİLEN HEDEF",
                                         color = BrandGoldLight,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.5.sp
+                                        style = MaterialTheme.typography.labelMedium
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = targetSummaryText,
                                         color = BrandOffWhite,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                        style = MaterialTheme.typography.labelLarge)
                                     Text(
                                         text = when {
                                             targetScope == "user" && selectedPersonnelName.isEmpty() -> "Lütfen yukarıdaki listeden bir personel seçiniz"
@@ -1683,7 +1627,7 @@ fun SendAnnouncementDialog(
                                             else -> "Şubenizdeki tüm personellere anlık iletilecektir"
                                         },
                                         color = if (targetScope == "user" && selectedPersonnelName.isEmpty()) StatusAmber else TextSecondary,
-                                        fontSize = 11.5.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1696,9 +1640,7 @@ fun SendAnnouncementDialog(
                             Text(
                                 text = "Duyuru Başlığı",
                                 color = TextSecondary,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                                style = MaterialTheme.typography.labelMedium)
                             OutlinedTextField(
                                 value = title,
                                 onValueChange = { title = it },
@@ -1706,15 +1648,11 @@ fun SendAnnouncementDialog(
                                     Text(
                                         "Örn: Akşam Servisi Hazırlığı ve Görev Dağılımı",
                                         color = TextSecondary.copy(alpha = 0.65f),
-                                        fontSize = 14.5.sp
+                                        style = MaterialTheme.typography.bodyLarge
                                     )
                                 },
                                 singleLine = true,
-                                textStyle = LocalTextStyle.current.copy(
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = BrandOffWhite
-                                ),
+                                textStyle = MaterialTheme.typography.titleMedium.copy(color = BrandOffWhite),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = BrandGold,
                                     unfocusedBorderColor = BorderColor,
@@ -1742,14 +1680,12 @@ fun SendAnnouncementDialog(
                                 Text(
                                     text = "Duyuru Mesajı",
                                     color = TextSecondary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                    style = MaterialTheme.typography.labelMedium)
                                 if (message.isNotEmpty()) {
                                     Text(
                                         text = "${message.length} karakter",
                                         color = TextSecondary.copy(alpha = 0.8f),
-                                        fontSize = 11.5.sp
+                                        style = MaterialTheme.typography.bodySmall
                                     )
                                 }
                             }
@@ -1760,17 +1696,12 @@ fun SendAnnouncementDialog(
                                     Text(
                                         "Personelin ekranında ve anlık bildiriminde görünecek duyuru metnini buraya rahatça yazabilirsiniz...",
                                         color = TextSecondary.copy(alpha = 0.65f),
-                                        fontSize = 14.sp,
-                                        lineHeight = 21.sp
+                                        style = MaterialTheme.typography.bodyMedium
                                     )
                                 },
                                 minLines = 6,
                                 maxLines = 14,
-                                textStyle = LocalTextStyle.current.copy(
-                                    fontSize = 15.sp,
-                                    lineHeight = 22.sp,
-                                    color = BrandOffWhite
-                                ),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = BrandOffWhite),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = BrandGold,
                                     unfocusedBorderColor = BorderColor,
@@ -1811,7 +1742,7 @@ private fun TargetScopeButton(
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, if (isSelected) BrandGold.copy(alpha = 0.7f) else BorderColor),
         modifier = modifier
-            .height(44.dp)
+            .heightIn(min = 48.dp)
             .testTag(testTag)
     ) {
         Row(
@@ -1831,8 +1762,7 @@ private fun TargetScopeButton(
             Text(
                 text = title,
                 color = if (isSelected) BrandOffWhite else TextSecondary,
-                fontSize = 12.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
