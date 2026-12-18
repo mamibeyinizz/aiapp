@@ -2058,7 +2058,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             val diffMs = if (startTs != null) {
                                 (System.currentTimeMillis() - startTs.toDate().time).coerceAtLeast(0L)
                             } else null
-                            val durationStr = if (diffMs != null) ShiftDateTimeUtils.formatDurationDetailed(diffMs) else null
+                            val durationStr = ShiftDateTimeUtils.durationToPersist(diffMs)
 
                             val updates = mutableMapOf<String, Any?>(
                                 "bitis" to now,
@@ -2140,7 +2140,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                             val diffMs = if (startTs != null) {
                                                 (System.currentTimeMillis() - startTs.toDate().time).coerceAtLeast(0L)
                                             } else null
-                                            val durationStr = if (diffMs != null) ShiftDateTimeUtils.formatDurationDetailed(diffMs) else null
+                                            val durationStr = ShiftDateTimeUtils.durationToPersist(diffMs)
 
                                             val updates = mutableMapOf<String, Any?>(
                                                 "bitis" to now,

@@ -176,6 +176,16 @@ object ShiftDateTimeUtils {
     }
 
     /**
+     * Vardiya/mola kapatılırken "sure"/"süre" alanına yazılacak metin.
+     * null → alanlar HİÇ yazılmaz (süre yok, negatif ya da 30 saatten uzun = geçersiz).
+     */
+    fun durationToPersist(diffMs: Long?): String? {
+        if (diffMs == null) return null
+        val text = formatDurationDetailed(diffMs)
+        return if (text == LEGACY_INVALID_DURATION) null else text
+    }
+
+    /**
      * Formats live duration between timestamp and currentMs.
      */
     fun formatLiveDuration(start: Timestamp?, currentMs: Long = System.currentTimeMillis()): String {
