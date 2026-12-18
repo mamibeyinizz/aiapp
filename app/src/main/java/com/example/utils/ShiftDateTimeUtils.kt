@@ -195,6 +195,24 @@ object ShiftDateTimeUtils {
     const val TOO_LONG_MESSAGE = "30 saatten uzun açık. Lütfen vardiyayı bitirin."
     const val START_UNREADABLE_MESSAGE = "Başlangıç zamanı okunamadı"
 
+    /** Mola satırında başlangıç yoksa gösterilen tek metin. */
+    const val BREAK_START_UNREADABLE_MESSAGE = "Başlangıç okunamadı"
+
+    /** Vardiyam > Mola Geçmişi satır metni; [unreadable] true ise yalnızca [BREAK_START_UNREADABLE_MESSAGE] (TextSecondary) çizilir. */
+    data class BreakRowText(val text: String, val unreadable: Boolean = false)
+
+    fun breakRowText(start: Timestamp?, end: Timestamp?, nowMs: Long): BreakRowText {
+        if (start == null) return BreakRowText(BREAK_START_UNREADABLE_MESSAGE, unreadable = true)
+        val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+        val startStr = fmt.format(start.toDate())
+        if (end != null) {
+            val endStr = fmt.format(end.toDate())
+            return BreakRowText("$startStr – $endStr (${formatDurationDetailed(end.toDate().time - start.toDate().time)})")
+        }
+        val live = (nowMs - start.toDate().time).coerceAtLeast(0L)
+        return BreakRowText("$startStr – Devam ediyor (${formatDurationDetailed(live)})")
+    }
+
     /** "Veri eksik" yerine iki ayrı durum: çok uzun açık vardiya / okunamayan başlangıç. */
     fun liveShiftDuration(start: Timestamp?, currentMs: Long = System.currentTimeMillis()): LiveShiftDuration {
         if (start == null) return LiveShiftDuration.Unreadable()

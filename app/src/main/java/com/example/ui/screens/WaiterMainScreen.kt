@@ -852,22 +852,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             if (idx > 0) {
                                 HorizontalDivider(color = BorderColor, thickness = 1.dp, modifier = Modifier.padding(vertical = 6.dp))
                             }
-                            val startFormatted = brk.baslangic?.toDate()?.let {
-                                java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(it)
-                            } ?: "--:--"
-                            val endFormatted = brk.bitis?.toDate()?.let {
-                                java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(it)
-                            } ?: "Devam ediyor"
-
-                            val durationStr = if (brk.baslangic != null && brk.bitis != null) {
-                                val diffMs = brk.bitis.toDate().time - brk.baslangic.toDate().time
-                                ShiftDateTimeUtils.formatDurationDetailed(diffMs)
-                            } else if (brk.baslangic != null) {
-                                val liveDiffMs = (currentTime - brk.baslangic.toDate().time).coerceAtLeast(0L)
-                                ShiftDateTimeUtils.formatDurationDetailed(liveDiffMs)
-                            } else {
-                                ShiftDateTimeUtils.START_UNREADABLE_MESSAGE
-                            }
+                            val breakRow = ShiftDateTimeUtils.breakRowText(brk.baslangic, brk.bitis, currentTime)
 
                             Row(
                                 modifier = Modifier
@@ -881,7 +866,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                                     color = TextPrimary,
                                     style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    text = "$startFormatted – $endFormatted ($durationStr)",
+                                    text = breakRow.text,
                                     color = TextSecondary,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
