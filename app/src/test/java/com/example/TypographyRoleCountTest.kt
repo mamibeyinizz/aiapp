@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Ekran/diyalog başına kullanılan DISTINCT tipografi rolü sayısı <= 5 (AnalyticsTab.kt hariç).
+ * Ekran/diyalog başına kullanılan DISTINCT tipografi rolü sayısı <= 5.
  * Birim: üst düzey @Composable fonksiyon; fonksiyon içindeki AlertDialog/Dialog/DatePickerDialog çağrısı ayrı birimdir
  * (rolleri ana birime sayılmaz). Hata mesajı dosya:satır + birim + roller verir.
  */
@@ -14,7 +14,7 @@ class TypographyRoleCountTest {
     companion object {
         const val MAX_ROLES = 5
         private val ROOT = File("src/main/java")
-        private val EXCLUDED = setOf("AnalyticsTab.kt", "Type.kt")
+        private val EXCLUDED = setOf("Type.kt")
 
         data class Unit(val file: String, val line: Int, val name: String, val roles: Set<String>)
 

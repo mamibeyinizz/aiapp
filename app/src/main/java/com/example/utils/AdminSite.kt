@@ -1,7 +1,7 @@
 package com.example.utils
 
 /**
- * Merkez yönetim sitesi (create-user, update-password, analytics uçları).
+ * Merkez yönetim sitesi (create-user, update-password uçları).
  * Adres Firestore config/app.adminSiteUrl'den okunur, SharedPreferences'ta önbelleklenir;
  * okunamazsa DEFAULT_URL.
  */
