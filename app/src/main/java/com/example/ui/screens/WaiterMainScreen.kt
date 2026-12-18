@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
@@ -61,6 +62,8 @@ fun WaiterMainScreen(
     var showExitDialog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showAnnouncementsScreen by remember { mutableStateOf(false) }
+    var showHistoryScreen by remember { mutableStateOf(false) }
+    val ordersEnabled = com.example.utils.FeatureFlags.ORDERS_ENABLED
 
     val approvedCallInfo by viewModel.approvedCallEvent.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
@@ -94,6 +97,13 @@ fun WaiterMainScreen(
         return
     }
 
+    // F2: bayrak açıkken Geçmiş, Profilim > "İşlem Geçmişim" satırından açılır.
+    if (showHistoryScreen) {
+        BackHandler { showHistoryScreen = false }
+        WaiterHistoryScreen(viewModel = viewModel, onBackClick = { showHistoryScreen = false }, modifier = modifier)
+        return
+    }
+
     BackHandler {
         if (selectedTab != 0) {
             selectedTab = 0
@@ -112,10 +122,10 @@ fun WaiterMainScreen(
         )
     }
 
-    // 4-Tab Bottom Navigation: 1. Çağrılar, 2. Geçmiş, 3. Vardiyam, 4. Profilim (Fixed Order)
+    // 4-Tab Bottom Navigation: 1. Çağrılar, 2. Geçmiş (F2 bayrağı açıkken Siparişler), 3. Vardiyam, 4. Profilim (Fixed Order)
     val waiterTabs = listOf(
         Triple(0, "Çağrılar", Icons.Default.Notifications),
-        Triple(1, "Geçmiş", Icons.Default.History),
+        if (ordersEnabled) Triple(1, "Siparişler", Icons.Default.Receipt) else Triple(1, "Geçmiş", Icons.Default.History),
         Triple(2, "Vardiyam", Icons.Default.AccessTime),
         Triple(3, "Profilim", Icons.Default.Person)
     )
@@ -128,7 +138,7 @@ fun WaiterMainScreen(
                     Text(
                         text = when (selectedTab) {
                             0 -> "Çağrılar"
-                            1 -> "İşlem Geçmişim"
+                            1 -> if (ordersEnabled) "Siparişler" else "İşlem Geçmişim"
                             2 -> "Vardiyam"
                             else -> "Profilim"
                         },
@@ -212,12 +222,13 @@ fun WaiterMainScreen(
         ) {
             when (selectedTab) {
                 0 -> NotificationsTab(viewModel, onOpenShiftTab = { selectedTab = 2 })
-                1 -> WaiterHistoryTab(viewModel)
+                1 -> if (ordersEnabled) WaiterOrdersTab(viewModel) else WaiterHistoryTab(viewModel)
                 2 -> WaiterShiftTab(viewModel)
                 3 -> WaiterProfileTab(
                     viewModel = viewModel,
                     onNavigateToAnnouncements = { showAnnouncementsScreen = true },
-                    onNavigateToSettings = { showSettings = true }
+                    onNavigateToSettings = { showSettings = true },
+                    onNavigateToHistory = if (ordersEnabled) ({ showHistoryScreen = true }) else null
                 )
             }
 
@@ -233,6 +244,29 @@ fun WaiterMainScreen(
                 )
             }
         }
+    }
+}
+
+/** F2: Geçmiş, Profilim'den açılan tam ekran (WaiterHistoryTab aynen). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WaiterHistoryScreen(viewModel: AppViewModel, onBackClick: () -> Unit, modifier: Modifier = Modifier) {
+    Scaffold(
+        modifier = modifier.background(DarkBg),
+        topBar = {
+            TopAppBar(
+                title = { Text("İşlem Geçmişim", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick, modifier = Modifier.testTag("history_back")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextPrimary)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
+            )
+        },
+        containerColor = DarkBg
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) { WaiterHistoryTab(viewModel) }
     }
 }
 
@@ -878,7 +912,8 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
 fun WaiterProfileTab(
     viewModel: AppViewModel,
     onNavigateToAnnouncements: () -> Unit,
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    onNavigateToHistory: (() -> Unit)? = null
 ) {
     val userAd by viewModel.userAd.collectAsStateWithLifecycle()
     val userKullaniciAdi by viewModel.userKullaniciAdi.collectAsStateWithLifecycle()
@@ -1064,6 +1099,19 @@ fun WaiterProfileTab(
                 )
 
                 HorizontalDivider(color = BorderColor, thickness = 1.dp)
+
+                // F2: Geçmiş sekmesinin yeni yeri (yalnızca ORDERS_ENABLED iken verilir).
+                if (onNavigateToHistory != null) {
+                    ProfileMenuRow(
+                        icon = Icons.Default.History,
+                        title = "İşlem Geçmişim",
+                        subtitle = "Tamamladığınız çağrılar",
+                        onClick = onNavigateToHistory,
+                        testTag = "profile_history_row"
+                    )
+
+                    HorizontalDivider(color = BorderColor, thickness = 1.dp)
+                }
 
                 // Sound & Notification Settings option
                 ProfileMenuRow(

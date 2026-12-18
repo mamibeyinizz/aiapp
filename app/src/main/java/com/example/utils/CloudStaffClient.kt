@@ -50,7 +50,7 @@ object UrlConnectionTransport : CallableTransport {
 }
 
 /**
- * createStaffUser / updateStaffPassword çağrılarının tek yürütücüsü (AppViewModel buna delege eder).
+ * createStaffUser / updateStaffPassword / createOrder / setItemSoldOut çağrılarının tek yürütücüsü (AppViewModel buna delege eder).
  * Yeniden deneme YALNIZCA bağlantı kurulamadığında (mevcut [retrying], en fazla [AdminSite.MAX_RETRIES]);
  * yanıt alındıysa (5xx dahil) ya da yazma/okuma hatasında tek istek: aynı istek iki kez işlenmesin.
  * Android/Firebase bağımlılığı yok → birim testlidir.
@@ -80,13 +80,49 @@ class CloudStaffClient(
         requireUid = false,
     )
 
+    /** createOrder: fiyat/ad GÖNDERİLMEZ (sunucu menüden okur). [orderId] yeniden denemelerde aynı kalmalı. */
+    fun createOrder(
+        idToken: String, orderId: String, branchId: String, tableId: String, items: List<Map<String, Any>>,
+    ): OrderSubmitResult {
+        val r = post(
+            OrderApi.CREATE_ORDER, idToken,
+            mapOf("orderId" to orderId, "branchId" to branchId, "tableId" to tableId, "items" to items),
+        ) ?: return OrderSubmitResult.Rejected(OrderApi.MSG_ORDER_NOT_FOUND) // projectId yok: istek hiç gitmedi
+        return when (r) {
+            is TransportResult.Response -> OrderApi.parseCreateOrder(r.code, r.body)
+            // Bağlantı hiç kurulamadı (connect aşaması, yeniden denemeler tükendi): istek gönderilmedi → KESİN RED.
+            is TransportResult.ConnectFailure -> OrderSubmitResult.Rejected(OrderApi.MSG_NOT_SENT)
+            // Bağlantı kurulduktan sonra: yazma/okuma/zaman aşımı → sipariş yazılmış olabilir → BELİRSİZ.
+            is TransportResult.Failure -> OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN)
+        }
+    }
+
+    fun setItemSoldOut(idToken: String, branchId: String, itemId: String, tukendi: Boolean): CloudUserCreate.Result {
+        val r = post(
+            OrderApi.SET_SOLD_OUT, idToken,
+            mapOf("branchId" to branchId, "itemId" to itemId, "tukendi" to tukendi),
+        ) ?: return CloudUserCreate.Result.Error(OrderApi.MSG_SOLD_OUT_UNKNOWN)
+        return if (r is TransportResult.Response) OrderApi.parseSoldOut(r.code, r.body)
+        else CloudUserCreate.Result.Error(CloudUserCreate.networkErrorMessage())
+    }
+
     private fun call(
         function: String, idToken: String, fields: Map<String, String>, requireUid: Boolean,
     ): CloudUserCreate.Result {
-        if (projectId.isBlank()) return CloudUserCreate.Result.Error(CloudUserCreate.MSG_NOT_FOUND)
+        val outcome = post(function, idToken, fields)
+            ?: return CloudUserCreate.Result.Error(CloudUserCreate.MSG_NOT_FOUND)
+        return when (outcome) {
+            is TransportResult.Response -> CloudUserCreate.parseResponse(outcome.code, outcome.body, requireUid)
+            else -> CloudUserCreate.Result.Error(CloudUserCreate.networkErrorMessage())
+        }
+    }
+
+    /** Tek yürütücü; projectId boşsa null. Yalnızca bağlantı kurulamadığında yeniden dener. */
+    private fun post(function: String, idToken: String, fields: Map<String, Any?>): TransportResult? {
+        if (projectId.isBlank()) return null
         val url = CloudUserCreate.endpoint(projectId, function)
-        val body = CloudUserCreate.jsonBody(fields).toByteArray(Charsets.UTF_8)
-        val outcome = retrying(
+        val body = CloudUserCreate.jsonBodyOf(fields).toByteArray(Charsets.UTF_8)
+        return retrying(
             maxRetries = AdminSite.MAX_RETRIES,
             delayMs = { AdminSite.retryDelayMs(it) },
             sleep = sleep,
@@ -99,10 +135,6 @@ class CloudStaffClient(
                 is TransportResult.ConnectFailure -> Attempt.Transient(r)
                 else -> Attempt.Final(r)
             }
-        }
-        return when (outcome) {
-            is TransportResult.Response -> CloudUserCreate.parseResponse(outcome.code, outcome.body, requireUid)
-            else -> CloudUserCreate.Result.Error(CloudUserCreate.networkErrorMessage())
         }
     }
 }
