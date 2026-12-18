@@ -198,7 +198,7 @@ fun PersonelListContent(
                                     Quadruple(
                                         DarkBg,
                                         TextSecondary.copy(alpha = 0.3f),
-                                        "⚫ Çevrimdışı",
+                                        "Çevrimdışı",
                                         TextSecondary
                                     )
                                 }
@@ -210,10 +210,17 @@ fun PersonelListContent(
                                     .border(1.dp, badgeBorder, RoundedCornerShape(20.dp))
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                Text(
-                                    text = badgeText,
-                                    color = badgeIcon,
-                                    style = MaterialTheme.typography.labelMedium)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    // U+26AB (siyah daire) Inter'de yok: çevrimdışı için vektör daire.
+                                    if (activeShift == null) {
+                                        Box(modifier = Modifier.size(8.dp).background(badgeIcon, CircleShape))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
+                                    Text(
+                                        text = badgeText,
+                                        color = badgeIcon,
+                                        style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }
