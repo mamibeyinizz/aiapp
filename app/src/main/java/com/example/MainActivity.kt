@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.*
+import com.example.utils.BatteryOptimization
 import com.example.ui.theme.*
 import com.example.viewmodel.AppViewModel
 
@@ -57,8 +58,9 @@ class MainActivity : ComponentActivity() {
 
                 // Battery Optimizations state check
                 var isIgnoringBattery by remember { mutableStateOf(true) }
+                var batteryBannerDismissed by remember { mutableStateOf(BatteryOptimization.isBannerDismissed(context)) }
                 LaunchedEffect(Unit) {
-                    isIgnoringBattery = isIgnoringBatteryOptimizations(context)
+                    isIgnoringBattery = BatteryOptimization.isIgnoring(context)
                 }
 
                 // Bildirimler kalıcı kapalıysa (izin kalıcı red veya ayarlardan kapatılmış) şerit.
@@ -125,12 +127,16 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             // Suggest ignore battery optimization banner if not ignoring and user is manager/waiter
-                            if (!isIgnoringBattery && userRole.isNotEmpty() && (userRole == "mudur" || userRole == "garson")) {
+                            if (BatteryOptimization.shouldShowBanner(isIgnoringBattery, userRole, batteryBannerDismissed)) {
                                 BatteryOptimizationBanner(
                                     onRequestIgnore = {
-                                        requestIgnoreBatteryOptimizations(context)
+                                        BatteryOptimization.requestIgnore(context)
                                         // Refresh state
-                                        isIgnoringBattery = isIgnoringBatteryOptimizations(context)
+                                        isIgnoringBattery = BatteryOptimization.isIgnoring(context)
+                                    },
+                                    onDismiss = {
+                                        BatteryOptimization.setBannerDismissed(context, true)
+                                        batteryBannerDismissed = true
                                     }
                                 )
                             }
@@ -235,31 +241,6 @@ class MainActivity : ComponentActivity() {
         const val PREF_NOTIF_BANNER_DISMISSED_AT = "notif_banner_dismissed_at"
         const val NOTIF_BANNER_SNOOZE_MS = 24 * 60 * 60 * 1000L
     }
-
-    private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        return pm.isIgnoringBatteryOptimizations(context.packageName)
-    }
-
-    private fun requestIgnoreBatteryOptimizations(context: Context) {
-        try {
-            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = "package:${context.packageName}".toUri()
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            // Fallback to general settings
-            try {
-                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(intent)
-            } catch (ex: Exception) {
-                Toast.makeText(context, "Pil ayarlarına gidilemedi, lütfen manuel olarak muaf tutun.", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
 }
 
 @Composable
@@ -336,7 +317,7 @@ fun ListenerErrorBanner(error: com.example.utils.UiError, onRetry: () -> Unit) {
 }
 
 @Composable
-fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit) {
+fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     Card(
         modifier = Modifier
@@ -386,7 +367,15 @@ fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit) {
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("İzin Ver", style = MaterialTheme.typography.labelMedium)
+                Text("İzin Ver", style = MaterialTheme.typography.labelLarge)
+            }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("battery_banner_dismiss")
+            ) {
+                Text("Kapat", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

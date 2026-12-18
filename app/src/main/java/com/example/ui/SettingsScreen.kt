@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.*
+import com.example.utils.BatteryOptimization
 import com.example.utils.ErrorUtils
 import com.example.utils.SoundSettingsManager
 
@@ -46,6 +47,18 @@ fun SettingsScreen(
     var volume by remember { mutableFloatStateOf(SoundSettingsManager.getVolume(context).toFloat()) }
     var vibrationEnabled by remember { mutableStateOf(SoundSettingsManager.isVibrationEnabled(context)) }
     var playInSilentMode by remember { mutableStateOf(SoundSettingsManager.isPlayInSilentMode(context)) }
+
+    var batteryIgnoring by remember { mutableStateOf(BatteryOptimization.isIgnoring(context)) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                batteryIgnoring = BatteryOptimization.isIgnoring(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         modifier = modifier.background(DarkBg),
@@ -339,6 +352,46 @@ fun SettingsScreen(
                             ),
                             modifier = Modifier.testTag("silent_mode_switch")
                         )
+                    }
+                }
+            }
+
+            // Pil optimizasyonu: izin verilene kadar kalıcı (ana ekran bandı kapatılsa da burada kalır)
+            if (BatteryOptimization.shouldShowSettingsRow(batteryIgnoring)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().testTag("battery_settings_row"),
+                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    border = BorderStroke(1.dp, BorderColor),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BatteryAlert,
+                            contentDescription = null,
+                            tint = TextSecondary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Pil optimizasyonu", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                            Text(
+                                "Çağrı bildirimlerini zamanında alabilmek için uygulamayı pil tasarrufundan muaf tutun.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                ErrorUtils.safeUiAction(context, "Pil ayarlarına erişilemedi") {
+                                    BatteryOptimization.requestIgnore(context)
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("battery_settings_action")
+                        ) {
+                            Text("İzin Ver", style = MaterialTheme.typography.labelLarge, color = BrandGoldLight)
+                        }
                     }
                 }
             }
