@@ -648,7 +648,7 @@ fun MapLocationPickerDialog(
                             }
                         },
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(48.dp)
                             .background(BrandGreenHover, CircleShape)
                             .testTag("map_my_location_button")
                     ) {

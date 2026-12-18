@@ -819,7 +819,7 @@ fun SendAnnouncementDialog(
                                 IconButton(
                                     onClick = onDismiss,
                                     modifier = Modifier
-                                        .size(38.dp)
+                                        .size(48.dp)
                                         .testTag("cancel_announcement_button")
                                 ) {
                                     Icon(
@@ -1070,7 +1070,7 @@ fun SendAnnouncementDialog(
                                                 border = BorderStroke(1.dp, if (isAllSelected) BrandGold else BorderColor)
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                    modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(
@@ -1108,7 +1108,7 @@ fun SendAnnouncementDialog(
                                                 border = BorderStroke(1.dp, if (isSelected) BrandGold else BorderColor)
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                    modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(
@@ -1173,7 +1173,7 @@ fun SendAnnouncementDialog(
                                                 border = BorderStroke(1.dp, if (isSelected) BrandGold.copy(alpha = 0.6f) else BorderColor.copy(alpha = 0.3f))
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                                    modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 9.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.SpaceBetween
                                                 ) {

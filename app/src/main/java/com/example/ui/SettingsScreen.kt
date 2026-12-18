@@ -6,6 +6,8 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -79,7 +81,7 @@ fun SettingsScreen(
                                 onBackClick()
                             }
                         },
-                        modifier = Modifier.testTag("settings_back_button")
+                        modifier = Modifier.size(48.dp).testTag("settings_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -237,9 +239,25 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = BorderColor)
 
-                    // Vibration Control
+                    // Vibration Control — satır tek anahtar düğümü (etiket + Switch birlikte okunur, ≥48dp)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(
+                                value = vibrationEnabled,
+                                role = Role.Switch,
+                                onValueChange = { isChecked ->
+                                    ErrorUtils.safeUiAction(context) {
+                                        vibrationEnabled = isChecked
+                                        SoundSettingsManager.setVibrationEnabled(context, isChecked)
+                                        if (isChecked) {
+                                            SoundSettingsManager.vibrateDevice(context)
+                                        }
+                                    }
+                                }
+                            )
+                            .testTag("vibration_switch"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -277,15 +295,7 @@ fun SettingsScreen(
 
                         Switch(
                             checked = vibrationEnabled,
-                            onCheckedChange = { isChecked ->
-                                ErrorUtils.safeUiAction(context) {
-                                    vibrationEnabled = isChecked
-                                    SoundSettingsManager.setVibrationEnabled(context, isChecked)
-                                    if (isChecked) {
-                                        SoundSettingsManager.vibrateDevice(context)
-                                    }
-                                }
-                            },
+                            onCheckedChange = null,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = BrandOffWhite,
                                 checkedTrackColor = StatusGreen,
@@ -298,9 +308,22 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = BorderColor)
 
-                    // Sessiz/DND modunda çalma (USAGE_ALARM)
+                    // Sessiz/DND modunda çalma (USAGE_ALARM) — satır tek anahtar düğümü
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(
+                                value = playInSilentMode,
+                                role = Role.Switch,
+                                onValueChange = { isChecked ->
+                                    ErrorUtils.safeUiAction(context) {
+                                        playInSilentMode = isChecked
+                                        SoundSettingsManager.setPlayInSilentMode(context, isChecked)
+                                    }
+                                }
+                            )
+                            .testTag("silent_mode_switch"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -338,19 +361,13 @@ fun SettingsScreen(
 
                         Switch(
                             checked = playInSilentMode,
-                            onCheckedChange = { isChecked ->
-                                ErrorUtils.safeUiAction(context) {
-                                    playInSilentMode = isChecked
-                                    SoundSettingsManager.setPlayInSilentMode(context, isChecked)
-                                }
-                            },
+                            onCheckedChange = null,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = BrandOffWhite,
                                 checkedTrackColor = StatusGreen,
                                 uncheckedThumbColor = TextSecondary,
                                 uncheckedTrackColor = DarkSurfaceSecondary
                             ),
-                            modifier = Modifier.testTag("silent_mode_switch")
                         )
                     }
                 }
@@ -505,14 +522,14 @@ private fun CallTypeSoundCard(
                             }
                         }
                     },
-                    modifier = Modifier.testTag("test_sound_${testTagPrefix}_button"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("test_sound_${testTagPrefix}_button"),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f)),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Dinle",
+                        contentDescription = null, // metin "Dinle" zaten okunur
                         tint = BrandGoldLight,
                         modifier = Modifier.size(16.dp)
                     )
@@ -531,6 +548,7 @@ private fun CallTypeSoundCard(
                     .clip(RoundedCornerShape(10.dp))
                     .background(DarkSurfaceSecondary)
                     .clickable { isExpanded = !isExpanded }
+                    .heightIn(min = 48.dp)
                     .padding(12.dp)
             ) {
                 Row(
@@ -589,6 +607,7 @@ private fun CallTypeSoundCard(
                                         }
                                     }
                                 }
+                                .heightIn(min = 48.dp)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically

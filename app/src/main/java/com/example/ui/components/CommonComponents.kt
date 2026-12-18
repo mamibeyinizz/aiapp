@@ -606,7 +606,7 @@ fun FilterTabButton(
                 onClick()
             }
         },
-        modifier = modifier.selectedChip(isSelected).testTag(testTag),
+        modifier = modifier.heightIn(min = 48.dp).selectedChip(isSelected).testTag(testTag),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (isSelected) BrandGreenHover else DarkSurface,
             contentColor = if (isSelected) BrandOffWhite else TextSecondary

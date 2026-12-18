@@ -235,7 +235,7 @@ fun BranchDetailScreen(
                                             border = BorderStroke(1.dp, if (isSelected) BrandGold.copy(alpha = 0.6f) else BorderColor.copy(alpha = 0.3f))
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 SelectedCheck(isSelected)
@@ -1022,7 +1022,7 @@ fun BranchDetailScreen(
 
                                             IconButton(
                                                 onClick = { isApiKeyVisible = !isApiKeyVisible },
-                                                modifier = Modifier.size(32.dp).testTag("toggle_api_key_visibility")
+                                                modifier = Modifier.size(48.dp).testTag("toggle_api_key_visibility")
                                             ) {
                                                 Icon(
                                                     if (isApiKeyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -1043,18 +1043,18 @@ fun BranchDetailScreen(
                                                         Toast.makeText(context, "API Anahtarı kopyalandı", Toast.LENGTH_SHORT).show()
                                                     }
                                                 },
-                                                modifier = Modifier.size(32.dp).testTag("copy_api_key_button")
+                                                modifier = Modifier.size(48.dp).testTag("copy_api_key_button")
                                             ) {
-                                                Icon(Icons.Default.ContentCopy, contentDescription = "Kopyala", tint = TealPrimary, modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Default.ContentCopy, contentDescription = "API anahtarını kopyala", tint = TealPrimary, modifier = Modifier.size(18.dp))
                                             }
 
                                             Spacer(modifier = Modifier.width(4.dp))
 
                                             IconButton(
                                                 onClick = { showRenewApiKeyDialog = true },
-                                                modifier = Modifier.size(32.dp).testTag("renew_api_key_button")
+                                                modifier = Modifier.size(48.dp).testTag("renew_api_key_button")
                                             ) {
-                                                Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = BrandGoldLight, modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Default.Refresh, contentDescription = "API anahtarını yenile", tint = BrandGoldLight, modifier = Modifier.size(18.dp))
                                             }
                                         }
                                     }

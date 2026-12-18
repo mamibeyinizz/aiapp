@@ -359,6 +359,7 @@ fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit, onDismiss: () -> Unit
                         onRequestIgnore()
                     }
                 },
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BrandGreenHover,
                     contentColor = TextPrimary

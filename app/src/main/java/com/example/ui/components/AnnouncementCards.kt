@@ -72,13 +72,20 @@ fun AnnouncementCard(
                         border = if (sourceIsManagement) BrandGold.copy(alpha = 0.45f) else BorderColor
                     )
                     if (unread) {
-                        AnnouncementChip(
-                            text = "Yeni",
-                            color = StatusAmber,
-                            background = StatusAmber.copy(alpha = 0.15f),
-                            border = StatusAmber.copy(alpha = 0.35f),
-                            modifier = if (onMarkRead != null) Modifier.clickable { onMarkRead() }.testTag("mark_read_button_${item.id}") else Modifier
-                        )
+                        // Dokunma alanı 48dp (görsel çip küçük kalır); okundu işaretleme yalnız onMarkRead varsa.
+                        Box(
+                            modifier = if (onMarkRead != null) {
+                                Modifier.clickable { onMarkRead() }.minimumInteractiveComponentSize().testTag("mark_read_button_${item.id}")
+                            } else Modifier,
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AnnouncementChip(
+                                text = "Yeni",
+                                color = StatusAmber,
+                                background = StatusAmber.copy(alpha = 0.15f),
+                                border = StatusAmber.copy(alpha = 0.35f)
+                            )
+                        }
                     }
                 }
                 if (extraChip != null) {
@@ -107,10 +114,10 @@ fun AnnouncementCard(
                         color = BrandGoldLight,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .wrapContentHeight(Alignment.CenterVertically)
                             .semantics { role = Role.Button }
                             .clickable { expanded = !expanded }
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .wrapContentHeight(Alignment.CenterVertically)
                             .testTag("announcement_expand_${item.id}")
                     )
                 } else {
