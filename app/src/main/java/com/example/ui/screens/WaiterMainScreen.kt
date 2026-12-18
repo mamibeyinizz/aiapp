@@ -3,6 +3,7 @@ package com.example.ui
 import com.example.ui.NavLabel
 import com.example.ui.CappedNavFontScale
 import com.example.utils.CallStatus
+import com.example.utils.PaymentLabel
 import com.example.utils.FormatUtils
 import com.example.utils.ShiftDateTimeUtils
 
@@ -462,6 +463,16 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                                         color = BrandTextMuted,
                                         style = MaterialTheme.typography.bodySmall)
                                 }
+                            }
+
+                            // Ödeme etiketi: yalnızca hesap çağrısında ve alan varsa (boş satır çizilmez)
+                            PaymentLabel.historyLine(call.tip, call.odemeYontemi)?.let { line ->
+                                Text(
+                                    text = line,
+                                    color = TextSecondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(top = 2.dp).testTag("history_payment_label")
+                                )
                             }
                         }
                     }

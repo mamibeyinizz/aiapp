@@ -57,7 +57,8 @@ data class Call(
     val notDili: String? = null,
     val iptalNedeni: String = "",
     val iptalEdenAd: String = "",
-    val iptalAt: Timestamp? = null
+    val iptalAt: Timestamp? = null,
+    val odemeYontemi: String? = null // yalnızca okunur (WP/Firestore yazar); UI utils/PaymentLabel ile etiketler
 )
 
 data class Shift(

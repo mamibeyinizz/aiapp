@@ -764,7 +764,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     notDili = doc.safeString("notDili"),
                     iptalNedeni = doc.safeString("iptalNedeni") ?: "",
                     iptalEdenAd = doc.safeString("iptalEdenAd") ?: "",
-                    iptalAt = doc.safeTimestamp("iptalAt")
+                    iptalAt = doc.safeTimestamp("iptalAt"),
+                    odemeYontemi = doc.safeString("odemeYontemi")
                 )
     }
 
