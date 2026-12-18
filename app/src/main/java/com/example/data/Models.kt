@@ -154,3 +154,37 @@ data class ShiftPlan(
     val isOffDay: Boolean = false,
     val notes: String = ""
 )
+
+/** branches/{b}/menu/{itemId} — tek kaynak WP (syncMenu); istemci YAZMAZ (tükendi callable ile). */
+data class MenuItem(
+    val id: String = "",
+    val ad: String = "",
+    val fiyatKurus: Long = 0,
+    val istasyon: String = "", // mutfak | bar
+    val kategori: String = "",
+    val aktif: Boolean = true,
+    val tukendi: Boolean = false,
+    val sira: Long = 0
+)
+
+data class TicketItem(
+    val itemId: String = "",
+    val ad: String = "",
+    val adet: Long = 1,
+    val fiyatKurus: Long = 0,
+    val not: String = ""
+)
+
+/** tickets/{orderId}_{istasyon} — createOrder yazar. */
+data class Ticket(
+    val id: String = "",
+    val orderId: String = "",
+    val branchId: String = "",
+    val tableId: String = "",
+    val masaAd: String = "",
+    val istasyon: String = "",
+    val kalemler: List<TicketItem> = emptyList(),
+    val durum: String = "",
+    val createdAt: Timestamp? = null,
+    val olusturanUid: String = ""
+)

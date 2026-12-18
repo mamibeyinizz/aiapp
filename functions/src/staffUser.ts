@@ -56,15 +56,32 @@ export interface Caller {
  * failed-precondition.
  */
 export async function loadCaller(db: Firestore, callerUid: string): Promise<Caller> {
-  const snap = await db.collection("users").doc(callerUid).get();
+  const a = await loadActor(db, callerUid, ["admin", "mudur"], "Yönetici");
+  return { role: a.role as "admin" | "mudur", branchId: a.branchId, actorName: a.actorName };
+}
+
+export interface Actor {
+  role: string;
+  branchId: string;
+  actorName: string;
+}
+
+/**
+ * Genel çağıran denetimi: users/{uid} var, `aktif != false` (alan yoksa aktif), `rol` ∈ [allowed]
+ * (yalnızca "rol"; eski "role" tanınmaz). Admin dışındaki rollerde branchId yoksa failed-precondition.
+ */
+export async function loadActor(
+  db: Firestore, uid: string, allowed: readonly string[], fallbackName = "Personel",
+): Promise<Actor> {
+  const snap = await db.collection("users").doc(uid).get();
   const d = snap.data();
   const role = typeof d?.rol === "string" ? d.rol : "";
-  if (!snap.exists || d?.aktif === false || (role !== "admin" && role !== "mudur")) {
+  if (!snap.exists || d?.aktif === false || !allowed.includes(role)) {
     throw new HttpsError("permission-denied", "Bu işlem için yetkiniz yok.");
   }
   const branchId = str(d?.branchId);
-  if (role === "mudur" && !branchId) throw new HttpsError("failed-precondition", NO_BRANCH_MESSAGE);
-  return { role, branchId, actorName: str(d?.ad) || str(d?.kullaniciAdi) || "Yönetici" };
+  if (role !== "admin" && !branchId) throw new HttpsError("failed-precondition", NO_BRANCH_MESSAGE);
+  return { role, branchId, actorName: str(d?.ad) || str(d?.kullaniciAdi) || fallbackName };
 }
 
 /** Girişte olduğu gibi: kırp + küçük harf. */
@@ -99,19 +116,29 @@ export function buildAuditDoc(p: {
 }
 
 /** Oran sınırı sayacı: rate_limits/{uid} = { pencereBaslangic: Timestamp, sayac: number }. */
-export async function consumeRateLimit(db: Firestore, key: string, nowMs: number): Promise<void> {
+export interface RateLimit { max: number; windowMs: number; message: string }
+
+export const STAFF_RATE: RateLimit = {
+  max: RATE_LIMIT_MAX,
+  windowMs: RATE_LIMIT_WINDOW_MS,
+  message: "Çok fazla kullanıcı oluşturma denemesi. Lütfen birkaç dakika sonra tekrar deneyin.",
+};
+
+export async function consumeRateLimit(
+  db: Firestore, key: string, nowMs: number, limit: RateLimit = STAFF_RATE,
+): Promise<void> {
   const ref = db.collection("rate_limits").doc(key);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const d = snap.data();
     const start: number = d?.pencereBaslangic instanceof Timestamp ? d.pencereBaslangic.toMillis() : 0;
     const count: number = typeof d?.sayac === "number" ? d.sayac : 0;
-    if (!snap.exists || nowMs - start >= RATE_LIMIT_WINDOW_MS) {
+    if (!snap.exists || nowMs - start >= limit.windowMs) {
       tx.set(ref, { pencereBaslangic: Timestamp.fromMillis(nowMs), sayac: 1 });
       return;
     }
-    if (count >= RATE_LIMIT_MAX) {
-      throw new HttpsError("resource-exhausted", "Çok fazla kullanıcı oluşturma denemesi. Lütfen birkaç dakika sonra tekrar deneyin.");
+    if (count >= limit.max) {
+      throw new HttpsError("resource-exhausted", limit.message);
     }
     tx.update(ref, { sayac: count + 1 });
   });

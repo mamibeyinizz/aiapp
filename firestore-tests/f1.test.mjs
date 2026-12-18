@@ -358,3 +358,33 @@ test('müdür kendi şubesinde garson/mutfak/bar/komi oluşturur; müdür ve ba�
   await assertSucceeds(updateDoc(doc(db, 'users', 'k1'), { aktif: false }));
   await assertSucceeds(setDoc(doc(as('admin'), 'users', 'yeni_mudur2'), { rol: 'mudur', branchId: 'b2' }));
 });
+
+// ───────── F2: garsonun "Siparişlerim" sorgusu ve iptali (createOrder'ın yazdığı biçim) ─────────
+test('F2: garson kendi fişlerini branchId+olusturanUid+createdAt desc+limit ile dinler; başka şube/filtresiz sorgu reddedilir', async () => {
+  const { orderBy, limit } = await import('firebase/firestore');
+  await seedTicket('o_f2_00001_mutfak', { orderId: 'o_f2_00001', tableId: 't1', masaAd: '5', olusturanUid: 'g1',
+    kalemler: [{ itemId: 'kofte', ad: 'Köfte', adet: 2, fiyatKurus: 32000 }] });
+  await seedTicket('o_f2_00002_bar', { orderId: 'o_f2_00002', istasyon: 'bar', olusturanUid: 'm1' });
+  const mine = (uid, branchId = 'b1') => query(collection(as(uid), 'tickets'), where('branchId', '==', branchId),
+    where('olusturanUid', '==', uid), orderBy('createdAt', 'desc'), limit(50));
+  const snap = await assertSucceeds(getDocs(mine('g1')));
+  if (snap.size !== 1) throw new Error(`beklenen 1 fiş, gelen ${snap.size}`);
+  await assertFails(getDocs(mine('g1', 'b2')));
+  await assertFails(getDocs(query(collection(as('g1'), 'tickets'), where('olusturanUid', '==', 'g1'), limit(50))));
+  // Garson kendi yeni fişini iptal eder (iptal eden uid kayıtlı)
+  await assertSucceeds(adv('g1', 'o_f2_00001_mutfak', toCancel('g1')));
+});
+
+test('F2: menüde fiyatKurus/tukendi alanları istemciden yazılamaz (müdür/admin dahil); okuma şube rolleri', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'branches', 'b1', 'menu', '101'),
+      { ad: 'Çorba', fiyatKurus: 12000, istasyon: 'mutfak', kategori: 'Çorbalar', aktif: true, sira: 1 });
+  });
+  for (const uid of ['g1', 'm1', 'k1', 'bar1', 'komi1']) await assertSucceeds(getDoc(doc(as(uid), 'branches', 'b1', 'menu', '101')));
+  for (const uid of ['m1', 'admin']) {
+    await assertFails(updateDoc(doc(as(uid), 'branches', 'b1', 'menu', '101'), { tukendi: true }));
+    await assertFails(updateDoc(doc(as(uid), 'branches', 'b1', 'menu', '101'), { fiyatKurus: 1 }));
+  }
+  await assertSucceeds(getDocs(query(collection(as('g1'), 'branches', 'b1', 'menu'))));
+  await assertFails(getDocs(query(collection(as('g2'), 'branches', 'b1', 'menu'))));
+});

@@ -17,4 +17,13 @@ object FeatureFlags {
      * `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
      */
     val PASSWORD_UPDATE_ENABLED: Boolean get() = USE_CLOUD_USER_CREATE
+
+    /**
+     * F2 sipariş: garson "Siparişler" sekmesi (Siparişlerim + Yeni Sipariş), müdür üst çubuk "Menü",
+     * admin BranchDetailScreen "Menü" düğmesi. Kapalıyken bu ekranların HİÇBİRİ görünmez; garsonun
+     * 2. sekmesi eskisi gibi "Geçmiş" kalır. Neden kapalı: createOrder/setItemSoldOut/syncMenu deploy
+     * edilmedi ve tickets/menu kuralları canlıda yok (yalnızca firestore.rules.f1-taslak).
+     * `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
+     */
+    val ORDERS_ENABLED: Boolean = false
 }

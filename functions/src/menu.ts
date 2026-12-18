@@ -1,0 +1,205 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { HttpsError } from "firebase-functions/v2/https";
+import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
+import { buildAuditDoc, consumeRateLimit, loadActor, str, type Deps, type RateLimit } from "./staffUser";
+
+// ═════════ syncMenu (WP → Firestore, HMAC) ═════════
+
+export const SIGNATURE_HEADER = "x-qrs-signature";
+export const MAX_SKEW_MS = 5 * 60 * 1000;
+export const MAX_ITEMS = 2000;
+const BATCH_LIMIT = 450;
+
+/** HTTP cevabı (onRequest sarmalayıcısı yazar). */
+export interface SyncResponse { status: number; body: Record<string, unknown> }
+
+export interface SyncCounts { eklenen: number; guncellenen: number; pasiflesen: number; degismeyen: number }
+
+/** İmza başlığı: `t=<unix saniye>,v1=<hex HMAC-SHA256(secret, "<t>.<ham gövde>")>`. */
+export function signBody(secret: string, rawBody: string, tSeconds: number): string {
+  const v1 = createHmac("sha256", secret).update(`${tSeconds}.${rawBody}`).digest("hex");
+  return `t=${tSeconds},v1=${v1}`;
+}
+
+/** İmza doğrulama: biçim, ±5 dk zaman penceresi, sabit zamanlı karşılaştırma. Hata metni döner, geçerliyse null. */
+export function verifySignature(secret: string, rawBody: string, header: string | undefined, nowMs: number): string | null {
+  if (!secret) return "Sunucu yapılandırılmamış.";
+  if (!header) return "İmza yok.";
+  const parts = Object.fromEntries(
+    header.split(",").map((p) => p.trim().split("=", 2)).filter((kv) => kv.length === 2) as [string, string][],
+  );
+  const t = Number(parts.t);
+  const v1 = parts.v1 ?? "";
+  if (!Number.isInteger(t) || !/^[0-9a-f]{64}$/.test(v1)) return "İmza biçimi geçersiz.";
+  if (Math.abs(nowMs - t * 1000) > MAX_SKEW_MS) return "İmza zaman damgası geçersiz (±5 dk).";
+  const expected = createHmac("sha256", secret).update(`${t}.${rawBody}`).digest();
+  const given = Buffer.from(v1, "hex");
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return "İmza geçersiz.";
+  return null;
+}
+
+interface MenuRow {
+  id: string; ad: string; fiyatKurus: number; istasyon: "mutfak" | "bar";
+  kategori: string; aktif: boolean; sira: number; wpUpdatedAt: Timestamp | null;
+}
+
+/** Tek ürünü doğrular; hatada neden metni döner. */
+export function parseMenuRow(raw: unknown): MenuRow | string {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const id = typeof o.id === "string" ? o.id.trim() : typeof o.id === "number" && Number.isInteger(o.id) ? String(o.id) : "";
+  if (!id || id.length > 128 || id.includes("/") || id === "." || id === "..") return "geçersiz id";
+  const ad = typeof o.ad === "string" ? o.ad.trim() : "";
+  if (!ad || ad.length > 120) return "ad 1-120 karakter olmalı";
+  if (typeof o.fiyatKurus !== "number" || !Number.isInteger(o.fiyatKurus) || o.fiyatKurus < 0 || o.fiyatKurus > 10_000_000) {
+    return "fiyatKurus 0-10.000.000 tam sayı olmalı";
+  }
+  if (o.istasyon !== "mutfak" && o.istasyon !== "bar") return "istasyon atanmamış (mutfak|bar)";
+  const kategori = typeof o.kategori === "string" ? o.kategori.trim() : "";
+  if (!kategori || kategori.length > 60) return "kategori 1-60 karakter olmalı";
+  if (o.aktif !== undefined && typeof o.aktif !== "boolean") return "aktif boolean olmalı";
+  if (o.sira !== undefined && (typeof o.sira !== "number" || !Number.isInteger(o.sira))) return "sira tam sayı olmalı";
+  let wpUpdatedAt: Timestamp | null = null;
+  if (o.wpUpdatedAt !== undefined && o.wpUpdatedAt !== null) {
+    const ms = typeof o.wpUpdatedAt === "number" ? o.wpUpdatedAt * 1000 : Date.parse(String(o.wpUpdatedAt));
+    if (!Number.isFinite(ms)) return "wpUpdatedAt geçersiz";
+    wpUpdatedAt = Timestamp.fromMillis(ms);
+  }
+  return {
+    id, ad, fiyatKurus: o.fiyatKurus, istasyon: o.istasyon, kategori,
+    aktif: o.aktif ?? true, sira: (o.sira as number | undefined) ?? 0, wpUpdatedAt,
+  };
+}
+
+const SYNC_FIELDS = ["ad", "fiyatKurus", "istasyon", "kategori", "aktif", "sira"] as const;
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a instanceof Timestamp && b instanceof Timestamp) return a.isEqual(b);
+  return a === b;
+}
+
+/**
+ * Tam eşitleme: listede olan eklenir/güncellenir, olmayan aktif=false yapılır (silme yok).
+ * `tukendi`, `tukendiAt`, `tukendiUid` alanlarına DOKUNULMAZ (merge + yalnızca SYNC alanları).
+ * Geçersiz ürün atlanır ve cevaba yazılır (WP müdüre uyarı gösterir); atlanan ürün listede yok sayılır.
+ * Başarılı senkron audit_logs'a TEK kayıt yazar.
+ */
+export async function syncMenuCore(
+  db: Firestore, secret: string, rawBody: string, signatureHeader: string | undefined, nowMs: number, method = "POST",
+): Promise<SyncResponse> {
+  if (method !== "POST") return { status: 405, body: { ok: false, hata: "Yalnızca POST." } };
+  const sigErr = verifySignature(secret, rawBody, signatureHeader, nowMs);
+  if (sigErr) return { status: 401, body: { ok: false, hata: sigErr } };
+
+  let payload: Record<string, unknown>;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return { status: 400, body: { ok: false, hata: "Gövde JSON değil." } };
+  }
+  const branchId = typeof payload?.branchId === "string" ? payload.branchId.trim() : "";
+  if (!branchId || branchId.includes("/")) return { status: 400, body: { ok: false, hata: "branchId gerekli." } };
+  if (!Array.isArray(payload.items)) return { status: 400, body: { ok: false, hata: "items listesi gerekli." } };
+  if (payload.items.length > MAX_ITEMS) return { status: 400, body: { ok: false, hata: `En fazla ${MAX_ITEMS} ürün.` } };
+
+  const branchRef = db.collection("branches").doc(branchId);
+  if (!(await branchRef.get()).exists) return { status: 404, body: { ok: false, hata: "Şube bulunamadı." } };
+
+  const rows = new Map<string, MenuRow>();
+  const atlanan: Array<{ sira: number; id: string; neden: string }> = [];
+  payload.items.forEach((raw: unknown, i: number) => {
+    const r = parseMenuRow(raw);
+    const rid = String(((raw ?? {}) as Record<string, unknown>).id ?? "");
+    if (typeof r === "string") atlanan.push({ sira: i, id: rid, neden: r });
+    else if (rows.has(r.id)) atlanan.push({ sira: i, id: r.id, neden: "tekrarlanan id" });
+    else rows.set(r.id, r);
+  });
+
+  const menuCol = branchRef.collection("menu");
+  const existing = await menuCol.get();
+  const writes: Array<{ ref: FirebaseFirestore.DocumentReference; data: Record<string, unknown> }> = [];
+  const counts: SyncCounts = { eklenen: 0, guncellenen: 0, pasiflesen: 0, degismeyen: 0 };
+  const seen = new Set<string>();
+
+  for (const doc of existing.docs) {
+    const cur = doc.data();
+    const row = rows.get(doc.id);
+    seen.add(doc.id);
+    if (!row) {
+      if (cur.aktif !== false) {
+        writes.push({ ref: doc.ref, data: { aktif: false } });
+        counts.pasiflesen++;
+      } else counts.degismeyen++;
+      continue;
+    }
+    const patch: Record<string, unknown> = {};
+    for (const f of SYNC_FIELDS) if (!sameValue(cur[f], row[f])) patch[f] = row[f];
+    if (row.wpUpdatedAt && !sameValue(cur.wpUpdatedAt, row.wpUpdatedAt)) patch.wpUpdatedAt = row.wpUpdatedAt;
+    if (Object.keys(patch).length) {
+      writes.push({ ref: doc.ref, data: patch });
+      counts.guncellenen++;
+    } else counts.degismeyen++;
+  }
+  for (const row of rows.values()) {
+    if (seen.has(row.id)) continue;
+    const data: Record<string, unknown> = {};
+    for (const f of SYNC_FIELDS) data[f] = row[f];
+    if (row.wpUpdatedAt) data.wpUpdatedAt = row.wpUpdatedAt;
+    writes.push({ ref: menuCol.doc(row.id), data });
+    counts.eklenen++;
+  }
+
+  // 500 yazma sınırı: parçalı batch. (Tam atomik değil; yarıda kalırsa WP'nin yeniden göndermesi aynı sonuca ulaşır: idempotent.)
+  for (let i = 0; i < writes.length; i += BATCH_LIMIT) {
+    const batch = db.batch();
+    for (const w of writes.slice(i, i + BATCH_LIMIT)) batch.set(w.ref, w.data, { merge: true });
+    await batch.commit();
+  }
+
+  await db.collection("audit_logs").add(buildAuditDoc({
+    branchId,
+    actorUid: "wp-sync",
+    actorName: "WP Menü Senkronu",
+    action: "Menü Senkronlandı",
+    details: `eklenen: ${counts.eklenen}, güncellenen: ${counts.guncellenen}, pasifleşen: ${counts.pasiflesen}` +
+      (atlanan.length ? `, atlanan: ${atlanan.length}` : ""),
+  }));
+
+  return { status: 200, body: { ok: true, branchId, ...counts, atlanan } };
+}
+
+// ═════════ setItemSoldOut (callable) ═════════
+
+export const MENU_RATE: RateLimit = {
+  max: 60,
+  windowMs: 60 * 1000,
+  message: "Çok fazla menü işlemi. Lütfen bir dakika sonra tekrar deneyin.",
+};
+export const menuRateKey = (uid: string) => `menu_${uid}`;
+
+export interface SetItemSoldOutInput { branchId?: unknown; itemId?: unknown; tukendi?: unknown }
+
+/** Müdür kendi şubesi, admin her şube. audit_logs'a YAZILMAZ (sık değişir). */
+export async function setItemSoldOutCore(
+  deps: Deps, callerUid: string | undefined, data: SetItemSoldOutInput | undefined,
+): Promise<{ success: true; itemId: string; tukendi: boolean }> {
+  const { db } = deps;
+  const nowMs = (deps.now ?? Date.now)();
+  if (!callerUid) throw new HttpsError("unauthenticated", "Oturum bulunamadı. Lütfen tekrar giriş yapın.");
+  const actor = await loadActor(db, callerUid, ["admin", "mudur"], "Yönetici");
+  const reqBranch = str(data?.branchId);
+  const branchId = actor.role === "admin" ? reqBranch : actor.branchId;
+  if (actor.role !== "admin" && reqBranch && reqBranch !== actor.branchId) {
+    throw new HttpsError("permission-denied", "Yalnızca kendi şubenizin menüsünü değiştirebilirsiniz.");
+  }
+  if (!branchId || branchId.includes("/")) throw new HttpsError("invalid-argument", "Şube seçilmelidir.");
+  const itemId = str(data?.itemId);
+  if (!itemId || itemId.includes("/")) throw new HttpsError("invalid-argument", "Geçersiz ürün.");
+  if (typeof data?.tukendi !== "boolean") throw new HttpsError("invalid-argument", "tukendi true/false olmalı.");
+
+  await consumeRateLimit(db, menuRateKey(callerUid), nowMs, MENU_RATE);
+
+  const ref = db.collection("branches").doc(branchId).collection("menu").doc(itemId);
+  if (!(await ref.get()).exists) throw new HttpsError("not-found", "Ürün bulunamadı.");
+  await ref.update({ tukendi: data.tukendi, tukendiAt: FieldValue.serverTimestamp(), tukendiUid: callerUid });
+  return { success: true, itemId, tukendi: data.tukendi };
+}

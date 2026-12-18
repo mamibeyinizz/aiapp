@@ -23,7 +23,9 @@ object CloudUserCreate {
 
     /** Sunucunun kendi yazdığı (Türkçe) mesajı gösterilebilen durumlar. */
     private val SERVER_MESSAGE_STATUSES = setOf(
-        "INVALID_ARGUMENT", "ALREADY_EXISTS", "NOT_FOUND", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED"
+        "INVALID_ARGUMENT", "ALREADY_EXISTS", "NOT_FOUND", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED",
+        // Sunucu bu durumda yalnızca kullanıcıya yönelik Türkçe metin yazar (ör. "Tükendi: Ayran", şubesiz hesap).
+        "FAILED_PRECONDITION",
     )
 
     const val PASSWORD_FUNCTION_NAME = "updateStaffPassword"
@@ -48,32 +50,68 @@ object CloudUserCreate {
                 Regex("\"success\"\\s*:\\s*true").containsMatchIn(text)
             return if (ok && (uid != null || !requireUid)) Result.Success(uid ?: "") else Result.Error(MSG_UNKNOWN)
         }
-        val status = Regex("\"status\"\\s*:\\s*\"([A-Z_]+)\"").find(text)?.groupValues?.get(1)
+        return Result.Error(errorMessage(httpCode, text, MSG_UNKNOWN, MSG_NOT_FOUND))
+    }
+
+    /** Callable hata gövdesindeki "status" (ör. FAILED_PRECONDITION) ya da null. */
+    fun status(text: String): String? = Regex("\"status\"\\s*:\\s*\"([A-Z_]+)\"").find(text)?.groupValues?.get(1)
+
+    /**
+     * 2xx olmayan yanıt → Türkçe mesaj. Sunucunun kendi Türkçe mesajı yalnızca [SERVER_MESSAGE_STATUSES]
+     * durumlarında gösterilir; diğerleri sabit metin ([unknown] / [notFound]).
+     */
+    fun errorMessage(httpCode: Int, text: String, unknown: String, notFound: String): String {
+        val status = status(text)
         val serverMsg = extractMessage(text)
-        return Result.Error(
-            when {
-                httpCode == 401 -> MSG_UNAUTHENTICATED
-                httpCode == 403 ->
-                    if (status == "PERMISSION_DENIED" && !serverMsg.isNullOrBlank()) serverMsg else MSG_FORBIDDEN
-                httpCode == 429 ->
-                    if (status == "RESOURCE_EXHAUSTED" && !serverMsg.isNullOrBlank()) serverMsg else MSG_TOO_MANY
-                httpCode in 500..599 -> MSG_SERVER
-                httpCode == 404 ->
-                    if (status == "NOT_FOUND" && !serverMsg.isNullOrBlank()) serverMsg else MSG_NOT_FOUND
-                status != null && status in SERVER_MESSAGE_STATUSES && !serverMsg.isNullOrBlank() -> serverMsg
-                else -> MSG_UNKNOWN
-            }
-        )
+        return when {
+            httpCode == 401 -> MSG_UNAUTHENTICATED
+            httpCode == 403 ->
+                if (status == "PERMISSION_DENIED" && !serverMsg.isNullOrBlank()) serverMsg else MSG_FORBIDDEN
+            httpCode == 429 ->
+                if (status == "RESOURCE_EXHAUSTED" && !serverMsg.isNullOrBlank()) serverMsg else MSG_TOO_MANY
+            httpCode in 500..599 -> MSG_SERVER
+            httpCode == 404 ->
+                if (status == "NOT_FOUND" && !serverMsg.isNullOrBlank()) serverMsg else notFound
+            status != null && status in SERVER_MESSAGE_STATUSES && !serverMsg.isNullOrBlank() -> serverMsg
+            else -> unknown
+        }
     }
 
     /** {"data": {...}} gövdesi (org.json'dan bağımsız: JVM testlerinde çalışır). Değerler string. */
-    fun jsonBody(fields: Map<String, String>): String = buildString {
-        append("{\"data\":{")
-        fields.entries.forEachIndexed { i, (k, v) ->
-            if (i > 0) append(',')
-            append('"').append(escape(k)).append("\":\"").append(escape(v)).append('"')
+    fun jsonBody(fields: Map<String, String>): String = jsonBodyOf(fields)
+
+    /**
+     * {"data": {...}} gövdesi; değerler String, Int/Long, Boolean, null, List ve Map olabilir (iç içe).
+     * Desteklenmeyen tür → IllegalArgumentException (sessizce yanlış JSON üretilmez).
+     */
+    fun jsonBodyOf(fields: Map<String, Any?>): String = buildString {
+        append("{\"data\":")
+        appendJson(this, fields)
+        append('}')
+    }
+
+    private fun appendJson(sb: StringBuilder, v: Any?) {
+        when (v) {
+            null -> sb.append("null")
+            is String -> sb.append('"').append(escape(v)).append('"')
+            is Boolean -> sb.append(v)
+            is Int, is Long, is Short, is Byte -> sb.append(v)
+            is Map<*, *> -> {
+                sb.append('{')
+                v.entries.forEachIndexed { i, (k, x) ->
+                    if (i > 0) sb.append(',')
+                    sb.append('"').append(escape(k.toString())).append("\":")
+                    appendJson(sb, x)
+                }
+                sb.append('}')
+            }
+            is List<*> -> {
+                sb.append('[')
+                v.forEachIndexed { i, x -> if (i > 0) sb.append(','); appendJson(sb, x) }
+                sb.append(']')
+            }
+            else -> throw IllegalArgumentException("Desteklenmeyen JSON türü: ${v::class.java.simpleName}")
         }
-        append("}}")
     }
 
     private fun escape(s: String): String = buildString {

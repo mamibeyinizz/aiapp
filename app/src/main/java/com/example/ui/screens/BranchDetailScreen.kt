@@ -86,6 +86,7 @@ fun BranchDetailScreen(
     var showRenewApiKeyDialog by remember { mutableStateOf(false) }
     var showManualLocationDialog by remember { mutableStateOf(false) }
     var showMapLocationDialog by remember { mutableStateOf(false) }
+    var showMenuScreen by remember { mutableStateOf(false) }
 
     val currentUserRole by viewModel.userRole.collectAsStateWithLifecycle()
     val currentUserBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
@@ -113,6 +114,13 @@ fun BranchDetailScreen(
         }
     }
 
+    // F2: admin menü görünümü (yalnızca okuma + tükendi). Efektlerden SONRA: şube dinleyicileri kapanmasın.
+    val showMenuButton = com.example.utils.FeatureFlags.ORDERS_ENABLED && currentUserRole == "admin"
+    if (showMenuScreen && showMenuButton) {
+        MenuScreen(viewModel = viewModel, branchId = branchId, onBack = { showMenuScreen = false }, modifier = modifier)
+        return
+    }
+
     // Filtered users
     val filteredUsers = remember(branchUsers, userFilter) {
         when (userFilter) {
@@ -138,6 +146,18 @@ fun BranchDetailScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg),
+                actions = {
+                    if (showMenuButton) {
+                        TextButton(
+                            onClick = { ErrorUtils.safeUiAction(context) { showMenuScreen = true } },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("branch_menu_button")
+                        ) {
+                            Icon(Icons.Default.RestaurantMenu, contentDescription = null, tint = BrandGold)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Menü", color = BrandGold, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = {
                         ErrorUtils.safeUiAction(context) {

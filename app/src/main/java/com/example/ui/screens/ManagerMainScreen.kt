@@ -47,6 +47,7 @@ fun ManagerMainScreen(
     var showSettings by remember { mutableStateOf(false) }
     var showAnnouncementDialog by remember { mutableStateOf(false) }
     var showAnnouncementsScreen by remember { mutableStateOf(false) }
+    var showMenuScreen by remember { mutableStateOf(false) }
     val approvedCallInfo by viewModel.approvedCallEvent.collectAsStateWithLifecycle()
     val userBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
@@ -73,6 +74,12 @@ fun ManagerMainScreen(
             showSettings = false
         }
         SettingsScreen(onBackClick = { showSettings = false }, modifier = modifier)
+        return
+    }
+
+    // F2: yalnızca okuma + tükendi anahtarı (bayrak kapalıyken simge de yok).
+    if (showMenuScreen && com.example.utils.FeatureFlags.ORDERS_ENABLED) {
+        MenuScreen(viewModel = viewModel, branchId = userBranchId, onBack = { showMenuScreen = false }, modifier = modifier)
         return
     }
 
@@ -152,6 +159,14 @@ fun ManagerMainScreen(
                             badgeContentColor = DarkBg,
                             badgeTag = "manager_announcements_badge"
                         )
+                    }
+                    if (com.example.utils.FeatureFlags.ORDERS_ENABLED) {
+                        IconButton(
+                            onClick = { ErrorUtils.safeUiAction(context) { showMenuScreen = true } },
+                            modifier = Modifier.testTag("manager_menu_button")
+                        ) {
+                            Icon(Icons.Default.RestaurantMenu, contentDescription = "Menü", tint = TextSecondary)
+                        }
                     }
                     IconButton(
                         onClick = {

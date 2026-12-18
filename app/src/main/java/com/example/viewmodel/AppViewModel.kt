@@ -574,6 +574,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _branchActiveShifts.value = emptyMap()
         knownCallStates.clear()
         _handledSeenAt.value = emptyMap()
+        stopMyTicketsListener()
+        _myTickets.value = emptyList()
+        menuCache.clear()
+        _menuState.value = MenuUiState()
+        pendingOrder.onCleared()
     }
 
     private fun setupListenersForRole(role: String, branchId: String) {
@@ -1725,6 +1730,203 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         runCloudCall(onSuccess, onError) { client, idToken ->
             client.updatePassword(idToken, user.uid, newPassword)
         }
+    }
+
+    // ===================== F2: Sipariş (FeatureFlags.ORDERS_ENABLED) =====================
+
+    /** Menü ekranı/Yeni Sipariş durumu. Menü dinleyicisiz, şube başına BİR KEZ okunur (okuma maliyeti). */
+    data class MenuUiState(
+        val branchId: String = "",
+        val loading: Boolean = false,
+        val items: List<MenuItem> = emptyList(),
+        val error: String? = null
+    )
+
+    private val menuCache = mutableMapOf<String, List<MenuItem>>()
+    private val _menuState = MutableStateFlow(MenuUiState())
+    val menuState: StateFlow<MenuUiState> = _menuState
+
+    private val _myTickets = MutableStateFlow<List<Ticket>>(emptyList())
+    val myTickets: StateFlow<List<Ticket>> = _myTickets
+    private var myTicketsListener: ListenerRegistration? = null
+
+    /** Sunucuya gidiyor olabilecek siparişin kimliği (yeniden denemede aynı kalır). */
+    private val pendingOrder = com.example.utils.PendingOrder()
+
+    private fun menuItemFrom(doc: com.google.firebase.firestore.DocumentSnapshot) = MenuItem(
+        id = doc.id,
+        ad = doc.getString("ad") ?: "",
+        fiyatKurus = doc.getLong("fiyatKurus") ?: 0L,
+        istasyon = doc.getString("istasyon") ?: "",
+        kategori = doc.getString("kategori") ?: "",
+        aktif = doc.getBoolean("aktif") ?: true,
+        tukendi = doc.getBoolean("tukendi") ?: false,
+        sira = doc.getLong("sira") ?: 0L
+    )
+
+    /** Aktif menü (kategori, sıra, ad). [force] = kullanıcı "Yenile" dedi. */
+    fun loadMenu(branchId: String, force: Boolean = false) {
+        if (branchId.isBlank()) return
+        val cached = menuCache[branchId]
+        if (cached != null && !force) {
+            _menuState.value = MenuUiState(branchId = branchId, items = cached)
+            return
+        }
+        _menuState.value = MenuUiState(branchId = branchId, loading = true, items = cached ?: emptyList())
+        db.collection("branches").document(branchId).collection("menu")
+            .whereEqualTo("aktif", true)
+            .get()
+            .addOnSuccessListener { snap ->
+                val list = snap.documents.map(::menuItemFrom)
+                    .sortedWith(compareBy<MenuItem>({ it.kategori }, { it.sira }, { it.ad }))
+                menuCache[branchId] = list
+                if (_menuState.value.branchId == branchId) _menuState.value = MenuUiState(branchId = branchId, items = list)
+            }
+            .addOnFailureListener { e ->
+                if (_menuState.value.branchId == branchId) {
+                    _menuState.value = _menuState.value.copy(loading = false, error = ErrorUtils.parseError(e, "Menü yüklenemedi."))
+                }
+            }
+    }
+
+    /** Garson/admin için masalar tek seferlik (müdürde zaten dinleyici var). */
+    fun loadTablesOnce(branchId: String) {
+        if (branchId.isBlank() || _userRole.value == Roles.MUDUR) return
+        db.collection("tables").whereEqualTo("branchId", branchId).get()
+            .addOnSuccessListener { snap ->
+                _tables.value = snap.documents.map { doc ->
+                    Table(
+                        id = doc.id,
+                        branchId = doc.getString("branchId") ?: "",
+                        masaNo = doc.safeString("masaNo") ?: "",
+                        createdAt = doc.getTimestamp("createdAt")
+                    )
+                }
+            }
+            .addOnFailureListener { e ->
+                Toast.makeText(context, ErrorUtils.parseError(e, "Masalar yüklenemedi."), Toast.LENGTH_LONG).show()
+            }
+    }
+
+    /** Siparişlerim: yalnızca kendi fişlerim, son 50 (indeks: branchId, olusturanUid, createdAt desc). */
+    fun startMyTicketsListener() {
+        val uid = auth.currentUser?.uid ?: return
+        val branchId = _userBranchId.value
+        if (branchId.isBlank() || myTicketsListener != null) return
+        myTicketsListener = db.collection("tickets")
+            .whereEqualTo("branchId", branchId)
+            .whereEqualTo("olusturanUid", uid)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(50)
+            .addSnapshotListener { snap, error ->
+                if (error != null) { reportListenerError("myTickets", error, { stopMyTicketsListener(); startMyTicketsListener() }); return@addSnapshotListener }
+                if (snap == null) return@addSnapshotListener
+                clearListenerError("myTickets")
+                _myTickets.value = snap.documents.map { doc ->
+                    @Suppress("UNCHECKED_CAST")
+                    val raw = doc.get("kalemler") as? List<Map<String, Any?>> ?: emptyList()
+                    Ticket(
+                        id = doc.id,
+                        orderId = doc.getString("orderId") ?: "",
+                        branchId = doc.getString("branchId") ?: "",
+                        tableId = doc.getString("tableId") ?: "",
+                        masaAd = doc.getString("masaAd") ?: "",
+                        istasyon = doc.getString("istasyon") ?: "",
+                        kalemler = raw.map { m ->
+                            TicketItem(
+                                itemId = m["itemId"] as? String ?: "",
+                                ad = m["ad"] as? String ?: "",
+                                adet = (m["adet"] as? Number)?.toLong() ?: 1L,
+                                fiyatKurus = (m["fiyatKurus"] as? Number)?.toLong() ?: 0L,
+                                not = m["not"] as? String ?: ""
+                            )
+                        },
+                        durum = doc.getString("durum") ?: "",
+                        createdAt = doc.getTimestamp("createdAt"),
+                        olusturanUid = doc.getString("olusturanUid") ?: ""
+                    )
+                }
+            }
+    }
+
+    fun stopMyTicketsListener() {
+        myTicketsListener?.remove()
+        myTicketsListener = null
+    }
+
+    /**
+     * createOrder (callable). Kimlik ilk denemede üretilir, başarıya ya da [clearPendingOrder]'a kadar korunur.
+     * onResult: null → başarı; aksi halde gösterilecek mesaj.
+     */
+    fun submitOrder(tableId: String, cart: com.example.utils.OrderCart, onResult: (String?) -> Unit) {
+        val branchId = _userBranchId.value
+        if (cart.isEmpty || tableId.isBlank()) { onResult("Masa ve en az bir ürün seçin."); return }
+        val orderId = pendingOrder.idForSend()
+        withIdToken(onResult) { client, idToken ->
+            val r = client.createOrder(idToken, orderId, branchId, tableId, cart.toRequestItems())
+            withContext(Dispatchers.Main) {
+                when (r) {
+                    is com.example.utils.OrderSubmitResult.Success -> { pendingOrder.onSuccess(); onResult(null) }
+                    is com.example.utils.OrderSubmitResult.Conflict -> onResult(r.message)
+                    is com.example.utils.OrderSubmitResult.Error -> onResult(r.message)
+                }
+            }
+        }
+    }
+
+    fun clearPendingOrder() = pendingOrder.onCleared()
+
+    /** Garson 'yeni' fişi iptal eder (istemci geçişi; taslak kural alan listesiyle aynı). */
+    fun cancelTicket(ticketId: String, onResult: (String?) -> Unit) {
+        val uid = auth.currentUser?.uid ?: run { onResult(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED); return }
+        db.collection("tickets").document(ticketId).update(
+            mapOf(
+                "durum" to com.example.utils.TicketStatus.IPTAL,
+                "iptalAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "iptalEdenUid" to uid,
+                "iptalEdenAd" to _userAd.value
+            )
+        ).addOnSuccessListener { onResult(null) }
+            .addOnFailureListener { e -> onResult(ErrorUtils.parseError(e, "Fiş iptal edilemedi.")) }
+    }
+
+    /** setItemSoldOut (callable); başarıda önbellekteki ürün yerinde güncellenir (yeniden okuma yok). */
+    fun setItemSoldOut(branchId: String, itemId: String, tukendi: Boolean, onResult: (String?) -> Unit) {
+        withIdToken(onResult) { client, idToken ->
+            val r = client.setItemSoldOut(idToken, branchId, itemId, tukendi)
+            withContext(Dispatchers.Main) {
+                when (r) {
+                    is com.example.utils.CloudUserCreate.Result.Success -> {
+                        val updated = menuCache[branchId]?.map { if (it.id == itemId) it.copy(tukendi = tukendi) else it }
+                        if (updated != null) {
+                            menuCache[branchId] = updated
+                            if (_menuState.value.branchId == branchId) _menuState.value = _menuState.value.copy(items = updated)
+                        }
+                        onResult(null)
+                    }
+                    is com.example.utils.CloudUserCreate.Result.Error -> onResult(r.message)
+                }
+            }
+        }
+    }
+
+    /** ID token alır, [block]'u IO'da çalıştırır. Hata (token yok vb.) → onResult(mesaj). */
+    private fun withIdToken(onResult: (String?) -> Unit, block: suspend (CloudStaffClient, String) -> Unit) {
+        val currentUser = auth.currentUser ?: run { onResult(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED); return }
+        val projectId = FirebaseApp.getInstance().options.projectId.orEmpty()
+        currentUser.getIdToken(false)
+            .addOnSuccessListener { tokenResult ->
+                val idToken = tokenResult.token
+                if (idToken.isNullOrEmpty()) { onResult(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED); return@addOnSuccessListener }
+                viewModelScope.launch(Dispatchers.IO) {
+                    try {
+                        block(CloudStaffClient(UrlConnectionTransport, projectId), idToken)
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) { onResult(com.example.utils.CloudUserCreate.networkErrorMessage()) }
+                    }
+                }
+            }
+            .addOnFailureListener { onResult(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED) }
     }
 
     fun deleteUser(uid: String, onSuccess: () -> Unit, onError: (String) -> Unit) {

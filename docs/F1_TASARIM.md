@@ -3,7 +3,7 @@
 Durum: **TASLAK + F1 altyapı uygulaması**. Canlıya hiçbir şey gönderilmedi (deploy yok). Asıl `firestore.rules` değişmedi.
 Çıktılar: bu doküman, `firestore.rules.f1-taslak`, `firestore-tests/f1.test.mjs` (+ `npm run test:f1`), `functions/` (createStaffUser + emülatör testleri).
 
-> **Okuma sırası:** önce aşağıdaki **Kararlar** bölümü. §0–§14 ilk tasarım turundan kalmadır; Kararlar ile çelişen yerler (menü yolu, istemciden sipariş oluşturma, `kapandi`, açık sorular) **eski**dir ve Kararlar'a göre okunmalıdır.
+> **Okuma sırası:** önce en alttaki **F2** bölümü (menü, createOrder, setItemSoldOut — K.1/K.2/K.5'i ezer), sonra aşağıdaki **Kararlar** bölümü. §0–§14 ilk tasarım turundan kalmadır; Kararlar ile çelişen yerler (menü yolu, istemciden sipariş oluşturma, `kapandi`, açık sorular) **eski**dir ve Kararlar'a göre okunmalıdır.
 
 Etiketler: **[Kesin]** kodla/emülatörle doğrulandı · **[Muhtemel]** güçlü çıkarım · **[Tahmin]** varsayım.
 
@@ -29,7 +29,7 @@ Etiketler: **[Kesin]** kodla/emülatörle doğrulandı · **[Muhtemel]** güçl�
 
 **Ek zorunluluklar (uygulandı):** (a) `createStaffUser`'ın yazdığı `users/{uid}` dokümanı uygulamanın okuduğu alanlarla birebir (tablo aşağıda, functions testiyle doğrulanır). (b) Kullanıcı adı karşılaştırması `trim + küçük harf` (girişteki gibi). (c) Oran sınırı `rate_limits/{uid}` altında, kurallarda istemciye tamamen kapalı (test var). (d) Müdür, `aktif=false` kullanıcının adıyla yeni hesap açamaz → `already-exists`.
 
-### K.1 Güncellenmiş veri modeli (öncekini ezer)
+### K.1 Güncellenmiş veri modeli (öncekini ezer; menü ve kalem alanları için **F2.1/F2.2** geçerlidir)
 
 **Menü:** `branches/{branchId}/menu/{itemId}` (önceki `menus/{branchId}/items` yolu terk edildi). Alanlar aynı: `ad, kategori, fiyat, istasyon('mutfak'|'bar'), tukendi, aktif, sira, updatedAt`. İstemci YAZAMAZ (admin dahil); şubenin 6 rolü okur.
 
@@ -49,7 +49,7 @@ Etiketler: **[Kesin]** kodla/emülatörle doğrulandı · **[Muhtemel]** güçl�
 
 F7'de kapanışın da fonksiyonla (`closeOrder`) yapılması önerilir (toplam sunucuda hesaplanır, tüm fişler `teslim`/`iptal` değilse uyarı).
 
-### K.2 `createOrder` (F2) fonksiyon sözleşmesi
+### K.2 `createOrder` (F2) fonksiyon sözleşmesi — **ESKİ, F2.2 geçerlidir**
 
 Girdi: `{orderId (istemci, 8..64, [A-Za-z0-9_-]), masaId, notlar?, kalemler: [{itemId, adet, not?}], istemciZamani?}`. Yetki: garson/müdür (kendi şubesi), admin.
 Sunucu: şube = çağıranın şubesi (admin için istek); `tables/{masaId}` aynı şubede; her `itemId` `branches/{b}/menu`'de `aktif && !tukendi`; adet tamsayı 1..50; kalem ≤ 40/istasyon (aşan → `invalid-argument`, istemci böler); fiyat/ad/istasyon menüden; kalemler istasyona bölünür → `orders/{orderId}` + `tickets/{orderId}_{istasyon}` tek batch; **idempotent**: `orders/{orderId}` varsa aynı sonucu döner (çift gönderim), farklı içerik/kullanıcıyla ise `already-exists`. Önceki taslağın kural testleri (adet 0/51, 41 kalem, fazladan alan, yanlış istasyon, başkası adına, QR) **F2 fonksiyon testleri** olarak taşınacaktır; F1 kural testleri yalnızca "istemci oluşturamaz" der.
@@ -104,7 +104,7 @@ Callable, `europe-west1`, Node 20, firebase-functions v2 API, `maxInstances: 5`.
 | `rate_limits/{uid}` | okuma/yazma `false` (admin dahil) |
 | calls, audit_logs, users okuma | DEĞİŞMEDİ (admin/müdür/garson); mutfak/bar/komi çağrıları göremez |
 
-### K.5 Menü senkronu karşılaştırması (yalnızca tasarım)
+### K.5 Menü senkronu karşılaştırması (yalnızca tasarım — **karar F2.1: yalnızca WP push, zamanlanmış uzlaştırma YOK**)
 
 Hedef: WP `restoran-menu` → `branches/{branchId}/menu/{itemId}`. İki seçenek ve birleşik öneri:
 
@@ -550,3 +550,108 @@ Callable, `europe-west1`, `maxInstances: 5`. Deploy EDİLMEDİ; emülatörde tes
 | Kısmi hata | Şifre değiştikten sonra Firestore yazımı başarısız olursa şifre geri alınamaz → `success: true, kayitYazildi: false` döner, hata günlüğe düşer |
 
 **Canlı veri notu (F1.1-a):** canlıdaki 8 `users` dokümanından 7'sinde `aktif`, 2'sinde `branchId` yok; 1'inde eski `role`/`uid` alanları var. Fonksiyonlar `aktif` yoksa aktif sayar; yalnızca `aktif == false` pasiftir. Şubesiz müdür işlem yapamaz (yukarıdaki mesaj). Yalnızca `role` alanı olan hesap yetkisizdir (`rol` zorunlu). Dokümanlar bu veriye göre elle düzeltilmedi (canlı yazma yasak).
+
+---
+
+## F2 — Garson elle sipariş + WP menü senkronu (uygulandı; deploy YOK)
+
+Dal `claude/f2-siparis`. Fonksiyonlar yalnızca emülatörde test edildi; uygulamada `FeatureFlags.ORDERS_ENABLED = false` (hiçbir F2 ekranı görünmez). Asıl `firestore.rules`, WP eklentisi, workflow değişmedi.
+
+**F2 kararları:** sipariş için `audit_logs` YAZILMAZ (sık); sorgu/sahiplik alanı `olusturanUid`; para alanları `fiyatKurus` / `araToplamKurus` (int kuruş). Menünün **tek kaynağı WP**: uygulamada menü düzenleme ve `upsertMenuItem` YOK.
+
+### F2.1 Menü: `syncMenu` (HTTPS, europe-west1) — WP → Firestore sözleşmesi
+
+**Çağrı:** WP, ürün/kategori kaydedildiğinde (ve elle "Menüyü eşitle" ile) **tam menüyü** POST eder.
+
+```
+POST https://europe-west1-<projectId>.cloudfunctions.net/syncMenu
+Content-Type: application/json
+X-QRS-Signature: t=<unix saniye>,v1=<hex HMAC-SHA256(MENU_SYNC_SECRET, "<t>.<ham gövde>")>
+```
+
+- Gizli anahtar: Secret Manager `MENU_SYNC_SECRET` (WP'de yalnızca aynı anahtar; Firebase servis hesabı JSON'u WP'ye konmaz).
+- İmza **ham gövde baytları** üzerinden hesaplanır (yeniden JSON'a çevirmeden). `t`, sunucu saatinden en fazla **±5 dk** farklı olabilir (tekrar saldırısı). Karşılaştırma sabit zamanlı.
+- Hatalar: imza yok/yanlış/biçimsiz/eski → **401**; POST dışı → **405**; JSON değil / `branchId` yok / `items` dizi değil / >2000 ürün → **400**; `branches/{branchId}` yok → **404**.
+
+**Gövde:**
+
+```json
+{
+  "branchId": "<qmo_branch_id>",
+  "items": [
+    {
+      "id": 101,                     // WP ürün kimliği (sayı veya string) → Firestore itemId (string)
+      "ad": "Izgara Köfte",          // 1..120
+      "fiyatKurus": 25000,           // int, 0..10.000.000 (₺250,00)
+      "istasyon": "mutfak",          // "mutfak" | "bar" — WP'de KATEGORİ düzeyinde atanır
+      "kategori": "Ana Yemekler",    // 1..60
+      "aktif": true,                 // isteğe bağlı, varsayılan true
+      "sira": 3,                     // isteğe bağlı int, varsayılan 0
+      "wpUpdatedAt": "2026-12-18T10:00:00Z"  // isteğe bağlı: ISO-8601 veya unix saniye
+    }
+  ]
+}
+```
+
+**Eşitleme kuralları:** `branches/{branchId}/menu` gövdeyle **tam eşitlenir**: yeni ürün eklenir; `ad, fiyatKurus, istasyon, kategori, aktif, sira` (ve `wpUpdatedAt`) değişen güncellenir; listede olmayan → `aktif=false` (**silme yok**; eski fişler adı zaten kopyalar). Geçersiz satır (istasyonsuz, fiyatı tamsayı değil, adsız, yinelenen id) **atlanır** ve yanıtta raporlanır; atlanan mevcut ürün de pasifleşir ("istasyonsuz ürün satılmaz"). `syncMenu` **`tukendi` / `tukendiAt` / `tukendiUid` alanlarına dokunmaz** (merge yazımı). Başarılı her senkron `audit_logs`'a **tek** kayıt yazar (`actorUid: "wp-sync"`, `action: "Menü Senkronlandı"`, `details: "eklenen: X, güncellenen: Y, pasifleşen: Z[, atlanan: N]"`). 450 yazımlık parçalar halinde yazılır: yarıda kesilirse aynı gövdeyi tekrar göndermek güvenlidir (idempotent).
+
+**Yanıt (200):** `{"ok": true, "branchId", "eklenen", "guncellenen", "pasiflesen", "degismeyen", "atlanan": [{"sira": <gövdedeki index>, "id", "neden"}]}` — WP, `atlanan` doluysa yöneticiye uyarı göstermeli.
+
+**WP tarafı (yapılacak; bu dalda WP kodu değişmedi):** kategoriye `istasyon` alanı; kaydetme kancası + imza + yeniden deneme (5xx/ağ hatasında üstel bekleme; 4xx'te deneme yok); `MENU_SYNC_SECRET` ayarı; `atlanan` uyarısı.
+
+### F2.2 `createOrder` (callable, europe-west1)
+
+Girdi: `{orderId, branchId, tableId, items: [{itemId, adet, not?}]}`.
+
+| Kural | Davranış |
+|---|---|
+| Çağıran | `users/{uid}` aktif, `rol` ∈ {garson, mudur, admin}; garson/müdür yalnızca kendi şubesi (başka → `permission-denied`), admin `branchId` vermek zorunda |
+| `orderId` | İstemci üretir, `^[A-Za-z0-9_-]{8,64}$`; uygulama 20 karakter base62 (SecureRandom) |
+| Kalemler | 1..40 kalem; `adet` tamsayı 1..50; `not` ≤140 → aksi `invalid-argument` (kalem sırası mesajda) |
+| Masa | `tables/{tableId}` var ve aynı şubede, yoksa `failed-precondition` "Masa bulunamadı."; `masaAd = masaNo` |
+| Menü | Ad/fiyat/istasyon **sunucuda** `branches/{b}/menu/{itemId}`'den; istemcinin gönderdiği fiyat yok sayılır. Yok/pasif → "Menüde olmayan ürün: X", tükendi → "Tükendi: X", bozuk tanım → "Ürün menüde eksik tanımlı: X" (`failed-precondition`) |
+| Yazım | Tek transaction: `orders/{orderId}` + `tickets/{orderId}_mutfak` / `_bar` (boş istasyona fiş yok) |
+| İdempotens | Aynı `orderId` + aynı içerik (`istekOzeti` = sha256(uid, şube, masa, kalemler)) → mevcut sonuç `tekrar: true`; farklı içerik/kullanıcı → `already-exists` |
+| Oran sınırı | `rate_limits/ord_{uid}`, dakikada 30 (idempotent tekrar sayaç tüketmez) |
+| Audit | YOK |
+
+`orders/{orderId}`: `{branchId, tableId, masaAd, kaynak: "manuel", olusturanUid, olusturanAd, createdAt, durum: "acik", araToplamKurus, fisler: [ticketId], istekOzeti}`.
+`tickets/{id}`: `{orderId, branchId, tableId, masaAd, istasyon, kalemler: [{itemId, ad, adet, fiyatKurus, not?}], durum: "yeni", createdAt, olusturanUid, olusturanAd}`.
+Yanıt: `{success, orderId, tekrar, fisler, araToplamKurus}`.
+
+**Uygulama yeniden deneme:** yalnızca bağlantı KURULAMADIĞINDA (en fazla 2, 1 sn/2 sn). Yanıt alındıysa (5xx dahil) ya da yazma/okuma hatasında tekrar yok; kullanıcı "Tekrar gönder" derse **aynı `orderId`** kullanılır (başarıya ya da "Sepeti temizle"ye kadar korunur) → çift sipariş oluşmaz. `already-exists` → "Bu sipariş farklı içerikle gönderilmiş olabilir, Siparişlerim'i kontrol edin."
+
+### F2.3 `setItemSoldOut` (callable, europe-west1)
+
+Girdi `{branchId, itemId, tukendi: bool}`. Müdür yalnızca kendi şubesi, admin her şube (`branchId` zorunlu). Ürün yoksa `not-found`. Yazım: `tukendi, tukendiAt (sunucu), tukendiUid`. **Audit yok** (sık değişir). Oran sınırı `rate_limits/menu_{uid}` dakikada 60.
+
+### F2.4 Uygulama (bayrak `ORDERS_ENABLED`)
+
+- Garson: 2. sekme **"Siparişler"** (Siparişlerim + Yeni Sipariş); "Geçmiş" → Profilim > **İşlem Geçmişim** satırı. Bayrak kapalıyken eski düzen aynen.
+- Yeni Sipariş: masa (tables, tek seferlik okuma) → kategori sekmeli menü (+/− 48 dp, not ≤140) → sepet özeti (₺ kuruştan) → Gönder / Sepeti temizle.
+- Siparişlerim: `tickets where branchId==b && olusturanUid==uid orderBy createdAt desc limit 50`; dinleyici yalnızca sekme açıkken. Garson `yeni` fişi iptal eder (istemci geçişi: `durum, iptalAt, iptalEdenUid, iptalEdenAd`).
+- Menü ekranı (yalnızca okuma + tükendi anahtarı): müdürde üst çubuk "Menü" simgesi, adminde BranchDetailScreen "Menü" düğmesi. Menü boşsa "Menü henüz WP'den aktarılmadı".
+- İndeks (`firestore.indexes.json`, deploy YOK): `tickets (branchId ASC, olusturanUid ASC, createdAt DESC)`.
+
+### F2.5 Emülatör tohumu: `scripts/seed-menu`
+
+```
+cd functions && npx firebase emulators:exec --only firestore --project demo-qrservis \
+  "node ../scripts/seed-menu/seed-menu.mjs --project demo-qrservis --branch b1"
+```
+
+Proje kimliği `demo-` ile başlamıyorsa ya da `FIRESTORE_EMULATOR_HOST` yoksa **çıkış kodu 2** ile reddeder (canlıya yazamaz; testle doğrulandı). 7 ürün (101–104 mutfak, 201–203 bar) + 4 masa yazar.
+
+### F2.6 Günlük okuma tahmini (şube başına) [Tahmin]
+
+| Kaynak | Varsayım | Okuma/gün |
+|---|---|---|
+| Menü (dinleyicisiz, oturum başına önbellek) | 80 ürün × 3 açılış × 5 garson | ~1.200 |
+| Masalar (tek seferlik) | 20 masa × 3 × 5 | ~300 |
+| Siparişlerim dinleyicisi | açılışta ≤50 + her fiş değişikliğinde 1; 5 garson × 4 açılış × 50 + ~300 değişiklik | ~1.300 |
+| Müdür/admin menü ekranı | 80 × 3 | ~240 |
+| Fonksiyonlar (createOrder başına masa + ≤40 menü + sipariş + oran) | 150 sipariş × ~8 | ~1.200 |
+| **Toplam** | | **~3–5 bin** (Firestore günlük ücretsiz kotası 50 bin okuma; Blaze'de de geçerli) |
+
+Not: önbellek uygulama süreci boyunca tutulur; garsonun "menüyü yenile" ihtiyacı (tükendi değişince) Yeni Sipariş'te yoktur — tükenen ürünü sunucu reddeder ve mesajda adını verir.
+
