@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.example.utils.CloudStaffClient
+import com.example.utils.UrlConnectionTransport
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
@@ -326,9 +328,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _activeShift.value = null
             return
         }
-        // Vardiya yalnızca garsona özgü (müdür/admin vardiya açmaz). Müdür için bu sorgu
-        // branchId filtresi taşımaz; gereksiz okuma ve izin hatası olmasın diye açılmaz.
-        if (_userRole.value != Roles.GARSON) {
+        // Vardiya yalnızca saha rollerine özgü (garson, mutfak, bar, komi); müdür/admin vardiya açmaz.
+        // Müdür için bu sorgu branchId filtresi taşımaz; gereksiz okuma ve izin hatası olmasın diye açılmaz.
+        if (!Roles.isShiftRole(_userRole.value)) {
             shiftListenerRegistration?.remove()
             shiftListenerRegistration = null
             _activeShift.value = null
@@ -654,7 +656,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // Listen to waiters
             val waitersListener = db.collection("users")
                 .whereEqualTo("branchId", branchId)
-                .whereEqualTo("rol", "garson")
+                .whereIn("rol", Roles.SHIFT_ROLES.toList())
                 .addSnapshotListener { snapshots, error ->
                     if (error != null) { reportListenerError("role", error, { setupListenersForRole(role, branchId) }); return@addSnapshotListener }
                     if (snapshots == null) return@addSnapshotListener
@@ -680,6 +682,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else if (role == "garson") {
             // Listen to active calls and announcements
             startCallsListener(branchId)
+            startAnnouncementsListener(branchId)
+        } else if (role in Roles.STATION_ROLES) {
+            // Mutfak/bar/komi: çağrıları GÖRMEZ (kurallar reddeder); yalnızca duyurular.
             startAnnouncementsListener(branchId)
         }
     }
@@ -1521,6 +1526,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        // Cloud Functions akışı (bayrak kapalıyken aşağıdaki WP akışı AYNEN çalışır).
+        if (com.example.utils.FeatureFlags.USE_CLOUD_USER_CREATE) {
+            addUserViaCloud(branchId, ad, kullaniciAdi, sifre, rol, onSuccess, onError)
+            return
+        }
+
         val currentUser = FirebaseAuth.getInstance().currentUser
         if (currentUser == null) {
             onError("Oturum bulunamadı")
@@ -1647,6 +1658,75 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
+    /** ID token alır, [block]'u IO'da çalıştırır, sonucu ana iş parçacığında bildirir. */
+    private fun runCloudCall(
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+        block: (CloudStaffClient, String) -> com.example.utils.CloudUserCreate.Result
+    ) {
+        val currentUser = FirebaseAuth.getInstance().currentUser
+        if (currentUser == null) {
+            onError(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED)
+            return
+        }
+        val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId.orEmpty()
+        currentUser.getIdToken(false)
+            .addOnSuccessListener { tokenResult ->
+                val idToken = tokenResult.token
+                if (idToken.isNullOrEmpty()) {
+                    onError(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED)
+                    return@addOnSuccessListener
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    val result = try {
+                        block(CloudStaffClient(UrlConnectionTransport, projectId), idToken)
+                    } catch (e: Exception) {
+                        com.example.utils.CloudUserCreate.Result.Error(com.example.utils.CloudUserCreate.MSG_UNKNOWN)
+                    }
+                    withContext(Dispatchers.Main) {
+                        when (result) {
+                            is com.example.utils.CloudUserCreate.Result.Success -> onSuccess()
+                            is com.example.utils.CloudUserCreate.Result.Error -> {
+                                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                                onError(result.message)
+                            }
+                        }
+                    }
+                }
+            }
+            .addOnFailureListener {
+                onError(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED)
+            }
+    }
+
+    /** createStaffUser (callable). HTTP/yeniden deneme mantığı [CloudStaffClient]'tadır. */
+    private fun addUserViaCloud(
+        branchId: String,
+        ad: String,
+        kullaniciAdi: String,
+        sifre: String,
+        rol: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val finalBranchId = if (_userRole.value == Roles.MUDUR) _userBranchId.value else branchId
+        runCloudCall(onSuccess, onError) { client, idToken ->
+            client.createUser(idToken, kullaniciAdi, sifre, rol, ad, finalBranchId)
+        }
+    }
+
+    /** updateStaffPassword (callable). passwordUpdatedAt ve audit kaydını SUNUCU yazar. */
+    private fun updatePasswordViaCloud(
+        user: User,
+        newPassword: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        runCloudCall(onSuccess, onError) { client, idToken ->
+            client.updatePassword(idToken, user.uid, newPassword)
+        }
+    }
+
     fun deleteUser(uid: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         db.collection("users").document(uid).delete()
             .addOnSuccessListener { onSuccess() }
@@ -1681,6 +1761,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (newPassword.length < 6) {
             onError("Şifre en az 6 karakter olmalıdır.")
+            return
+        }
+
+        // Cloud Functions akışı (bayrak kapalıyken aşağıdaki WP akışı AYNEN çalışır).
+        if (com.example.utils.FeatureFlags.USE_CLOUD_USER_CREATE) {
+            updatePasswordViaCloud(user, newPassword, onSuccess, onError)
             return
         }
 
@@ -2201,7 +2287,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun getWaitersForBranch(branchId: String, onWaitersLoaded: (List<User>) -> Unit): ListenerRegistration {
         return db.collection("users")
             .whereEqualTo("branchId", branchId)
-            .whereEqualTo("rol", "garson")
+            .whereIn("rol", Roles.SHIFT_ROLES.toList())
             .addSnapshotListener { snapshot, error ->
                 if (error != null) { reportListenerError("waiters:$branchId", error, null); return@addSnapshotListener }
                 if (snapshot == null) return@addSnapshotListener

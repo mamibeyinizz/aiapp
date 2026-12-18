@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.LocationUtils
 import com.example.utils.ErrorUtils
+import com.example.utils.Roles
 import com.example.ui.theme.*
 import com.example.viewmodel.AppViewModel
 import kotlinx.coroutines.launch
@@ -117,6 +118,7 @@ fun BranchDetailScreen(
         when (userFilter) {
             "mudur" -> branchUsers.filter { it.rol == "mudur" }
             "garson" -> branchUsers.filter { it.rol == "garson" }
+            "saha" -> branchUsers.filter { it.rol in Roles.STATION_ROLES }
             "active" -> branchUsers.filter { it.aktif }
             "passive" -> branchUsers.filter { !it.aktif }
             else -> branchUsers
@@ -223,6 +225,7 @@ fun BranchDetailScreen(
                                         "all" to "Tümü (${branchUsers.size})",
                                         "mudur" to "Müdürler (${branchUsers.count { it.rol == "mudur" }})",
                                         "garson" to "Garsonlar (${branchUsers.count { it.rol == "garson" }})",
+                                        "saha" to "Mutfak/Bar/Komi (${branchUsers.count { it.rol in Roles.STATION_ROLES }})",
                                         "active" to "Aktif (${branchUsers.count { it.aktif }})",
                                         "passive" to "Pasif (${branchUsers.count { !it.aktif }})"
                                     )
@@ -311,7 +314,7 @@ fun BranchDetailScreen(
                                                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                                                         ) {
                                                             Text(
-                                                                text = if (u.rol == "mudur") "Müdür" else "Garson",
+                                                                text = Roles.label(u.rol),
                                                                 color = if (u.rol == "mudur") BrandGoldLight else BrandOffWhite,
                                                                 style = MaterialTheme.typography.bodySmall)
                                                         }
@@ -411,7 +414,7 @@ fun BranchDetailScreen(
 
                                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                                             // Password management for both Manager and Garson
-                                                            if (com.example.utils.FeatureFlags.PASSWORD_UPDATE_ENABLED && (u.rol == "mudur" || u.rol == "garson")) {
+                                                            if (com.example.utils.FeatureFlags.PASSWORD_UPDATE_ENABLED && u.rol in com.example.utils.Roles.ALL && u.rol != com.example.utils.Roles.ADMIN) {
                                                                 IconButton(
                                                                     onClick = {
                                                                         selectedUserForPassword = u
@@ -1213,6 +1216,8 @@ fun BranchDetailScreen(
 
     // Add User Dialog
     if (showAddUserDialog) {
+        val creatableRoles = Roles.creatableRoles(currentUserRole, com.example.utils.FeatureFlags.USE_CLOUD_USER_CREATE)
+        val effectiveRol = userRol.takeIf { it in creatableRoles } ?: creatableRoles.firstOrNull() ?: Roles.GARSON
         AlertDialog(
             onDismissRequest = {
                 ErrorUtils.safeUiAction(context) {
@@ -1226,44 +1231,12 @@ fun BranchDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Role Segmented selection (Müdür / Garson)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                ErrorUtils.safeUiAction(context) {
-                                    userRol = "mudur"
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (userRol == "mudur") BrandGreenHover else DarkSurface,
-                                contentColor = if (userRol == "mudur") BrandOffWhite else TextSecondary
-                            ),
-                            border = BorderStroke(1.dp, if (userRol == "mudur") BrandGold.copy(alpha = 0.6f) else BorderColor),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Müdür", style = MaterialTheme.typography.labelLarge)
-                        }
-                        Button(
-                            onClick = {
-                                ErrorUtils.safeUiAction(context) {
-                                    userRol = "garson"
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (userRol == "garson") BrandGreenHover else DarkSurface,
-                                contentColor = if (userRol == "garson") BrandOffWhite else TextSecondary
-                            ),
-                            border = BorderStroke(1.dp, if (userRol == "garson") BrandGold.copy(alpha = 0.6f) else BorderColor),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Garson", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
+                    // Rol seçici: yeni roller yalnızca USE_CLOUD_USER_CREATE açıkken görünür (Roles.creatableRoles).
+                    RolePicker(
+                        roles = creatableRoles,
+                        selected = effectiveRol,
+                        onSelect = { picked -> ErrorUtils.safeUiAction(context) { userRol = picked } }
+                    )
 
                     OutlinedTextField(
                         value = userAd,
@@ -1321,7 +1294,7 @@ fun BranchDetailScreen(
                                 ad = name,
                                 kullaniciAdi = username,
                                 sifre = password,
-                                rol = userRol,
+                                rol = effectiveRol,
                                 onSuccess = {
                                     showAddUserDialog = false
                                     Toast.makeText(context, "Kullanıcı başarıyla oluşturuldu.", Toast.LENGTH_SHORT).show()

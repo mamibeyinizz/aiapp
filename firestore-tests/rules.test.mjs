@@ -16,7 +16,7 @@ const T0 = Timestamp.fromMillis(Date.UTC(2026, 0, 1, 8));
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-qrservis',
-    firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') },
+    firestore: { rules: readFileSync(new URL(process.env.RULES_FILE ?? '../firestore.rules', import.meta.url), 'utf8') },
   });
 });
 after(async () => { await env.cleanup(); });

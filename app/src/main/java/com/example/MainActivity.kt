@@ -197,6 +197,9 @@ class MainActivity : ComponentActivity() {
                                     "garson" -> {
                                         WaiterMainScreen(viewModel = viewModel)
                                     }
+                                    "mutfak", "bar", "komi" -> {
+                                        StaffMainScreen(viewModel = viewModel)
+                                    }
                                     else -> {
                                         LoginScreen(viewModel = viewModel)
                                     }

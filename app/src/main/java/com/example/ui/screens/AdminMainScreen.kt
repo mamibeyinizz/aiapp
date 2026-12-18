@@ -677,6 +677,14 @@ fun EditUserDialog(
                 )
 
                 Text("Rol Seçimi:", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                if (user.rol in com.example.utils.Roles.STATION_ROLES) {
+                    // F1: yalnızca etiket. Mutfak/bar/komi rolü bu pencerede değiştirilmez; kayıt mevcut rolü korur.
+                    Text(
+                        "Mevcut rol: ${com.example.utils.Roles.label(user.rol)}",
+                        color = TextPrimary,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -790,17 +798,13 @@ fun UserPasswordDialog(
     val isMatch = newPassword.isNotEmpty() && newPassword == confirmPassword
     val isValid = isMinLength && isMatch
 
-    val roleTitle = when (user.rol) {
-        "mudur" -> "Müdür Hesabı"
-        "garson" -> "Garson Hesabı"
-        else -> "Kullanıcı Hesabı"
+    val roleTitle = if (user.rol in com.example.utils.Roles.ALL) {
+        com.example.utils.Roles.accountLabel(user.rol)
+    } else {
+        "Kullanıcı Hesabı"
     }
 
-    val roleBadge = when (user.rol) {
-        "mudur" -> "Müdür"
-        "garson" -> "Garson"
-        else -> "Personel"
-    }
+    val roleBadge = com.example.utils.Roles.label(user.rol)
 
     if (showConfirmModal) {
         AlertDialog(

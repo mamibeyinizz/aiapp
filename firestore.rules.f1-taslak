@@ -1,0 +1,478 @@
+rules_version = '2';
+// TASLAK (F1) — CANLIYA ALINMADI. Asıl dosya: firestore.rules. Tasarım: docs/F1_TASARIM.md
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ───────── Yardımcılar ─────────
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function hasProfile() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function myRole() {
+      return hasProfile() ? me().get('rol', '') : '';
+    }
+
+    function myBranch() {
+      return hasProfile() ? me().get('branchId', '') : '';
+    }
+
+    function isActiveUser() {
+      return hasProfile() && me().get('aktif', true) != false;
+    }
+
+    function isAdmin() {
+      return isActiveUser() && myRole() == 'admin';
+    }
+
+    function isManager() {
+      return isActiveUser() && myRole() == 'mudur';
+    }
+
+    function isWaiter() {
+      return isActiveUser() && myRole() == 'garson';
+    }
+
+    // MEVCUT anlam korunur: calls / shifts / audit_logs / users-okuma kuralları yalnızca bu üç rolü görür.
+    function isStaff() {
+      return isAdmin() || isManager() || isWaiter();
+    }
+
+    // ───────── F1: yeni roller ─────────
+    function isKitchen() {
+      return isActiveUser() && myRole() == 'mutfak';
+    }
+
+    function isBar() {
+      return isActiveUser() && myRole() == 'bar';
+    }
+
+    function isRunner() {
+      return isActiveUser() && myRole() == 'komi';
+    }
+
+    // Altı rolün tamamı (duyuru, şube, menü, masa, config okuması için).
+    function isAnyStaff() {
+      return isStaff() || isKitchen() || isBar() || isRunner();
+    }
+
+    // Müdürün kendi şubesinde yönetebildiği roller (müdür müdür oluşturamaz).
+    function managedRoles() {
+      return ['garson', 'mutfak', 'bar', 'komi'];
+    }
+
+    // Vardiya ve mola kullanan roller (KARAR 2): garson, mutfak, bar, komi. Mevcut shifts/breaks
+    // akışı ve alan adları (garsonUid/garsonAd) aynen korunur.
+    function isShiftUser() {
+      return isWaiter() || isKitchen() || isBar() || isRunner();
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // Alan değiştiyse yeni değeri sunucu zamanı olmalı (istemci saati kabul edilmez).
+    function timeOk(field) {
+      return !(field in changedKeys()) || request.resource.data[field] == request.time;
+    }
+
+    // Alan değiştiyse yeni değer null veya sunucu zamanı olmalı.
+    function timeOrNullOk(field) {
+      return !(field in changedKeys()) ||
+        request.resource.data[field] == null ||
+        request.resource.data[field] == request.time;
+    }
+
+    function shiftDoc(shiftId) {
+      return get(/databases/$(database)/documents/shifts/$(shiftId)).data;
+    }
+
+    function announcementDoc(announcementId) {
+      return get(/databases/$(database)/documents/announcements/$(announcementId)).data;
+    }
+
+    // Admin dışı personelin bir duyuruyu görebilmesi (şube veya kişi eşleşmesi).
+    function canSeeAnnouncement(a) {
+      return a.get('branchId', '') in [myBranch(), 'all'] ||
+        a.get('targetBranchId', '') in [myBranch(), 'all'] ||
+        a.get('targetType', '') == 'all_staff' ||
+        a.get('senderUid', '') == request.auth.uid ||
+        a.get('targetUserUid', '') == request.auth.uid ||
+        a.get('targetUserId', '') == request.auth.uid;
+    }
+
+    // Mola (molalar / breaks) erişimi: üst vardiyanın şubesi/sahibi ile sınırlı.
+    function canReadBreak(shiftId) {
+      return isAdmin() || ((isStaff() || isShiftUser()) && (
+        shiftDoc(shiftId).garsonUid == request.auth.uid ||
+        shiftDoc(shiftId).branchId == myBranch()
+      ));
+    }
+
+    function canCreateBreak(shiftId) {
+      return isAdmin() ||
+        (isManager() && shiftDoc(shiftId).branchId == myBranch()) ||
+        (isShiftUser() &&
+          shiftDoc(shiftId).garsonUid == request.auth.uid &&
+          shiftDoc(shiftId).durum == 'acik' &&
+          request.resource.data.get('startAt', null) == request.time &&
+          request.resource.data.get('baslangic', null) == request.time &&
+          request.resource.data.get('endAt', null) == null &&
+          request.resource.data.get('bitis', null) == null);
+    }
+
+    function canUpdateBreak(shiftId) {
+      return isAdmin() ||
+        (isManager() && shiftDoc(shiftId).branchId == myBranch()) ||
+        (isShiftUser() &&
+          shiftDoc(shiftId).garsonUid == request.auth.uid &&
+          shiftDoc(shiftId).durum == 'acik' &&
+          changedKeys().hasOnly(['bitis', 'endAt', 'sure', 'süre']) &&
+          timeOk('bitis') && timeOk('endAt'));
+    }
+
+    // ───────── users ─────────
+    // Kullanıcı oluşturma WordPress (Admin SDK) tarafından yapılır; istemci rol yazamaz.
+    match /users/{userId} {
+      allow read: if signedIn() && (
+        request.auth.uid == userId ||
+        isAdmin() ||
+        (isStaff() && resource.data.branchId == myBranch())
+      );
+
+      allow create: if isAdmin() || (isManager() &&
+        request.resource.data.rol in managedRoles() &&
+        request.resource.data.branchId == myBranch());
+
+      allow update: if signedIn() && (
+        // Kendi dokümanında yalnızca bu alanlar
+        (request.auth.uid == userId &&
+          changedKeys().hasOnly(['fcmToken', 'passwordUpdatedAt'])) ||
+        isAdmin() ||
+        // Müdür: kendi şubesindeki garson/mutfak/bar/komi'nin yalnızca bu alanları (rol değiştirilemez)
+        (isManager() &&
+          resource.data.branchId == myBranch() &&
+          resource.data.get('rol', '') in managedRoles() &&
+          request.resource.data.get('rol', '') == resource.data.get('rol', '') &&
+          request.resource.data.get('branchId', '') == resource.data.get('branchId', '') &&
+          changedKeys().hasOnly(['ad', 'aktif', 'passwordUpdatedAt']))
+      );
+
+      allow delete: if isAdmin() || (isManager() &&
+        resource.data.get('rol', '') in managedRoles() &&
+        resource.data.branchId == myBranch());
+    }
+
+    // ───────── branches ─────────
+    match /branches/{branchId} {
+      allow read: if isAdmin() || (isAnyStaff() && branchId == myBranch());
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isManager() &&
+        branchId == myBranch() &&
+        changedKeys().hasOnly(['locationCheckEnabled', 'lat', 'lng', 'radius', 'address'])
+      );
+
+      // Menü (F1, KARAR 2/e): yalnızca sunucu (Admin SDK: WP senkronu / Cloud Functions) yazar.
+      // Şubenin tüm rolleri okur; istemci YAZAMAZ (tükendi F6'da ayrı kural).
+      match /menu/{itemId} {
+        allow read: if isAdmin() || (isAnyStaff() && branchId == myBranch());
+        allow write: if false;
+      }
+    }
+
+    // Oran sınırı sayaçları (createStaffUser): yalnızca Cloud Functions (Admin SDK) kullanır.
+    // İstemciye tamamen kapalı: okuma da yazma da yok.
+    match /rate_limits/{uid} {
+      allow read, write: if false;
+    }
+
+    // ───────── tables ─────────
+    match /tables/{tableId} {
+      allow read: if isAdmin() || (isAnyStaff() && resource.data.branchId == myBranch());
+      allow create: if isAdmin() ||
+        (isManager() && request.resource.data.branchId == myBranch());
+      allow update: if false;
+      allow delete: if isAdmin() ||
+        (isManager() && resource.data.branchId == myBranch());
+    }
+
+    // ───────── calls ─────────
+    // Uygulama yapılandırması (ör. config/app.adminSiteUrl). Aktif personel okur, yalnızca admin yazar.
+    match /config/{docId} {
+      allow read: if isAnyStaff();
+      allow write: if isAdmin();
+    }
+
+    match /calls/{callId} {
+      allow read: if signedIn() && (
+        isAdmin() ||
+        (isStaff() && resource.data.branchId == myBranch())
+      );
+
+      // Çağrıları WordPress (Admin SDK) oluşturur; istemci oluşturamaz.
+      allow create: if false;
+
+      // İstemci (Android) yalnızca bekleyen çağrıyı onaylar veya (sipariş ise) iptal eder.
+      // Sonraki durumları (hazirlaniyor/serviste/tamamlandi) WordPress Admin SDK ile yazar.
+      allow update: if signedIn() && (isAdmin() ||
+        (isStaff() && resource.data.branchId == myBranch())) && (
+        // Onay
+        (resource.data.durum == 'bekliyor' &&
+          request.resource.data.durum == 'onaylandi' &&
+          request.resource.data.onaylayanUid == request.auth.uid &&
+          changedKeys().hasOnly(['durum', 'onaylayanUid', 'onaylayanAd', 'onaylandiAt']) &&
+          timeOk('onaylandiAt')) ||
+        // İptal (yalnızca sipariş çağrıları)
+        (resource.data.durum == 'bekliyor' &&
+          resource.data.tip == 'siparis' &&
+          request.resource.data.durum == 'iptal' &&
+          changedKeys().hasOnly(['durum', 'iptalNedeni', 'iptalEdenAd', 'iptalAt']) &&
+          timeOk('iptalAt'))
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ───────── shifts ─────────
+    // Müdür yalnızca kendi şubesinin vardiyalarını okur. Uygulamadaki garsonUid
+    // sorguları müdür için branchId filtresi de içerir (AppViewModel.listenGarsonShiftsWithBreaks).
+    match /shifts/{shiftId} {
+      allow read: if isAdmin() ||
+        (isManager() && (resource.data.branchId == myBranch() ||
+                         resource.data.garsonUid == request.auth.uid)) ||
+        (isShiftUser() && (resource.data.garsonUid == request.auth.uid ||
+                        resource.data.branchId == myBranch()));
+
+      allow create: if isShiftUser() &&
+        request.resource.data.garsonUid == request.auth.uid &&
+        request.resource.data.branchId == myBranch() &&
+        request.resource.data.durum == 'acik' &&
+        request.resource.data.get('startAt', null) == request.time &&
+        request.resource.data.get('baslangic', null) == request.time &&
+        request.resource.data.get('endAt', null) == null &&
+        request.resource.data.get('bitis', null) == null &&
+        request.resource.data.get('molada', false) == false;
+
+      allow update: if isAdmin() ||
+        // Müdür: kendi şubesindeki vardiya; sahiplik ve şube değişemez
+        (isManager() &&
+          resource.data.branchId == myBranch() &&
+          request.resource.data.garsonUid == resource.data.garsonUid &&
+          request.resource.data.branchId == resource.data.branchId) ||
+        // Garson: yalnızca kendi AÇIK vardiyasında mola/kapatma alanları, sunucu saatiyle
+        (isShiftUser() &&
+          resource.data.garsonUid == request.auth.uid &&
+          resource.data.durum == 'acik' &&
+          changedKeys().hasOnly(['molada', 'molaBaslangic', 'bitis', 'endAt', 'durum']) &&
+          request.resource.data.durum in ['acik', 'kapali'] &&
+          request.resource.data.get('molada', false) is bool &&
+          timeOrNullOk('molaBaslangic') &&
+          timeOk('bitis') && timeOk('endAt'));
+
+      allow delete: if isAdmin();
+
+      match /molalar/{breakId} {
+        allow read: if canReadBreak(shiftId);
+        allow create: if canCreateBreak(shiftId);
+        allow update: if canUpdateBreak(shiftId);
+        allow delete: if isAdmin();
+      }
+
+      // Eski veri uyumluluğu
+      match /breaks/{breakId} {
+        allow read: if canReadBreak(shiftId);
+        allow create: if canCreateBreak(shiftId);
+        allow update: if canUpdateBreak(shiftId);
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ───────── announcements ─────────
+    match /announcements/{announcementId} {
+      // 'all' / 'branch' hedef tipleri artık tek başına yetmez; şube eşleşmesi gerekir.
+      allow get: if isAdmin() || (isAnyStaff() && canSeeAnnouncement(resource.data));
+
+      // Sorgular branchId in [myBranch, 'all'] + active == true, ya da
+      // targetUserUid/targetUserId/senderUid == uid filtresi kullanmalı.
+      allow list: if isAdmin() || (isAnyStaff() && (
+        resource.data.get('targetUserUid', '') == request.auth.uid ||
+        resource.data.get('targetUserId', '') == request.auth.uid ||
+        resource.data.get('senderUid', '') == request.auth.uid ||
+        (resource.data.branchId in [myBranch(), 'all'] && resource.data.active == true)
+      ));
+
+      allow create: if signedIn() &&
+        request.resource.data.senderUid == request.auth.uid &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() > 0 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.branchId is string &&
+        (
+          isAdmin() ||
+          (
+            isManager() &&
+            request.resource.data.branchId == myBranch() &&
+            request.resource.data.get('targetBranchId', myBranch()) == myBranch() &&
+            request.resource.data.get('targetType', '') != 'all_staff'
+          )
+        );
+
+      allow update: if isAdmin() ||
+        // Gönderen: yalnızca metin ve aktiflik; şube/hedef değiştiremez
+        (isStaff() &&
+          resource.data.senderUid == request.auth.uid &&
+          changedKeys().hasOnly(['title', 'message', 'active'])) ||
+        // Okundu: yalnızca kendi uid'ini ekleyebilir (silme/başkasını ekleme yok)
+        (isAnyStaff() &&
+          canSeeAnnouncement(resource.data) &&
+          changedKeys().hasOnly(['readUids']) &&
+          (
+            request.resource.data.readUids == resource.data.get('readUids', []) ||
+            (
+              !(request.auth.uid in resource.data.get('readUids', [])) &&
+              request.resource.data.readUids.hasAll(resource.data.get('readUids', [])) &&
+              request.resource.data.readUids.size() == resource.data.get('readUids', []).size() + 1 &&
+              request.auth.uid in request.resource.data.readUids
+            )
+          ));
+
+      allow delete: if isAdmin() ||
+        (isStaff() && resource.data.senderUid == request.auth.uid);
+
+      match /reads/{uid} {
+        allow read: if isAdmin() ||
+          (isAnyStaff() && canSeeAnnouncement(announcementDoc(announcementId)));
+        allow write: if isAnyStaff() && request.auth.uid == uid &&
+          (isAdmin() || canSeeAnnouncement(announcementDoc(announcementId)));
+      }
+    }
+
+    // ═════════ F1: menü, sipariş, fiş (TASLAK — canlıya alınmadı) ═════════
+
+    function shortStr(v, maxLen) {
+      return v is string && v.size() <= maxLen;
+    }
+
+    function nonEmptyStr(v, maxLen) {
+      return v is string && v.size() > 0 && v.size() <= maxLen;
+    }
+
+    // ───────── orders ─────────
+    // KARAR 1: sipariş ve fişler İSTEMCİDEN OLUŞTURULAMAZ. F2'de `createOrder` Cloud Function'ı (Admin SDK)
+    // doğrulayıp tek batch'te yazar (adet 1..50, kalem sayısı, fiyat menüden, masa tables'tan, orderId
+    // idempotent). İstemci yalnızca okur ve aşağıdaki geçişleri yapar. Komi orders OKUYAMAZ (KARAR 11).
+    // Kapanış ('kapandi', "hesap ödendi") F7'de eklenecek; F1'de yalnızca iptal vardır.
+    match /orders/{orderId} {
+      allow read: if isAdmin() ||
+        ((isWaiter() || isManager()) && resource.data.branchId == myBranch());
+
+      allow create: if false;
+
+      // Yalnızca ileri geçiş: acik → iptal (müdür/admin).
+      allow update: if resource.data.durum == 'acik' &&
+        (isManager() || isAdmin()) &&
+        (isAdmin() || resource.data.branchId == myBranch()) &&
+        request.resource.data.durum == 'iptal' &&
+        changedKeys().hasOnly(['durum', 'iptalAt', 'iptalEdenUid', 'iptalNedeni']) &&
+        request.resource.data.iptalAt == request.time &&
+        request.resource.data.iptalEdenUid == request.auth.uid &&
+        shortStr(request.resource.data.get('iptalNedeni', ''), 200);
+
+      allow delete: if false;
+    }
+
+    // ───────── tickets (istasyon fişleri) ─────────
+    // ticketId = orderId + '_' + istasyon (createOrder üretir). İstemci OLUŞTURAMAZ (KARAR 1).
+    // Durum: yeni → hazirlaniyor → hazir → teslim; bar'da yeni → hazir doğrudan geçer (KARAR 6),
+    // mutfakta hazirlaniyor zorunlu. iptal: yeni'de garson/müdür/admin, hazirlaniyor/hazir'da
+    // yalnızca müdür/admin. Geri geçiş yok. Her geçişte işlemi yapanın uid'si kaydedilir.
+    // İstasyon geçişini istasyon rolü, ayrıca müdür (kendi şubesi) ve admin onun adına yapabilir (KARAR 5).
+    function isStationOf(ist) {
+      return isAdmin() || isManager() ||
+        (isActiveUser() && ist in ['mutfak', 'bar'] && myRole() == ist);
+    }
+
+    function canReadTicket(t) {
+      return isAdmin() || (t.branchId == myBranch() && (
+        // Garson şubenin tüm fişlerini okuyabilir (KARAR 7: her 'yeni' fişi iptal eder); uygulamadaki
+        // dinleyici yalnızca kendi fişleri (olusturanUid) ile açılır (KARAR 10). Komi/müdür: şubenin tamamı.
+        isWaiter() || isManager() || isRunner() ||
+        ((isKitchen() || isBar()) && t.istasyon == myRole())
+      ));
+    }
+
+    function actorOk(uidField, adField) {
+      return request.resource.data.get(uidField, '') == request.auth.uid &&
+        nonEmptyStr(request.resource.data.get(adField, ''), 80);
+    }
+
+    match /tickets/{ticketId} {
+      allow read: if canReadTicket(resource.data);
+
+      allow create: if false;
+
+      allow update: if canReadTicket(resource.data) && (
+        // yeni → hazirlaniyor (yalnızca kendi istasyonu)
+        (resource.data.durum == 'yeni' && request.resource.data.durum == 'hazirlaniyor' &&
+          isStationOf(resource.data.istasyon) &&
+          changedKeys().hasOnly(['durum', 'hazirlaniyorAt', 'hazirlayanUid', 'hazirlayanAd']) &&
+          request.resource.data.hazirlaniyorAt == request.time &&
+          actorOk('hazirlayanUid', 'hazirlayanAd')) ||
+        // yeni → hazir: YALNIZCA bar fişleri (KARAR 6). Mutfakta hazirlaniyor adımı zorunlu.
+        (resource.data.durum == 'yeni' && request.resource.data.durum == 'hazir' &&
+          resource.data.istasyon == 'bar' && isStationOf('bar') &&
+          changedKeys().hasOnly(['durum', 'hazirAt', 'hazirEdenUid', 'hazirEdenAd']) &&
+          request.resource.data.hazirAt == request.time &&
+          actorOk('hazirEdenUid', 'hazirEdenAd')) ||
+        // hazirlaniyor → hazir (yalnızca kendi istasyonu)
+        (resource.data.durum == 'hazirlaniyor' && request.resource.data.durum == 'hazir' &&
+          isStationOf(resource.data.istasyon) &&
+          changedKeys().hasOnly(['durum', 'hazirAt', 'hazirEdenUid', 'hazirEdenAd']) &&
+          request.resource.data.hazirAt == request.time &&
+          actorOk('hazirEdenUid', 'hazirEdenAd')) ||
+        // hazir → teslim (komi, garson, müdür, admin)
+        (resource.data.durum == 'hazir' && request.resource.data.durum == 'teslim' &&
+          (isRunner() || isWaiter() || isManager() || isAdmin()) &&
+          changedKeys().hasOnly(['durum', 'teslimAt', 'teslimEdenUid', 'teslimEdenAd']) &&
+          request.resource.data.teslimAt == request.time &&
+          actorOk('teslimEdenUid', 'teslimEdenAd')) ||
+        // iptal
+        (request.resource.data.durum == 'iptal' &&
+          ((resource.data.durum == 'yeni' && (isWaiter() || isManager() || isAdmin())) ||
+           (resource.data.durum in ['hazirlaniyor', 'hazir'] && (isManager() || isAdmin()))) &&
+          changedKeys().hasOnly(['durum', 'iptalAt', 'iptalEdenUid', 'iptalEdenAd', 'iptalNedeni']) &&
+          request.resource.data.iptalAt == request.time &&
+          actorOk('iptalEdenUid', 'iptalEdenAd') &&
+          shortStr(request.resource.data.get('iptalNedeni', ''), 200))
+      );
+
+      allow delete: if false;
+    }
+
+    // ───────── audit_logs ─────────
+    match /audit_logs/{logId} {
+      allow read: if isAdmin() ||
+        (isManager() && resource.data.branchId == myBranch());
+      allow create: if isStaff() &&
+        request.resource.data.actorUid == request.auth.uid &&
+        (isAdmin() || request.resource.data.branchId == myBranch()) &&
+        request.resource.data.get('createdAt', null) == request.time;
+      allow update, delete: if false;
+    }
+
+    // ───────── daily_tasks (uygulamada kullanılmıyor) ─────────
+    match /daily_tasks/{taskId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

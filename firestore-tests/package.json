@@ -2,7 +2,8 @@
   "name": "qrservis-firestore-rules-tests",
   "private": true,
   "scripts": {
-    "test": "firebase --config ../firebase.json emulators:exec --only firestore --project demo-qrservis \"node --test --test-concurrency=1 rules.test.mjs queries.test.mjs\""
+    "test": "firebase --config ../firebase.json emulators:exec --only firestore --project demo-qrservis \"node --test --test-concurrency=1 rules.test.mjs queries.test.mjs\"",
+    "test:f1": "firebase --config ../firebase.json emulators:exec --only firestore --project demo-qrservis \"RULES_FILE=../firestore.rules.f1-taslak node --test --test-concurrency=1 rules.test.mjs queries.test.mjs f1.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",
