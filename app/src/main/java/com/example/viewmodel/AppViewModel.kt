@@ -326,9 +326,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _activeShift.value = null
             return
         }
-        // Vardiya yalnızca garsona özgü (müdür/admin vardiya açmaz). Müdür için bu sorgu
-        // branchId filtresi taşımaz; gereksiz okuma ve izin hatası olmasın diye açılmaz.
-        if (_userRole.value != Roles.GARSON) {
+        // Vardiya yalnızca saha rollerine özgü (garson, mutfak, bar, komi); müdür/admin vardiya açmaz.
+        // Müdür için bu sorgu branchId filtresi taşımaz; gereksiz okuma ve izin hatası olmasın diye açılmaz.
+        if (!Roles.isShiftRole(_userRole.value)) {
             shiftListenerRegistration?.remove()
             shiftListenerRegistration = null
             _activeShift.value = null
@@ -654,7 +654,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // Listen to waiters
             val waitersListener = db.collection("users")
                 .whereEqualTo("branchId", branchId)
-                .whereEqualTo("rol", "garson")
+                .whereIn("rol", Roles.SHIFT_ROLES.toList())
                 .addSnapshotListener { snapshots, error ->
                     if (error != null) { reportListenerError("role", error, { setupListenersForRole(role, branchId) }); return@addSnapshotListener }
                     if (snapshots == null) return@addSnapshotListener
@@ -680,6 +680,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else if (role == "garson") {
             // Listen to active calls and announcements
             startCallsListener(branchId)
+            startAnnouncementsListener(branchId)
+        } else if (role in Roles.STATION_ROLES) {
+            // Mutfak/bar/komi: çağrıları GÖRMEZ (kurallar reddeder); yalnızca duyurular.
             startAnnouncementsListener(branchId)
         }
     }
@@ -1521,6 +1524,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        // Cloud Functions akışı (bayrak kapalıyken aşağıdaki WP akışı AYNEN çalışır).
+        if (com.example.utils.FeatureFlags.USE_CLOUD_USER_CREATE) {
+            addUserViaCloud(branchId, ad, kullaniciAdi, sifre, rol, onSuccess, onError)
+            return
+        }
+
         val currentUser = FirebaseAuth.getInstance().currentUser
         if (currentUser == null) {
             onError("Oturum bulunamadı")
@@ -1644,6 +1653,113 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val errMsg = err.localizedMessage?.takeIf { it.isNotBlank() } ?: ErrorUtils.parseError(err, "Oturum bulunamadı")
                 Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
                 onError(errMsg)
+            }
+    }
+
+    /**
+     * createStaffUser (callable) — doğrudan HTTPS, yeni bağımlılık yok.
+     * Yeniden deneme YALNIZCA bağlantı kurulamadığında (istek sunucuya gitmedi); yanıt alındıktan sonra
+     * (5xx dahil) ya da yazma/okuma aşamasında hata olursa denenmez: aynı istek iki kez işlenmesin.
+     */
+    private fun addUserViaCloud(
+        branchId: String,
+        ad: String,
+        kullaniciAdi: String,
+        sifre: String,
+        rol: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val currentUser = FirebaseAuth.getInstance().currentUser
+        if (currentUser == null) {
+            onError(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED)
+            return
+        }
+        val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId
+        if (projectId.isNullOrBlank()) {
+            onError(com.example.utils.CloudUserCreate.MSG_NOT_FOUND)
+            return
+        }
+        currentUser.getIdToken(false)
+            .addOnSuccessListener { tokenResult ->
+                val idToken = tokenResult.token
+                if (idToken.isNullOrEmpty()) {
+                    onError(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED)
+                    return@addOnSuccessListener
+                }
+                val finalBranchId = if (_userRole.value == Roles.MUDUR) _userBranchId.value else branchId
+                viewModelScope.launch(Dispatchers.IO) {
+                    val result: com.example.utils.CloudUserCreate.Result = try {
+                        val body = JSONObject().put(
+                            "data",
+                            JSONObject().apply {
+                                put("kullaniciAdi", kullaniciAdi.trim().lowercase())
+                                put("sifre", sifre)
+                                put("rol", rol)
+                                put("ad", ad.trim())
+                                put("branchId", finalBranchId)
+                            }
+                        ).toString().toByteArray(Charsets.UTF_8)
+                        val url = URL(com.example.utils.CloudUserCreate.endpoint(projectId))
+                        val outcome = com.example.utils.retrying(
+                            maxRetries = com.example.utils.AdminSite.MAX_RETRIES,
+                            delayMs = { com.example.utils.AdminSite.retryDelayMs(it) },
+                            sleep = { Thread.sleep(it) }
+                        ) {
+                            val conn = try {
+                                (url.openConnection() as HttpURLConnection).apply {
+                                    requestMethod = "POST"
+                                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                                    setRequestProperty("Authorization", "Bearer $idToken")
+                                    doOutput = true
+                                    doInput = true
+                                    connectTimeout = 15000
+                                    readTimeout = 30000
+                                    connect() // yalnızca bu aşama denenir
+                                }
+                            } catch (e: java.io.IOException) {
+                                return@retrying if (com.example.utils.AdminSite.isConnectPhaseRetryable(e)) {
+                                    com.example.utils.Attempt.Transient(CreateUserOutcome.ConnectFailure(e))
+                                } else {
+                                    com.example.utils.Attempt.Final(CreateUserOutcome.Failure(e))
+                                }
+                            }
+                            try {
+                                conn.outputStream.use { it.write(body) }
+                                val code = conn.responseCode
+                                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                                val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                                // Yanıt alındı: 5xx dahil ASLA tekrar denenmez (istek işlenmiş olabilir).
+                                com.example.utils.Attempt.Final(CreateUserOutcome.Response(code, text))
+                            } catch (e: java.io.IOException) {
+                                com.example.utils.Attempt.Final(CreateUserOutcome.Failure(e))
+                            } finally {
+                                conn.disconnect()
+                            }
+                        }
+                        when (outcome) {
+                            is CreateUserOutcome.Response ->
+                                com.example.utils.CloudUserCreate.parseResponse(outcome.code, outcome.body)
+                            else -> com.example.utils.CloudUserCreate.Result.Error(
+                                com.example.utils.CloudUserCreate.networkErrorMessage()
+                            )
+                        }
+                    } catch (e: Exception) {
+                        com.example.utils.CloudUserCreate.Result.Error(com.example.utils.CloudUserCreate.MSG_UNKNOWN)
+                    }
+                    withContext(Dispatchers.Main) {
+                        when (result) {
+                            is com.example.utils.CloudUserCreate.Result.Success -> onSuccess()
+                            is com.example.utils.CloudUserCreate.Result.Error -> {
+                                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                                onError(result.message)
+                            }
+                        }
+                    }
+                }
+            }
+            .addOnFailureListener {
+                onError(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED)
             }
     }
 
@@ -2201,7 +2317,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun getWaitersForBranch(branchId: String, onWaitersLoaded: (List<User>) -> Unit): ListenerRegistration {
         return db.collection("users")
             .whereEqualTo("branchId", branchId)
-            .whereEqualTo("rol", "garson")
+            .whereIn("rol", Roles.SHIFT_ROLES.toList())
             .addSnapshotListener { snapshot, error ->
                 if (error != null) { reportListenerError("waiters:$branchId", error, null); return@addSnapshotListener }
                 if (snapshot == null) return@addSnapshotListener

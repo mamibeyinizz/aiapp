@@ -10,4 +10,12 @@ object FeatureFlags {
      * `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
      */
     val PASSWORD_UPDATE_ENABLED: Boolean = false
+
+    /**
+     * Kullanıcı Ekle: true → Cloud Functions `createStaffUser` (europe-west1); false → mevcut WordPress
+     * create-user akışı AYNEN. Yeni roller (mutfak/bar/komi) yalnızca true iken seçicide görünür.
+     * Neden kapalı: fonksiyon henüz deploy edilmedi (F1 yalnızca emülatörde test edildi).
+     * `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
+     */
+    val USE_CLOUD_USER_CREATE: Boolean = false
 }

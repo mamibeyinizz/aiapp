@@ -882,6 +882,7 @@ fun WaiterProfileTab(
 ) {
     val userAd by viewModel.userAd.collectAsStateWithLifecycle()
     val userKullaniciAdi by viewModel.userKullaniciAdi.collectAsStateWithLifecycle()
+    val userRole by viewModel.userRole.collectAsStateWithLifecycle()
     val currentBranch by viewModel.currentBranch.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
     val currentUserId = remember { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: "" }
@@ -995,7 +996,7 @@ fun WaiterProfileTab(
 
                 Column {
                     Text(
-                        text = userAd.ifEmpty { "Garson" },
+                        text = userAd.ifEmpty { com.example.utils.Roles.label(userRole) },
                         color = TextPrimary,
                         style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -1011,7 +1012,7 @@ fun WaiterProfileTab(
                             border = BorderStroke(1.dp, StatusGreen.copy(alpha = 0.35f))
                         ) {
                             Text(
-                                text = "Garson",
+                                text = com.example.utils.Roles.label(userRole),
                                 color = StatusGreen,
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)

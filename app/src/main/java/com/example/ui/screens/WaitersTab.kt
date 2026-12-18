@@ -38,6 +38,11 @@ fun WaitersTab(viewModel: AppViewModel) {
     var waiterToDelete by remember { mutableStateOf<User?>(null) }
 
     var waiterAd by remember { mutableStateOf("") }
+    var waiterRol by remember { mutableStateOf(com.example.utils.Roles.GARSON) }
+    // Bayrak kapalıyken yalnızca garson (eski davranış); açıkken garson/mutfak/bar/komi. Müdür/admin seçilemez.
+    val creatableRoles = com.example.utils.Roles.creatableRoles(
+        com.example.utils.Roles.MUDUR, com.example.utils.FeatureFlags.USE_CLOUD_USER_CREATE
+    ).filter { it != com.example.utils.Roles.MUDUR }
     var waiterUsername by remember { mutableStateOf("") }
     var waiterSifre by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -222,6 +227,9 @@ fun WaitersTab(viewModel: AppViewModel) {
             title = { Text("Garson Ekle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (creatableRoles.size > 1) {
+                        RolePicker(roles = creatableRoles, selected = waiterRol, onSelect = { waiterRol = it })
+                    }
                     OutlinedTextField(
                         value = waiterAd,
                         onValueChange = { waiterAd = it },
@@ -277,7 +285,7 @@ fun WaitersTab(viewModel: AppViewModel) {
                                     ad = trimmedAd,
                                     kullaniciAdi = trimmedUser,
                                     sifre = trimmedPass,
-                                    rol = "garson",
+                                    rol = waiterRol.takeIf { it in creatableRoles } ?: com.example.utils.Roles.GARSON,
                                     onSuccess = {
                                         showAddDialog = false
                                         Toast.makeText(context, "Garson başarıyla oluşturuldu.", Toast.LENGTH_SHORT).show()

@@ -1,0 +1,220 @@
+// createStaffUser çekirdeği — Auth + Firestore EMÜLATÖRÜ (demo-qrservis). Canlı Firebase'e bağlanmaz.
+import { test, beforeEach, before } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import {
+  createStaffUserCore, ROLES, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS, EMAIL_DOMAIN,
+  type CreateStaffUserInput, type Deps,
+} from "../src/staffUser";
+
+const PROJECT = "demo-qrservis";
+const fsHost = process.env.FIRESTORE_EMULATOR_HOST;
+const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+
+before(() => {
+  assert.ok(fsHost && authHost, "Emülatör ortam değişkenleri yok: npm test ile çalıştırın (canlıya bağlanmaz).");
+  assert.ok(PROJECT.startsWith("demo-"));
+  initializeApp({ projectId: PROJECT });
+});
+
+const auth = () => getAuth();
+const db = () => getFirestore();
+const deps = (extra: Partial<Deps> = {}): Deps => ({ auth: auth(), db: db(), ...extra });
+
+beforeEach(async () => {
+  await fetch(`http://${fsHost}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: "DELETE" });
+  await fetch(`http://${authHost}/emulator/v1/projects/${PROJECT}/accounts`, { method: "DELETE" });
+  const d = db();
+  await d.collection("branches").doc("b1").set({ ad: "Şube 1" });
+  await d.collection("branches").doc("b2").set({ ad: "Şube 2" });
+  await d.collection("users").doc("admin").set({ rol: "admin", branchId: "", ad: "Yönetici", kullaniciAdi: "admin", aktif: true });
+  await d.collection("users").doc("m1").set({ rol: "mudur", branchId: "b1", ad: "Müdür 1", kullaniciAdi: "mudur1", aktif: true });
+  await d.collection("users").doc("g1").set({ rol: "garson", branchId: "b1", ad: "Garson 1", kullaniciAdi: "garson1", aktif: true });
+  await d.collection("users").doc("k1").set({ rol: "mutfak", branchId: "b1", ad: "Mutfak 1", kullaniciAdi: "mutfak1", aktif: true });
+  await d.collection("users").doc("mpasif").set({ rol: "mudur", branchId: "b1", ad: "Pasif", kullaniciAdi: "mpasif", aktif: false });
+});
+
+const input = (o: CreateStaffUserInput = {}): CreateStaffUserInput => ({
+  kullaniciAdi: "yeni.kisi", sifre: "sifre123", rol: "garson", ad: "Yeni Kişi", branchId: "b1", ...o,
+});
+
+async function rejects(p: Promise<unknown>, code: string) {
+  await assert.rejects(p, (e: { code?: string }) => {
+    assert.equal(e.code, code);
+    return true;
+  });
+}
+
+async function authCount(): Promise<number> {
+  return (await auth().listUsers()).users.length;
+}
+
+// ───────── yetki ─────────
+test("oturumsuz çağrı reddedilir (unauthenticated)", async () => {
+  await rejects(createStaffUserCore(deps(), undefined, input()), "unauthenticated");
+});
+
+test("garson / mutfak / pasif müdür / profilsiz kullanıcı çağıramaz (permission-denied)", async () => {
+  for (const uid of ["g1", "k1", "mpasif", "yok"]) {
+    await rejects(createStaffUserCore(deps(), uid, input()), "permission-denied");
+  }
+  assert.equal(await authCount(), 0);
+});
+
+test("müdür kendi şubesinde garson/mutfak/bar/komi oluşturur; doküman, Auth ve audit kaydı yazılır", async () => {
+  for (const rol of ["garson", "mutfak", "bar", "komi"]) {
+    const r = await createStaffUserCore(deps(), "m1", input({ kullaniciAdi: `u.${rol}`, rol, branchId: undefined }));
+    assert.equal(r.success, true);
+    assert.equal(r.branchId, "b1");
+    const u = (await db().collection("users").doc(r.uid).get()).data()!;
+    assert.equal(u.rol, rol);
+    assert.equal(u.branchId, "b1");
+    const au = await auth().getUser(r.uid);
+    assert.equal(au.email, `u.${rol}@${EMAIL_DOMAIN}`);
+  }
+  const logs = await db().collection("audit_logs").where("branchId", "==", "b1").get();
+  assert.equal(logs.size, 4);
+  const l = logs.docs[0].data();
+  assert.equal(l.actorUid, "m1");
+  assert.equal(l.actorName, "Müdür 1");
+  assert.equal(l.action, "Personel Eklendi");
+  assert.ok(l.createdAt instanceof Timestamp);
+});
+
+test("müdür: müdür/admin oluşturamaz, başka şubeye oluşturamaz", async () => {
+  await rejects(createStaffUserCore(deps(), "m1", input({ rol: "mudur" })), "permission-denied");
+  await rejects(createStaffUserCore(deps(), "m1", input({ rol: "admin" })), "permission-denied");
+  await rejects(createStaffUserCore(deps(), "m1", input({ branchId: "b2" })), "permission-denied");
+  await rejects(createStaffUserCore(deps(), "m1", input({ rol: "yonetici" })), "permission-denied");
+  assert.equal(await authCount(), 0);
+  assert.equal((await db().collection("audit_logs").get()).size, 0);
+});
+
+test("admin her şubede müdür dahil tüm rolleri oluşturur; admin hesabı oluşturamaz; şube yoksa not-found", async () => {
+  const r = await createStaffUserCore(deps(), "admin", input({ kullaniciAdi: "mudur.b2", rol: "mudur", branchId: "b2" }));
+  assert.equal(r.branchId, "b2");
+  assert.equal((await db().collection("users").doc(r.uid).get()).data()!.rol, "mudur");
+  await createStaffUserCore(deps(), "admin", input({ kullaniciAdi: "bar.b2", rol: "bar", branchId: "b2" }));
+  await rejects(createStaffUserCore(deps(), "admin", input({ rol: "admin" })), "invalid-argument");
+  await rejects(createStaffUserCore(deps(), "admin", input({ branchId: "yok" })), "not-found");
+  await rejects(createStaffUserCore(deps(), "admin", input({ branchId: "" })), "invalid-argument");
+});
+
+// ───────── doğrulama ─────────
+test("geçersiz kullanıcı adı / şifre / ad reddedilir (invalid-argument)", async () => {
+  for (const bad of ["ab", "a b c", "Ça", "x".repeat(33), "a@b.c", ""]) {
+    await rejects(createStaffUserCore(deps(), "m1", input({ kullaniciAdi: bad })), "invalid-argument");
+  }
+  await rejects(createStaffUserCore(deps(), "m1", input({ sifre: "12345" })), "invalid-argument");
+  await rejects(createStaffUserCore(deps(), "m1", input({ sifre: 123456 })), "invalid-argument");
+  await rejects(createStaffUserCore(deps(), "m1", input({ ad: "   " })), "invalid-argument");
+  assert.equal(await authCount(), 0);
+});
+
+// ───────── (b) küçük harf + trim ─────────
+test("kullanıcı adı kırpılır ve küçük harfe çevrilir; farklı büyük/küçük yazım çakışır (already-exists)", async () => {
+  const r = await createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "  Ali.Veli  " }));
+  assert.equal(r.kullaniciAdi, "ali.veli");
+  assert.equal((await auth().getUser(r.uid)).email, `ali.veli@${EMAIL_DOMAIN}`);
+  assert.equal((await db().collection("users").doc(r.uid).get()).data()!.kullaniciAdi, "ali.veli");
+  await rejects(createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "ALI.VELI" })), "already-exists");
+  await rejects(createStaffUserCore(deps(), "m1", input({ kullaniciAdi: " ali.veli" })), "already-exists");
+  assert.equal(await authCount(), 1);
+});
+
+// ───────── (d) pasif kullanıcının adı ─────────
+test("müdür, devre dışı (aktif=false) kullanıcının adıyla yeni hesap açamaz (already-exists)", async () => {
+  // Hem Firestore'da pasif doküman hem Auth hesabı olan durum
+  const old = await createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "eski.garson" }));
+  await db().collection("users").doc(old.uid).update({ aktif: false });
+  await rejects(createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "eski.garson", rol: "mutfak" })), "already-exists");
+  // Yalnızca pasif Firestore dokümanı kalmış (Auth hesabı silinmiş) durumu
+  await db().collection("users").doc("hayalet").set({ rol: "garson", branchId: "b1", ad: "H", kullaniciAdi: "hayalet", aktif: false });
+  await rejects(createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "hayalet" })), "already-exists");
+  // Yalnızca Auth hesabı kalmış (doküman yok) durumu
+  await auth().createUser({ email: `sadece.auth@${EMAIL_DOMAIN}`, password: "sifre123" });
+  await rejects(createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "sadece.auth" })), "already-exists");
+});
+
+// ───────── geri alma ─────────
+test("Firestore batch başarısız olursa Auth kullanıcısı silinir ve doküman/audit kalmaz", async () => {
+  const real = db();
+  const failing = new Proxy(real, {
+    get(target, prop, recv) {
+      if (prop === "batch") {
+        return () => {
+          const b = target.batch();
+          return new Proxy(b, {
+            get(bt, bp) {
+              if (bp === "commit") return async () => { throw new Error("yazma hatası (test)"); };
+              const v = Reflect.get(bt, bp, bt);
+              return typeof v === "function" ? v.bind(bt) : v;
+            },
+          });
+        };
+      }
+      const v = Reflect.get(target, prop, recv);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+  await rejects(createStaffUserCore({ auth: auth(), db: failing as typeof real }, "m1", input({ kullaniciAdi: "geri.al" })), "internal");
+  assert.equal(await authCount(), 0, "Auth kullanıcısı geri silinmeli");
+  const found = await real.collection("users").where("kullaniciAdi", "==", "geri.al").get();
+  assert.ok(found.empty);
+  assert.equal((await real.collection("audit_logs").get()).size, 0);
+  // Aynı ad sonra yine oluşturulabilir
+  await createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "geri.al" }));
+});
+
+// ───────── oran sınırı ─────────
+test(`oran sınırı: ${RATE_LIMIT_MAX} deneme sonrası resource-exhausted; rate_limits/{uid} sayacı; pencere sonunda sıfırlanır`, async () => {
+  let t = 1_700_000_000_000;
+  const d = deps({ now: () => t });
+  for (let i = 0; i < RATE_LIMIT_MAX; i++) {
+    await createStaffUserCore(d, "m1", input({ kullaniciAdi: `kisi.${i}` }));
+  }
+  const rl = (await db().collection("rate_limits").doc("m1").get()).data()!;
+  assert.equal(rl.sayac, RATE_LIMIT_MAX);
+  assert.ok(rl.pencereBaslangic instanceof Timestamp);
+  await rejects(createStaffUserCore(d, "m1", input({ kullaniciAdi: "kisi.fazla" })), "resource-exhausted");
+  // Başka çağıranın sayacı ayrı
+  await createStaffUserCore(d, "admin", input({ kullaniciAdi: "admin.kisi" }));
+  // Pencere dolunca sıfırlanır
+  t += RATE_LIMIT_WINDOW_MS + 1;
+  await createStaffUserCore(d, "m1", input({ kullaniciAdi: "kisi.yeni" }));
+  assert.equal((await db().collection("rate_limits").doc("m1").get()).data()!.sayac, 1);
+});
+
+// ───────── uygulama sözleşmesi ─────────
+test("yazılan users/{uid} dokümanı uygulamanın (AppViewModel/Models.kt) beklediği alanlarla birebir uyumlu", async () => {
+  const r = await createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "sozlesme", rol: "komi" }));
+  const u = (await db().collection("users").doc(r.uid).get()).data()!;
+  // AppViewModel: getString("kullaniciAdi"/"rol"/"branchId"/"ad"/"fcmToken"), getBoolean("aktif"), getTimestamp("createdAt")
+  assert.deepEqual(Object.keys(u).sort(), ["ad", "aktif", "branchId", "createdAt", "kullaniciAdi", "rol"]);
+  assert.equal(typeof u.kullaniciAdi, "string");
+  assert.equal(u.kullaniciAdi, u.kullaniciAdi.trim().toLowerCase());
+  assert.equal(typeof u.ad, "string");
+  assert.equal(typeof u.branchId, "string");
+  assert.equal(typeof u.aktif, "boolean");
+  assert.equal(u.aktif, true);
+  assert.ok(u.createdAt instanceof Timestamp);
+  assert.equal(u.rol, "komi");
+  assert.equal(u.rol, u.rol.toLowerCase());
+
+  // Roles.kt ile aynı rol listesi (const val X = "x")
+  const kt = readFileSync(new URL("../../../app/src/main/java/com/example/utils/Roles.kt", `file://${__filename}`), "utf8");
+  const ktRoles = [...kt.matchAll(/const val [A-Z_]+ = "([a-z]+)"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(ktRoles, [...ROLES].sort());
+
+  // Giriş akışı: uygulama kullaniciAdi@qrservis.local + şifre ile signInWithPassword yapar.
+  const res = await fetch(`http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: `sozlesme@${EMAIL_DOMAIN}`, password: "sifre123", returnSecureToken: true }),
+  });
+  assert.equal(res.status, 200);
+  assert.equal(((await res.json()) as { localId: string }).localId, r.uid);
+});

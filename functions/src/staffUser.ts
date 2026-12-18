@@ -1,0 +1,206 @@
+import { HttpsError } from "firebase-functions/v2/https";
+import type { Auth } from "firebase-admin/auth";
+import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
+
+/** Uygulamanın tanıdığı roller (Roles.kt ile birebir). */
+export const ROLES = ["admin", "mudur", "garson", "mutfak", "bar", "komi"] as const;
+export type Role = (typeof ROLES)[number];
+
+/** Müdürün kendi şubesinde oluşturabildiği roller (müdür/admin oluşturamaz). */
+export const MANAGER_CREATABLE: readonly string[] = ["garson", "mutfak", "bar", "komi"];
+/** Admin'in oluşturabildiği roller (admin hesabı bu yolla oluşturulmaz). */
+export const ADMIN_CREATABLE: readonly string[] = ["mudur", ...MANAGER_CREATABLE];
+
+/** Oran sınırı: çağıran başına pencere içinde en çok bu kadar oluşturma denemesi. */
+export const RATE_LIMIT_MAX = 10;
+export const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+
+/** Giriş ekranı e-posta eki (AppViewModel.login ile aynı). */
+export const EMAIL_DOMAIN = "qrservis.local";
+
+const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
+
+export interface CreateStaffUserInput {
+  kullaniciAdi?: unknown;
+  sifre?: unknown;
+  rol?: unknown;
+  ad?: unknown;
+  branchId?: unknown;
+}
+
+export interface CreateStaffUserResult {
+  success: true;
+  uid: string;
+  kullaniciAdi: string;
+  rol: string;
+  branchId: string;
+}
+
+export interface Deps {
+  auth: Auth;
+  db: Firestore;
+  now?: () => number;
+}
+
+/** Girişte olduğu gibi: kırp + küçük harf. */
+export function normalizeUsername(raw: unknown): string {
+  return typeof raw === "string" ? raw.trim().toLowerCase() : "";
+}
+
+function str(v: unknown): string {
+  return typeof v === "string" ? v.trim() : "";
+}
+
+/**
+ * users/{uid} dokümanı. Alanlar uygulamanın okuduklarıdır (AppViewModel: kullaniciAdi, rol, branchId,
+ * ad, aktif, createdAt; fcmToken uygulama tarafından sonradan yazılır).
+ */
+export function buildUserDoc(p: { kullaniciAdi: string; rol: string; branchId: string; ad: string }) {
+  return {
+    kullaniciAdi: p.kullaniciAdi,
+    rol: p.rol,
+    branchId: p.branchId,
+    ad: p.ad,
+    aktif: true,
+    createdAt: FieldValue.serverTimestamp(),
+  };
+}
+
+/** audit_logs kaydı (AppViewModel.logAuditEvent ile aynı alanlar). */
+export function buildAuditDoc(p: {
+  branchId: string; actorUid: string; actorName: string; action: string; details: string;
+}) {
+  return { ...p, createdAt: FieldValue.serverTimestamp() };
+}
+
+/** Oran sınırı sayacı: rate_limits/{uid} = { pencereBaslangic: Timestamp, sayac: number }. */
+async function consumeRateLimit(db: Firestore, uid: string, nowMs: number): Promise<void> {
+  const ref = db.collection("rate_limits").doc(uid);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const d = snap.data();
+    const start: number = d?.pencereBaslangic instanceof Timestamp ? d.pencereBaslangic.toMillis() : 0;
+    const count: number = typeof d?.sayac === "number" ? d.sayac : 0;
+    if (!snap.exists || nowMs - start >= RATE_LIMIT_WINDOW_MS) {
+      tx.set(ref, { pencereBaslangic: Timestamp.fromMillis(nowMs), sayac: 1 });
+      return;
+    }
+    if (count >= RATE_LIMIT_MAX) {
+      throw new HttpsError("resource-exhausted", "Çok fazla kullanıcı oluşturma denemesi. Lütfen birkaç dakika sonra tekrar deneyin.");
+    }
+    tx.update(ref, { sayac: count + 1 });
+  });
+}
+
+/**
+ * Çekirdek akış (callable sarmalayıcıdan bağımsız; emülatörde test edilir).
+ * Sıra: kimlik → yetki → doğrulama → şube → oran sınırı → ad çakışması → Auth → (users + audit_logs) tek batch.
+ * Batch başarısız olursa Auth kullanıcısı silinir.
+ */
+export async function createStaffUserCore(
+  deps: Deps,
+  callerUid: string | undefined,
+  data: CreateStaffUserInput | undefined,
+): Promise<CreateStaffUserResult> {
+  const { auth, db } = deps;
+  const nowMs = (deps.now ?? Date.now)();
+
+  if (!callerUid) throw new HttpsError("unauthenticated", "Oturum bulunamadı. Lütfen tekrar giriş yapın.");
+
+  const callerSnap = await db.collection("users").doc(callerUid).get();
+  const caller = callerSnap.data();
+  const callerRole = typeof caller?.rol === "string" ? caller.rol : "";
+  if (!callerSnap.exists || caller?.aktif === false || (callerRole !== "admin" && callerRole !== "mudur")) {
+    throw new HttpsError("permission-denied", "Kullanıcı oluşturma yetkiniz yok.");
+  }
+  const callerBranch = str(caller?.branchId);
+
+  const input = data ?? {};
+  const rol = typeof input.rol === "string" ? input.rol : "";
+  const kullaniciAdi = normalizeUsername(input.kullaniciAdi);
+  const ad = str(input.ad);
+  const sifre = typeof input.sifre === "string" ? input.sifre : "";
+
+  if (callerRole === "mudur") {
+    if (!callerBranch) throw new HttpsError("permission-denied", "Şube yetkiniz bulunamadı.");
+    if (!MANAGER_CREATABLE.includes(rol)) {
+      throw new HttpsError("permission-denied", "Müdür yalnızca garson, mutfak, bar ve komi hesabı oluşturabilir.");
+    }
+  } else if (!ADMIN_CREATABLE.includes(rol)) {
+    throw new HttpsError("invalid-argument", "Geçersiz rol.");
+  }
+
+  // Müdür: şube her zaman kendi şubesi (istemci başka şube gönderirse reddedilir).
+  const requestedBranch = str(input.branchId);
+  let branchId: string;
+  if (callerRole === "mudur") {
+    if (requestedBranch && requestedBranch !== callerBranch) {
+      throw new HttpsError("permission-denied", "Yalnızca kendi şubenize kullanıcı ekleyebilirsiniz.");
+    }
+    branchId = callerBranch;
+  } else {
+    branchId = requestedBranch;
+  }
+
+  if (!USERNAME_RE.test(kullaniciAdi)) {
+    throw new HttpsError("invalid-argument", "Kullanıcı adı 3-32 karakter olmalı; yalnızca küçük harf, rakam, nokta, tire ve alt çizgi kullanılabilir.");
+  }
+  if (ad.length < 1 || ad.length > 80) throw new HttpsError("invalid-argument", "Ad 1-80 karakter olmalı.");
+  if (sifre.length < 6 || sifre.length > 128) throw new HttpsError("invalid-argument", "Şifre en az 6 karakter olmalı.");
+  if (!branchId) throw new HttpsError("invalid-argument", "Şube seçilmelidir.");
+
+  const branchSnap = await db.collection("branches").doc(branchId).get();
+  if (!branchSnap.exists) throw new HttpsError("not-found", "Şube bulunamadı.");
+
+  await consumeRateLimit(db, callerUid, nowMs);
+
+  // Ad çakışması: pasif (aktif=false) hesaplar dahil. Auth e-postası da ayrıca denetlenir.
+  const dup = await db.collection("users").where("kullaniciAdi", "==", kullaniciAdi).limit(1).get();
+  if (!dup.empty) throw new HttpsError("already-exists", "Bu kullanıcı adı zaten kullanılıyor.");
+
+  let uid: string;
+  try {
+    const created = await auth.createUser({
+      email: `${kullaniciAdi}@${EMAIL_DOMAIN}`,
+      password: sifre,
+      displayName: ad,
+    });
+    uid = created.uid;
+  } catch (e) {
+    const code = (e as { code?: string }).code ?? "";
+    if (code === "auth/email-already-exists") {
+      throw new HttpsError("already-exists", "Bu kullanıcı adı zaten kullanılıyor.");
+    }
+    if (code === "auth/invalid-password" || code === "auth/weak-password") {
+      throw new HttpsError("invalid-argument", "Şifre kabul edilmedi. Daha uzun bir şifre deneyin.");
+    }
+    console.error("createStaffUser: Auth oluşturma hatası", code);
+    throw new HttpsError("internal", "Kullanıcı oluşturulamadı. Lütfen tekrar deneyin.");
+  }
+
+  try {
+    const batch = db.batch();
+    batch.set(db.collection("users").doc(uid), buildUserDoc({ kullaniciAdi, rol, branchId, ad }));
+    batch.set(
+      db.collection("audit_logs").doc(),
+      buildAuditDoc({
+        branchId,
+        actorUid: callerUid,
+        actorName: str(caller?.ad) || str(caller?.kullaniciAdi) || "Yönetici",
+        action: "Personel Eklendi",
+        details: `${ad} (${kullaniciAdi}) — rol: ${rol}`,
+      }),
+    );
+    await batch.commit();
+  } catch (e) {
+    console.error("createStaffUser: Firestore yazma hatası, Auth kullanıcısı geri alınıyor", e);
+    try {
+      await auth.deleteUser(uid);
+    } catch (e2) {
+      console.error("createStaffUser: GERİ ALMA BAŞARISIZ, yetim Auth kullanıcısı:", uid, e2);
+    }
+    throw new HttpsError("internal", "Kullanıcı kaydedilemedi. Lütfen tekrar deneyin.");
+  }
+
+  return { success: true, uid, kullaniciAdi, rol, branchId };
+}

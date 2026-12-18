@@ -1,0 +1,360 @@
+// F1 TASLAK kuralları (firestore.rules.f1-taslak) — yalnızca EMÜLATÖR (demo-qrservis).
+// Çalıştırma: cd firestore-tests && npm run test:f1
+import { readFileSync } from 'node:fs';
+import { test, before, after, beforeEach } from 'node:test';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import {
+  doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, writeBatch, serverTimestamp, Timestamp, deleteDoc,
+} from 'firebase/firestore';
+
+let env;
+const RULES = process.env.RULES_FILE ?? '../firestore.rules.f1-taslak';
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-qrservis',
+    firestore: { rules: readFileSync(new URL(RULES, import.meta.url), 'utf8') },
+  });
+});
+after(async () => { await env.cleanup(); });
+
+const USERS = {
+  admin: { rol: 'admin', branchId: '' },
+  m1: { rol: 'mudur', branchId: 'b1' },
+  g1: { rol: 'garson', branchId: 'b1' },
+  g2: { rol: 'garson', branchId: 'b2' },
+  k1: { rol: 'mutfak', branchId: 'b1' },
+  k2: { rol: 'mutfak', branchId: 'b2' },
+  bar1: { rol: 'bar', branchId: 'b1' },
+  komi1: { rol: 'komi', branchId: 'b1' },
+  pasif: { rol: 'mutfak', branchId: 'b1', aktif: false },
+};
+const T0 = Timestamp.fromMillis(Date.UTC(2026, 0, 1, 8));
+const kalem = (i = 0, adet = 1) => ({ itemId: `item${i}`, ad: `Ürün ${i}`, adet });
+
+// Sunucu tarafında hazır fiş/sipariş (kurallar kapalı) — durum geçişi testleri için.
+async function seedTicket(id, data) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'tickets', id), {
+      orderId: 'o_seed_0001', branchId: 'b1', masa: '5', istasyon: 'mutfak', kalemler: [kalem()],
+      durum: 'yeni', createdAt: T0, olusturanUid: 'g1', olusturanAd: 'Garson 1', ...data,
+    });
+  });
+}
+
+async function seedOrder(id = 'o_seed_0001', data = {}) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'orders', id), {
+      branchId: 'b1', masa: '5', kaynak: 'manuel', olusturanUid: 'g1', olusturanAd: 'Garson 1',
+      createdAt: T0, durum: 'acik', ...data,
+    });
+  });
+}
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const [uid, u] of Object.entries(USERS)) await setDoc(doc(db, 'users', uid), u);
+    await setDoc(doc(db, 'branches', 'b1', 'menu', 'item0'), { ad: 'Köfte', istasyon: 'mutfak', aktif: true, tukendi: false });
+    await setDoc(doc(db, 'branches', 'b2', 'menu', 'item0'), { ad: 'Köfte', istasyon: 'mutfak', aktif: true, tukendi: false });
+    await setDoc(doc(db, 'branches', 'b1'), { ad: 'Şube 1' });
+    await setDoc(doc(db, 'rate_limits', 'm1'), { sayac: 1 });
+    await setDoc(doc(db, 'calls', 'callSip01'), { branchId: 'b1', tip: 'siparis', durum: 'bekliyor', masaNo: '7', createdAt: T0 });
+    await setDoc(doc(db, 'calls', 'callGar01'), { branchId: 'b1', tip: 'garson', durum: 'bekliyor', masaNo: '7', createdAt: T0 });
+    await setDoc(doc(db, 'announcements', 'a1'), {
+      senderUid: 'm1', branchId: 'b1', targetBranchId: 'b1', targetType: 'branch',
+      title: 't', message: 'm', active: true, readUids: [],
+    });
+  });
+});
+
+const as = (uid) => env.authenticatedContext(uid).firestore();
+
+// Uygulamanın göndereceği batch: order + istasyon başına fiş.
+function orderBatch(db, uid, { orderId = 'o_test_0001', branchId = 'b1', masa = '5', stations = { mutfak: [kalem()] },
+  orderExtra = {}, ticketExtra = {}, kaynak = 'manuel', callId } = {}) {
+  const b = writeBatch(db);
+  const order = { branchId, masa, kaynak, olusturanUid: uid, olusturanAd: `Ad ${uid}`, createdAt: serverTimestamp(), durum: 'acik', ...orderExtra };
+  if (callId) order.callId = callId;
+  b.set(doc(db, 'orders', orderId), order);
+  for (const [ist, kalemler] of Object.entries(stations)) {
+    b.set(doc(db, 'tickets', `${orderId}_${ist}`), {
+      orderId, branchId, masa, istasyon: ist, kalemler, durum: 'yeni', createdAt: serverTimestamp(),
+      olusturanUid: uid, olusturanAd: `Ad ${uid}`, ...ticketExtra,
+    });
+  }
+  return b;
+}
+
+// ───────── Sipariş oluşturma: İSTEMCİ YAPAMAZ (KARAR 1; F2'de createOrder fonksiyonu) ─────────
+test('hiçbir rol (admin dahil) istemciden sipariş + fiş oluşturamaz', async () => {
+  for (const uid of ['admin', 'm1', 'g1', 'k1', 'bar1', 'komi1']) {
+    await assertFails(orderBatch(as(uid), uid, { orderId: `o_${uid}_00001`, branchId: uid === 'admin' ? 'b2' : 'b1' }).commit());
+  }
+});
+
+test('tek başına sipariş veya tek başına fiş de oluşturulamaz', async () => {
+  const db = as('g1');
+  await assertFails(setDoc(doc(db, 'orders', 'o_bos_00001'), {
+    branchId: 'b1', masa: '5', kaynak: 'manuel', olusturanUid: 'g1', olusturanAd: 'G', createdAt: serverTimestamp(), durum: 'acik',
+  }));
+  await assertFails(setDoc(doc(db, 'tickets', 'o_x_00001_mutfak'), {
+    orderId: 'o_x_00001', branchId: 'b1', masa: '5', istasyon: 'mutfak', kalemler: [kalem()], durum: 'yeni',
+    createdAt: serverTimestamp(), olusturanUid: 'g1', olusturanAd: 'G',
+  }));
+});
+
+test('QR çağrı onayı + sipariş batch\'i de istemciden yapılamaz (F5: sunucu)', async () => {
+  const db = as('g1');
+  const b = orderBatch(db, 'g1', { orderId: 'qr_callSip01', kaynak: 'qr', callId: 'callSip01' });
+  b.update(doc(db, 'calls', 'callSip01'), { durum: 'onaylandi', onaylayanUid: 'g1' });
+  await assertFails(b.commit());
+});
+
+test('mevcut sipariş/fiş silinemez', async () => {
+  await seedOrder();
+  await seedTicket('o_seed_0001_mutfak', {});
+  for (const uid of ['admin', 'm1', 'g1']) {
+    await assertFails(deleteDoc(doc(as(uid), 'orders', 'o_seed_0001')));
+    await assertFails(deleteDoc(doc(as(uid), 'tickets', 'o_seed_0001_mutfak')));
+  }
+});
+
+// ───────── Okuma ─────────
+test('mutfak yalnızca kendi istasyonunun fişini okur; başka şube hiç', async () => {
+  await seedTicket('t_m', { istasyon: 'mutfak' });
+  await seedTicket('t_b', { istasyon: 'bar' });
+  await seedTicket('t_m_b2', { istasyon: 'mutfak', branchId: 'b2' });
+  const db = as('k1');
+  await assertSucceeds(getDoc(doc(db, 'tickets', 't_m')));
+  await assertFails(getDoc(doc(db, 'tickets', 't_b')));
+  await assertFails(getDoc(doc(db, 'tickets', 't_m_b2')));
+  await assertSucceeds(getDocs(query(collection(db, 'tickets'),
+    where('branchId', '==', 'b1'), where('istasyon', '==', 'mutfak'), where('durum', 'in', ['yeni', 'hazirlaniyor']))));
+  await assertFails(getDocs(query(collection(db, 'tickets'), where('branchId', '==', 'b1'))));
+  await assertFails(getDocs(query(collection(db, 'tickets'), where('branchId', '==', 'b2'), where('istasyon', '==', 'mutfak'))));
+});
+
+test('bar yalnızca bar fişini okur', async () => {
+  await seedTicket('t_m', { istasyon: 'mutfak' });
+  await seedTicket('t_b', { istasyon: 'bar' });
+  await assertSucceeds(getDoc(doc(as('bar1'), 'tickets', 't_b')));
+  await assertFails(getDoc(doc(as('bar1'), 'tickets', 't_m')));
+});
+
+test('komi/garson/müdür şubenin tüm fişlerini okur; başka şubeyi okuyamaz', async () => {
+  await seedTicket('t_m', { istasyon: 'mutfak' });
+  await seedTicket('t_b2', { istasyon: 'bar', branchId: 'b2' });
+  for (const uid of ['komi1', 'g1', 'm1']) {
+    await assertSucceeds(getDocs(query(collection(as(uid), 'tickets'), where('branchId', '==', 'b1'), where('durum', '==', 'yeni'))));
+    await assertFails(getDoc(doc(as(uid), 'tickets', 't_b2')));
+  }
+});
+
+test('pasif kullanıcı hiçbir fişi okuyamaz', async () => {
+  await seedTicket('t_m', { istasyon: 'mutfak' });
+  await assertFails(getDoc(doc(as('pasif'), 'tickets', 't_m')));
+});
+
+test('menü: tüm roller kendi şubesini okur, kimse yazamaz, başka şube yok', async () => {
+  for (const uid of ['g1', 'k1', 'bar1', 'komi1', 'm1']) {
+    await assertSucceeds(getDoc(doc(as(uid), 'branches', 'b1', 'menu', 'item0')));
+    await assertFails(getDoc(doc(as(uid), 'branches', 'b2', 'menu', 'item0')));
+  }
+  await assertSucceeds(getDoc(doc(as('admin'), 'branches', 'b2', 'menu', 'item0')));
+  await assertFails(updateDoc(doc(as('m1'), 'branches', 'b1', 'menu', 'item0'), { tukendi: true }));
+  await assertFails(updateDoc(doc(as('admin'), 'branches', 'b1', 'menu', 'item0'), { tukendi: true }));
+  await assertFails(setDoc(doc(as('g1'), 'branches', 'b1', 'menu', 'yeni'), { ad: 'x' }));
+});
+
+test('mutfak/bar/komi çağrıları göremez; duyuruları görür ve okundu işaretler', async () => {
+  for (const uid of ['k1', 'bar1', 'komi1']) {
+    await assertFails(getDoc(doc(as(uid), 'calls', 'callSip01')));
+    await assertSucceeds(getDoc(doc(as(uid), 'announcements', 'a1')));
+  }
+  const { arrayUnion } = await import('firebase/firestore');
+  await assertSucceeds(updateDoc(doc(as('k1'), 'announcements', 'a1'), { readUids: arrayUnion('k1') }));
+});
+
+test('sipariş okuma: garson/müdür/admin evet; komi (KARAR 11), mutfak, bar, başka şube hayır', async () => {
+  await seedOrder();
+  for (const uid of ['g1', 'm1', 'admin']) await assertSucceeds(getDoc(doc(as(uid), 'orders', 'o_seed_0001')));
+  for (const uid of ['komi1', 'k1', 'bar1', 'g2']) await assertFails(getDoc(doc(as(uid), 'orders', 'o_seed_0001')));
+});
+
+// ───────── Durum geçişleri ─────────
+const adv = (uid, id, data) => updateDoc(doc(as(uid), 'tickets', id), data);
+const toPrep = (uid) => ({ durum: 'hazirlaniyor', hazirlaniyorAt: serverTimestamp(), hazirlayanUid: uid, hazirlayanAd: 'Ad' });
+const toReady = (uid) => ({ durum: 'hazir', hazirAt: serverTimestamp(), hazirEdenUid: uid, hazirEdenAd: 'Ad' });
+const toDone = (uid) => ({ durum: 'teslim', teslimAt: serverTimestamp(), teslimEdenUid: uid, teslimEdenAd: 'Ad' });
+const toCancel = (uid) => ({ durum: 'iptal', iptalAt: serverTimestamp(), iptalEdenUid: uid, iptalEdenAd: 'Ad', iptalNedeni: 'test' });
+
+test('tam akış: mutfak yeni→hazirlaniyor→hazir, komi hazir→teslim', async () => {
+  await seedTicket('t1', {});
+  await assertSucceeds(adv('k1', 't1', toPrep('k1')));
+  await assertSucceeds(adv('k1', 't1', toReady('k1')));
+  await assertSucceeds(adv('komi1', 't1', toDone('komi1')));
+});
+
+test('yanlış istasyon ve başka şube mutfağı fişi ilerletemez', async () => {
+  await seedTicket('t1', { istasyon: 'mutfak' });
+  await assertFails(adv('bar1', 't1', toPrep('bar1')));
+  await assertFails(adv('k2', 't1', toPrep('k2')));
+  await assertFails(adv('g1', 't1', toPrep('g1')));
+  await assertFails(adv('komi1', 't1', toPrep('komi1')));
+});
+
+test('geri geçiş ve atlama yok', async () => {
+  await seedTicket('t1', { durum: 'hazir', hazirlaniyorAt: T0, hazirAt: T0 });
+  await assertFails(adv('k1', 't1', toPrep('k1')));                       // hazir → hazirlaniyor
+  await assertFails(adv('k1', 't1', { durum: 'yeni' }));
+  await seedTicket('t2', {});
+  await assertFails(adv('k1', 't2', toReady('k1')));                      // mutfak: yeni → hazir (atlama) YOK
+  await assertFails(adv('komi1', 't2', toDone('komi1')));                 // yeni → teslim
+  await seedTicket('t3', { durum: 'teslim' });
+  await assertFails(adv('m1', 't3', toCancel('m1')));                     // teslim → iptal
+});
+
+test('geçişte fazladan alan, istemci saati, başkası adına reddedilir', async () => {
+  await seedTicket('t1', {});
+  await assertFails(adv('k1', 't1', { ...toPrep('k1'), kalemler: [kalem(0, 9)] }));
+  await assertFails(adv('k1', 't1', { ...toPrep('k1'), hazirlaniyorAt: Timestamp.now() }));
+  await assertFails(adv('k1', 't1', toPrep('bar1')));
+  await assertFails(adv('k1', 't1', { ...toPrep('k1'), istasyon: 'bar' }));
+});
+
+test('komi fişi hazırlayamaz/iptal edemez; teslim alanında yalnızca kendisi', async () => {
+  await seedTicket('t1', { durum: 'hazir' });
+  await assertFails(adv('komi1', 't1', toCancel('komi1')));
+  await assertFails(adv('komi1', 't1', toDone('g1')));
+  await assertSucceeds(adv('g1', 't1', toDone('g1')));
+});
+
+test('iptal: garson yalnızca yeni fişi; hazirlaniyor fişi garson iptal EDEMEZ, müdür eder', async () => {
+  await seedTicket('t_yeni', {});
+  await assertSucceeds(adv('g1', 't_yeni', toCancel('g1')));
+  await seedTicket('t_prep', { durum: 'hazirlaniyor' });
+  await assertFails(adv('g1', 't_prep', toCancel('g1')));
+  await assertFails(adv('k1', 't_prep', toCancel('k1')));
+  await assertSucceeds(adv('m1', 't_prep', toCancel('m1')));
+  await seedTicket('t_hazir', { durum: 'hazir' });
+  await assertSucceeds(adv('admin', 't_hazir', toCancel('admin')));
+  await seedTicket('t_b2', { branchId: 'b2' });
+  await assertFails(adv('m1', 't_b2', toCancel('m1')));
+});
+
+test('KARAR 6: bar yeni→hazir doğrudan geçer; mutfakta hazirlaniyor zorunlu', async () => {
+  await seedTicket('tb', { istasyon: 'bar' });
+  await assertSucceeds(adv('bar1', 'tb', toReady('bar1')));
+  await seedTicket('tm', { istasyon: 'mutfak' });
+  await assertFails(adv('k1', 'tm', toReady('k1')));
+  await assertFails(adv('m1', 'tm', toReady('m1')));
+  await assertFails(adv('admin', 'tm', toReady('admin')));
+  await seedTicket('tb2', { istasyon: 'bar' });
+  await assertFails(adv('k1', 'tb2', toReady('k1')));      // mutfak rolü bar fişine dokunamaz
+  await assertFails(adv('g1', 'tb2', toReady('g1')));
+});
+
+test('KARAR 5: müdür (kendi şubesi) ve admin istasyon adına ilerletir; uid kaydedilir, başka şube/başkası adına hayır', async () => {
+  await seedTicket('t1', {});
+  await assertSucceeds(adv('m1', 't1', toPrep('m1')));
+  await assertSucceeds(adv('admin', 't1', toReady('admin')));
+  await seedTicket('t2', { istasyon: 'bar' });
+  await assertSucceeds(adv('m1', 't2', toReady('m1')));
+  await seedTicket('t3', {});
+  await assertFails(adv('m1', 't3', toPrep('k1')));        // uid, işlemi yapanla aynı olmalı
+  await seedTicket('t4', { branchId: 'b2' });
+  await assertFails(adv('m1', 't4', toPrep('m1')));        // başka şube
+  await assertSucceeds(adv('admin', 't4', toPrep('admin')));
+});
+
+test('KARAR 7: garson şubedeki başkasının yeni fişini de iptal eder (uid kayıtlı); başka şubede hayır', async () => {
+  await seedTicket('t1', { olusturanUid: 'm1', olusturanAd: 'Müdür' });
+  await assertFails(adv('g1', 't1', toCancel('k1')));      // iptal eden uid sahte
+  await assertSucceeds(adv('g1', 't1', toCancel('g1')));
+  await seedTicket('t2', { branchId: 'b2' });
+  await assertFails(adv('g1', 't2', toCancel('g1')));
+});
+
+test('KARAR 10: garson şubenin tüm fişlerini okuyabilir (kendi fişleri sorgusu da); komi/müdür şubenin tamamını', async () => {
+  await seedTicket('t_g1', { olusturanUid: 'g1' });
+  await seedTicket('t_m1', { olusturanUid: 'm1' });
+  const own = query(collection(as('g1'), 'tickets'), where('branchId', '==', 'b1'), where('olusturanUid', '==', 'g1'), where('durum', '==', 'hazir'));
+  await assertSucceeds(getDocs(own));
+  await assertSucceeds(getDoc(doc(as('g1'), 'tickets', 't_m1')));
+  await assertFails(getDoc(doc(as('g2'), 'tickets', 't_g1')));
+});
+
+test('sipariş durumu: yalnızca müdür/admin iptal eder; garson/komi iptal ve kapatma (F7) yapamaz; geri açılamaz', async () => {
+  await seedOrder();
+  const iptal = (uid) => ({ durum: 'iptal', iptalAt: serverTimestamp(), iptalEdenUid: uid });
+  await assertFails(updateDoc(doc(as('g1'), 'orders', 'o_seed_0001'), iptal('g1')));
+  await assertFails(updateDoc(doc(as('komi1'), 'orders', 'o_seed_0001'), iptal('komi1')));
+  await assertFails(updateDoc(doc(as('g1'), 'orders', 'o_seed_0001'),
+    { durum: 'kapandi', kapandiAt: serverTimestamp(), kapatanUid: 'g1' }));        // F7'ye kadar kapalı
+  await assertFails(updateDoc(doc(as('m1'), 'orders', 'o_seed_0001'), iptal('g1'))); // başkası adına
+  await assertSucceeds(updateDoc(doc(as('m1'), 'orders', 'o_seed_0001'), iptal('m1')));
+  await assertFails(updateDoc(doc(as('m1'), 'orders', 'o_seed_0001'), { durum: 'acik' }));
+});
+
+// ───────── Vardiya / mola (KARAR 2): mutfak, bar, komi, garson ─────────
+const shiftData = (uid, branchId = 'b1') => ({
+  garsonUid: uid, garsonAd: 'Ad', branchId, durum: 'acik', molada: false,
+  baslangic: serverTimestamp(), startAt: serverTimestamp(), bitis: null, endAt: null,
+});
+
+test('mutfak/bar/komi/garson kendi şubesinde vardiya açar, mola alır ve bitirir', async () => {
+  for (const uid of ['k1', 'bar1', 'komi1', 'g1']) {
+    const db = as(uid);
+    const ref = doc(db, 'shifts', `s_${uid}`);
+    await assertSucceeds(setDoc(ref, shiftData(uid)));
+    await assertSucceeds(updateDoc(ref, { molada: true, molaBaslangic: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(db, 'shifts', `s_${uid}`, 'molalar', 'm1'),
+      { baslangic: serverTimestamp(), startAt: serverTimestamp(), endAt: null, bitis: null }));
+    await assertSucceeds(updateDoc(ref, { molada: false, molaBaslangic: null }));
+    await assertSucceeds(updateDoc(ref, { durum: 'kapali', bitis: serverTimestamp(), endAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(ref));
+  }
+});
+
+test('vardiya: başka şube / başkası adına / müdür-admin açamaz; müdür kendi şubesini görür', async () => {
+  await assertFails(setDoc(doc(as('k1'), 'shifts', 's_x1'), shiftData('k1', 'b2')));
+  await assertFails(setDoc(doc(as('k1'), 'shifts', 's_x2'), shiftData('bar1')));
+  await assertFails(setDoc(doc(as('m1'), 'shifts', 's_x3'), shiftData('m1')));
+  await assertSucceeds(setDoc(doc(as('k1'), 'shifts', 's_k1'), shiftData('k1')));
+  await assertSucceeds(getDoc(doc(as('m1'), 'shifts', 's_k1')));
+  await assertFails(getDoc(doc(as('k2'), 'shifts', 's_k1')));
+  await assertFails(updateDoc(doc(as('bar1'), 'shifts', 's_k1'), { molada: true, molaBaslangic: serverTimestamp() }));
+});
+
+test('pasif kullanıcı vardiya açamaz', async () => {
+  await assertFails(setDoc(doc(as('pasif'), 'shifts', 's_p'), shiftData('pasif')));
+});
+
+// ───────── rate_limits: istemciye tamamen kapalı ─────────
+test('rate_limits: hiçbir rol okuyamaz/yazamaz (admin dahil), kendi sayacını da', async () => {
+  for (const uid of ['admin', 'm1', 'g1', 'k1', 'bar1', 'komi1']) {
+    await assertFails(getDoc(doc(as(uid), 'rate_limits', 'm1')));
+    await assertFails(getDoc(doc(as(uid), 'rate_limits', uid)));
+    await assertFails(setDoc(doc(as(uid), 'rate_limits', uid), { sayac: 0 }));
+    await assertFails(updateDoc(doc(as(uid), 'rate_limits', 'm1'), { sayac: 0 }));
+    await assertFails(deleteDoc(doc(as(uid), 'rate_limits', 'm1')));
+  }
+  await assertFails(getDocs(collection(as('admin'), 'rate_limits')));
+});
+
+// ───────── Kullanıcı yönetimi ─────────
+test('müdür kendi şubesinde garson/mutfak/bar/komi oluşturur; müdür ve başka şube hayır', async () => {
+  const db = as('m1');
+  for (const rol of ['garson', 'mutfak', 'bar', 'komi']) {
+    await assertSucceeds(setDoc(doc(db, 'users', `yeni_${rol}`), { rol, branchId: 'b1', ad: rol }));
+  }
+  await assertFails(setDoc(doc(db, 'users', 'yeni_mudur'), { rol: 'mudur', branchId: 'b1' }));
+  await assertFails(setDoc(doc(db, 'users', 'yeni_admin'), { rol: 'admin', branchId: 'b1' }));
+  await assertFails(setDoc(doc(db, 'users', 'yeni_b2'), { rol: 'mutfak', branchId: 'b2' }));
+  // Rol değiştirilemez (mutfak → mudur)
+  await assertFails(updateDoc(doc(db, 'users', 'k1'), { rol: 'mudur' }));
+  await assertSucceeds(updateDoc(doc(db, 'users', 'k1'), { aktif: false }));
+  await assertSucceeds(setDoc(doc(as('admin'), 'users', 'yeni_mudur2'), { rol: 'mudur', branchId: 'b2' }));
+});
