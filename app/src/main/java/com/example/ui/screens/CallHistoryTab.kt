@@ -23,9 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.ErrorUtils
@@ -131,14 +129,13 @@ fun CallHistoryTab(viewModel: AppViewModel) {
         Column(modifier = Modifier.padding(bottom = 12.dp)) {
             Text(
                 text = "Çağrı Geçmişi",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary
             )
             Text(
                 text = "Seçilen filtredeki tüm onaylanmış ve iptal edilmiş çağrılar saklanır",
                 color = TextSecondary,
-                fontSize = 12.sp
+                style = MaterialTheme.typography.bodySmall
             )
         }
 
@@ -197,9 +194,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                     Text(
                         text = "Bu aralıkta kayıt yok",
                         color = TextSecondary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                        style = MaterialTheme.typography.bodyLarge)
                 }
             }
         } else {
@@ -301,9 +296,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                                         Text(
                                             text = FormatUtils.formatMasaTitle(call.masaNo),
                                             color = TextPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 16.sp
-                                        )
+                                            style = MaterialTheme.typography.titleMedium)
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Box(
                                             modifier = Modifier
@@ -313,9 +306,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                                             Text(
                                                 text = tipStr,
                                                 color = iconTint,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                                style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
 
@@ -325,15 +316,13 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                                         Text(
                                             text = "$personName iptal etti — $tarihSaatStr",
                                             color = StatusRed,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
+                                            style = MaterialTheme.typography.bodySmall)
                                         if (call.iptalNedeni.isNotEmpty()) {
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = "Neden: ${call.iptalNedeni}",
                                                 color = TextSecondary,
-                                                fontSize = 12.sp,
+                                                style = MaterialTheme.typography.bodySmall,
                                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                                             )
                                         }
@@ -342,7 +331,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                                             text = if (call.durum == CallStatus.ONAYLANDI) "$personName onayladı — $tarihSaatStr"
                                                 else "${CallStatus.label(call.durum)} — $tarihSaatStr",
                                             color = TextSecondary,
-                                            fontSize = 12.sp
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                     }
                                 }
@@ -372,9 +361,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                                             Text(
                                                 text = "• ${item.adet}x ${item.urunAdi}",
                                                 color = TextPrimary,
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 13.sp
-                                            )
+                                                style = MaterialTheme.typography.bodyMedium)
 
                                             val hasError = item.ceviri_hata == true
                                             val noteToShow = if (hasError) {
@@ -392,7 +379,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                                                     Text(
                                                         text = "Not: $noteToShow",
                                                         color = TextSecondary,
-                                                        fontSize = 11.sp,
+                                                        style = MaterialTheme.typography.bodySmall,
                                                         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                                                     )
                                                     if (hasError) {
@@ -400,7 +387,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                                                         Text(
                                                             text = "(çevrilemedi)",
                                                             color = StatusAmber,
-                                                            fontSize = 10.sp,
+                                                            style = MaterialTheme.typography.bodySmall,
                                                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                                                         )
                                                     }

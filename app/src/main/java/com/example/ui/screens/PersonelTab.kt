@@ -24,9 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.ErrorUtils
@@ -96,8 +94,7 @@ fun PersonelListContent(
     ) {
         Text(
             text = "Personel Canlı Durumu",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium,
             color = TextPrimary,
             modifier = Modifier.padding(bottom = 12.dp)
         )
@@ -118,7 +115,7 @@ fun PersonelListContent(
                     Text(
                         text = "Şubede kayıtlı garson bulunamadı.",
                         color = TextSecondary,
-                        fontSize = 14.sp
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
             }
@@ -169,13 +166,11 @@ fun PersonelListContent(
                                 Text(
                                     text = u.ad.ifEmpty { u.kullaniciAdi },
                                     color = TextPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
-                                )
+                                    style = MaterialTheme.typography.titleMedium)
                                 Text(
                                     text = "@${u.kullaniciAdi}",
                                     color = TextSecondary,
-                                    fontSize = 12.sp
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
 
@@ -187,7 +182,7 @@ fun PersonelListContent(
                                     Quadruple(
                                         StatusAmber.copy(alpha = 0.15f),
                                         StatusAmber,
-                                        "🟠 Molada",
+                                        "Molada",
                                         StatusAmber
                                     )
                                 }
@@ -195,7 +190,7 @@ fun PersonelListContent(
                                     Quadruple(
                                         StatusGreen.copy(alpha = 0.15f),
                                         StatusGreen,
-                                        "🟢 Vardiyada",
+                                        "Vardiyada",
                                         StatusGreen
                                     )
                                 }
@@ -203,7 +198,7 @@ fun PersonelListContent(
                                     Quadruple(
                                         DarkBg,
                                         TextSecondary.copy(alpha = 0.3f),
-                                        "⚫ Çevrimdışı",
+                                        "Çevrimdışı",
                                         TextSecondary
                                     )
                                 }
@@ -215,12 +210,15 @@ fun PersonelListContent(
                                     .border(1.dp, badgeBorder, RoundedCornerShape(20.dp))
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                Text(
-                                    text = badgeText,
-                                    color = badgeIcon,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    // Emoji/⚫ Inter'de yok: durum noktası vektör daire (renk + metin birlikte).
+                                    Box(modifier = Modifier.size(8.dp).background(badgeIcon, CircleShape))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = badgeText,
+                                        color = badgeIcon,
+                                        style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }
@@ -341,7 +339,7 @@ fun GarsonShiftDetailContent(
         }
     }
     val totalGrossStr = remember(totalGrossMs) {
-        if (totalGrossMs > 0) ShiftDateTimeUtils.formatDurationDetailed(totalGrossMs) else "0 saniye"
+        if (totalGrossMs > 0) ShiftDateTimeUtils.formatTotalDuration(totalGrossMs) else "0 saniye"
     }
 
     val totalBreakMs = remember(filteredShifts) {
@@ -356,14 +354,14 @@ fun GarsonShiftDetailContent(
         }
     }
     val totalBreakStr = remember(totalBreakMs) {
-        if (totalBreakMs > 0) ShiftDateTimeUtils.formatDurationDetailed(totalBreakMs) else "0 saniye"
+        if (totalBreakMs > 0) ShiftDateTimeUtils.formatTotalDuration(totalBreakMs) else "0 saniye"
     }
 
     val totalNetMs = remember(totalGrossMs, totalBreakMs) {
         (totalGrossMs - totalBreakMs).coerceAtLeast(0L)
     }
     val totalNetStr = remember(totalNetMs) {
-        if (totalNetMs > 0) ShiftDateTimeUtils.formatDurationDetailed(totalNetMs) else "0 saniye"
+        if (totalNetMs > 0) ShiftDateTimeUtils.formatTotalDuration(totalNetMs) else "0 saniye"
     }
 
     var showGarsonPasswordDialog by remember { mutableStateOf(false) }
@@ -410,13 +408,11 @@ fun GarsonShiftDetailContent(
                     Text(
                         text = garson.ad.ifEmpty { garson.kullaniciAdi },
                         color = TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                        style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = "@${garson.kullaniciAdi} — Vardiya Kayıtları",
                         color = TextSecondary,
-                        fontSize = 12.sp
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
@@ -495,7 +491,7 @@ fun GarsonShiftDetailContent(
                 Text(
                     text = "Seçili tarih aralığında çalışma kaydı bulunamadı.",
                     color = TextSecondary,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium
                 )
             }
         } else {
@@ -549,13 +545,11 @@ fun GarsonShiftDetailContent(
                                     Text(
                                         text = dateHeaderStr,
                                         color = BrandOffWhite,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp
-                                    )
+                                        style = MaterialTheme.typography.labelLarge)
                                 }
 
                                 val (badgeBg, badgeTextColor) = when {
-                                    timesDisplay.durationStr == "Veri eksik" -> Pair(StatusRed.copy(alpha = 0.15f), StatusRed)
+                                    timesDisplay.issue != ShiftDateTimeUtils.ShiftIssue.NONE -> Pair(StatusRed.copy(alpha = 0.15f), StatusRed)
                                     timesDisplay.durationStr == "Devam ediyor" -> Pair(StatusAmber.copy(alpha = 0.15f), StatusAmber)
                                     else -> Pair(BrandGreenHover, BrandGoldLight)
                                 }
@@ -568,9 +562,7 @@ fun GarsonShiftDetailContent(
                                     Text(
                                         text = timesDisplay.durationStr,
                                         color = badgeTextColor,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
+                                        style = MaterialTheme.typography.labelMedium)
                                 }
                             }
 
@@ -584,16 +576,13 @@ fun GarsonShiftDetailContent(
                                 Text(
                                     text = "Giriş: ",
                                     color = TextSecondary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.width(55.dp)
                                 )
                                 Text(
                                     text = timesDisplay.girisStr,
                                     color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                    style = MaterialTheme.typography.labelMedium)
                             }
 
                             Spacer(modifier = Modifier.height(4.dp))
@@ -606,16 +595,13 @@ fun GarsonShiftDetailContent(
                                 Text(
                                     text = "Çıkış: ",
                                     color = TextSecondary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.width(55.dp)
                                 )
                                 Text(
                                     text = timesDisplay.cikisStr,
-                                    color = if (timesDisplay.cikisStr == "Veri eksik") StatusRed else if (timesDisplay.cikisStr == "Devam ediyor") StatusAmber else TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                    color = if (timesDisplay.issue == ShiftDateTimeUtils.ShiftIssue.NO_EXIT) StatusRed else if (timesDisplay.cikisStr == "Devam ediyor") StatusAmber else TextPrimary,
+                                    style = MaterialTheme.typography.labelMedium)
                             }
 
                             Spacer(modifier = Modifier.height(4.dp))
@@ -628,16 +614,13 @@ fun GarsonShiftDetailContent(
                                 Text(
                                     text = "Toplam: ",
                                     color = TextSecondary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.width(55.dp)
                                 )
                                 Text(
                                     text = timesDisplay.durationStr,
-                                    color = if (timesDisplay.durationStr == "Veri eksik") StatusRed else if (timesDisplay.durationStr == "Devam ediyor") StatusAmber else BrandGoldLight,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                    color = if (timesDisplay.issue != ShiftDateTimeUtils.ShiftIssue.NONE) StatusRed else if (timesDisplay.durationStr == "Devam ediyor") StatusAmber else BrandGoldLight,
+                                    style = MaterialTheme.typography.labelMedium)
                             }
 
                             // Breaks sub-items
@@ -649,9 +632,7 @@ fun GarsonShiftDetailContent(
                                 Text(
                                     text = "Molalar:",
                                     color = TextSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                    style = MaterialTheme.typography.labelMedium)
 
                                 breaks.forEach { b ->
                                     val breakDisplay = ShiftDateTimeUtils.formatBreakDisplay(b.baslangic, b.bitis)
@@ -662,7 +643,7 @@ fun GarsonShiftDetailContent(
                                         Text(
                                             text = "• $breakDisplay",
                                             color = StatusAmber,
-                                            fontSize = 12.sp
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                     }
                                 }
@@ -696,32 +677,30 @@ fun GarsonShiftDetailContent(
                         StaffDateFilter.CUSTOM -> customRangeStr
                     }})",
                     color = BrandOffWhite,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp
-                )
+                    style = MaterialTheme.typography.labelLarge)
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(text = "Toplam Çalışma Süresi (Brüt):", color = TextSecondary, fontSize = 13.sp)
-                    Text(text = totalGrossStr, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(text = "Toplam Çalışma Süresi (Brüt):", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    Text(text = totalGrossStr, color = TextPrimary, style = MaterialTheme.typography.labelMedium)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(text = "Toplam Mola Süresi:", color = TextSecondary, fontSize = 13.sp)
-                    Text(text = totalBreakStr, color = StatusAmber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(text = "Toplam Mola Süresi:", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    Text(text = totalBreakStr, color = StatusAmber, style = MaterialTheme.typography.labelMedium)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(text = "Net Çalışma Süresi:", color = TextSecondary, fontSize = 13.sp)
-                    Text(text = totalNetStr, color = BrandGoldLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(text = "Net Çalışma Süresi:", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    Text(text = totalNetStr, color = BrandGoldLight, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

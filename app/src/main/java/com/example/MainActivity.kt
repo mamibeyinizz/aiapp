@@ -15,6 +15,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -30,12 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.*
+import com.example.utils.BatteryOptimization
 import com.example.ui.theme.*
 import com.example.viewmodel.AppViewModel
 
@@ -46,7 +46,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // MapLibre artık yalnızca harita ekranı açılınca başlatılıyor (LocationComponents).
-        enableEdgeToEdge()
+        // Uygulama her zaman koyu tema: sistem açık temadayken de durum ve navigasyon çubuğu simgeleri açık renk olsun.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         setContent {
             MyApplicationTheme {
                 val context = LocalContext.current
@@ -54,8 +58,9 @@ class MainActivity : ComponentActivity() {
 
                 // Battery Optimizations state check
                 var isIgnoringBattery by remember { mutableStateOf(true) }
+                var batteryBannerDismissed by remember { mutableStateOf(BatteryOptimization.isBannerDismissed(context)) }
                 LaunchedEffect(Unit) {
-                    isIgnoringBattery = isIgnoringBatteryOptimizations(context)
+                    isIgnoringBattery = BatteryOptimization.isIgnoring(context)
                 }
 
                 // Bildirimler kalıcı kapalıysa (izin kalıcı red veya ayarlardan kapatılmış) şerit.
@@ -122,12 +127,16 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             // Suggest ignore battery optimization banner if not ignoring and user is manager/waiter
-                            if (!isIgnoringBattery && userRole.isNotEmpty() && (userRole == "mudur" || userRole == "garson")) {
+                            if (BatteryOptimization.shouldShowBanner(isIgnoringBattery, userRole, batteryBannerDismissed)) {
                                 BatteryOptimizationBanner(
                                     onRequestIgnore = {
-                                        requestIgnoreBatteryOptimizations(context)
+                                        BatteryOptimization.requestIgnore(context)
                                         // Refresh state
-                                        isIgnoringBattery = isIgnoringBatteryOptimizations(context)
+                                        isIgnoringBattery = BatteryOptimization.isIgnoring(context)
+                                    },
+                                    onDismiss = {
+                                        BatteryOptimization.setBannerDismissed(context, true)
+                                        batteryBannerDismissed = true
                                     }
                                 )
                             }
@@ -232,31 +241,6 @@ class MainActivity : ComponentActivity() {
         const val PREF_NOTIF_BANNER_DISMISSED_AT = "notif_banner_dismissed_at"
         const val NOTIF_BANNER_SNOOZE_MS = 24 * 60 * 60 * 1000L
     }
-
-    private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        return pm.isIgnoringBatteryOptimizations(context.packageName)
-    }
-
-    private fun requestIgnoreBatteryOptimizations(context: Context) {
-        try {
-            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = "package:${context.packageName}".toUri()
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            // Fallback to general settings
-            try {
-                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(intent)
-            } catch (ex: Exception) {
-                Toast.makeText(context, "Pil ayarlarına gidilemedi, lütfen manuel olarak muaf tutun.", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
 }
 
 @Composable
@@ -279,7 +263,7 @@ fun NotificationsBlockedBanner(onOpenSettings: () -> Unit, onDismiss: () -> Unit
             Text(
                 text = "Bildirimler kapalı. Çağrıları kaçırmamak için açın.",
                 color = TextPrimary,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -287,7 +271,7 @@ fun NotificationsBlockedBanner(onOpenSettings: () -> Unit, onDismiss: () -> Unit
                 onClick = onOpenSettings,
                 colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover)
             ) {
-                Text(text = "Ayarları aç", fontSize = 12.sp)
+                Text(text = "Ayarları aç", style = MaterialTheme.typography.bodySmall)
             }
             IconButton(onClick = onDismiss) {
                 Icon(imageVector = Icons.Default.Close, contentDescription = "Kapat", tint = TextSecondary)
@@ -316,7 +300,7 @@ fun ListenerErrorBanner(error: com.example.utils.UiError, onRetry: () -> Unit) {
             Text(
                 text = error.message,
                 color = TextPrimary,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
             if (error.retryable) {
@@ -325,7 +309,7 @@ fun ListenerErrorBanner(error: com.example.utils.UiError, onRetry: () -> Unit) {
                     onClick = onRetry,
                     colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover)
                 ) {
-                    Text(text = com.example.utils.UiError.RETRY_LABEL, fontSize = 12.sp)
+                    Text(text = com.example.utils.UiError.RETRY_LABEL, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -333,7 +317,7 @@ fun ListenerErrorBanner(error: com.example.utils.UiError, onRetry: () -> Unit) {
 }
 
 @Composable
-fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit) {
+fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     Card(
         modifier = Modifier
@@ -361,13 +345,11 @@ fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit) {
                 Text(
                     text = "Pil Optimizasyon Uyarısı",
                     color = TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
+                    style = MaterialTheme.typography.labelLarge)
                 Text(
                     text = "Çağrı bildirimlerini zamanında alabilmek için pil tasarrufundan muaf tutmanız önerilir.",
                     color = TextSecondary,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
@@ -377,6 +359,7 @@ fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit) {
                         onRequestIgnore()
                     }
                 },
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BrandGreenHover,
                     contentColor = TextPrimary
@@ -385,7 +368,15 @@ fun BatteryOptimizationBanner(onRequestIgnore: () -> Unit) {
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("İzin Ver", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("İzin Ver", style = MaterialTheme.typography.labelLarge)
+            }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("battery_banner_dismiss")
+            ) {
+                Text("Kapat", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
             }
         }
     }

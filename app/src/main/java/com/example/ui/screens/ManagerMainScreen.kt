@@ -1,6 +1,9 @@
 package com.example.ui
 
 
+import com.example.ui.LogoutConfirmDialog
+import com.example.ui.NavLabel
+import com.example.ui.CappedNavFontScale
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
@@ -23,10 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.ErrorUtils
@@ -98,6 +99,17 @@ fun ManagerMainScreen(
         }
     }
 
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    if (showLogoutDialog) {
+        LogoutConfirmDialog(
+            onDismiss = { showLogoutDialog = false },
+            onConfirm = {
+                showLogoutDialog = false
+                ErrorUtils.safeUiAction(context, "Çıkış yapılamadı") { viewModel.logout() }
+            }
+        )
+    }
+
     if (showExitDialog) {
         ExitConfirmDialog(
             onDismiss = { showExitDialog = false },
@@ -120,7 +132,7 @@ fun ManagerMainScreen(
                             2 -> "Garsonlar"
                             else -> "Personel"
                         },
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = TextPrimary
                     )
                 },
@@ -144,9 +156,7 @@ fun ManagerMainScreen(
                                     ) {
                                         Text(
                                             text = "$unreadManagementCount",
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                            style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -175,11 +185,7 @@ fun ManagerMainScreen(
                         Icon(Icons.Default.LocationOn, contentDescription = "Şube Konumu", tint = TextSecondary)
                     }
                     IconButton(
-                        onClick = {
-                            ErrorUtils.safeUiAction(context, "Çıkış yapılamadı") {
-                                viewModel.logout()
-                            }
-                        },
+                        onClick = { showLogoutDialog = true },
                         modifier = Modifier.testTag("logout_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Çıkış Yap", tint = TextSecondary)
@@ -188,58 +194,61 @@ fun ManagerMainScreen(
             )
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = DarkSurface,
-                modifier = Modifier.testTag("bottom_nav")
-            ) {
-                val tabs = listOf(
-                    Triple(0, "Bildirimler", Icons.Default.Notifications),
-                    Triple(1, "Geçmiş", Icons.Default.History),
-                    Triple(2, "Garsonlar", Icons.Default.People),
-                    Triple(3, "Personel", Icons.Default.Badge)
-                )
+            val tabs = listOf(
+                Triple(0, "Bildirimler", Icons.Default.Notifications),
+                Triple(1, "Geçmiş", Icons.Default.History),
+                Triple(2, "Garsonlar", Icons.Default.People),
+                Triple(3, "Personel", Icons.Default.Badge)
+            )
+            CappedNavFontScale(tabs.map { it.second }) { labelsOnlySelected ->
+                NavigationBar(
+                    containerColor = DarkSurface,
+                    modifier = Modifier.testTag("bottom_nav")
+                ) {
 
-                tabs.forEach { (index, label, icon) ->
-                    val isSelected = selectedTab == index
-                    NavigationBarItem(
-                        selected = isSelected,
-                        onClick = {
-                            ErrorUtils.safeUiAction(context) {
-                                selectedTab = index
-                            }
-                        },
-                        icon = {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                if (isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(20.dp)
-                                            .height(2.dp)
-                                            .background(BrandGold, RoundedCornerShape(1.dp))
-                                    )
-                                } else {
-                                    Spacer(modifier = Modifier.height(2.dp))
+                    tabs.forEach { (index, label, icon) ->
+                        val isSelected = selectedTab == index
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = {
+                                ErrorUtils.safeUiAction(context) {
+                                    selectedTab = index
                                 }
-                                Icon(icon, contentDescription = label)
+                            },
+                            icon = {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(20.dp)
+                                                .height(2.dp)
+                                                .background(BrandGold, RoundedCornerShape(1.dp))
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                    }
+                                    Icon(icon, contentDescription = label)
+                                }
+                            },
+                            label = { NavLabel(label, Modifier.testTag("manager_nav_label_$index")) },
+                            alwaysShowLabel = !labelsOnlySelected,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = BrandOffWhite,
+                                selectedTextColor = BrandOffWhite,
+                                indicatorColor = Color.Transparent,
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextSecondary
+                            ),
+                            modifier = when (index) {
+                                1 -> Modifier.testTag("history_nav_item")
+                                3 -> Modifier.testTag("personel_nav_item")
+                                else -> Modifier
                             }
-                        },
-                        label = { Text(label, fontSize = 12.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = BrandOffWhite,
-                            selectedTextColor = BrandOffWhite,
-                            indicatorColor = Color.Transparent,
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary
-                        ),
-                        modifier = when (index) {
-                            1 -> Modifier.testTag("history_nav_item")
-                            3 -> Modifier.testTag("personel_nav_item")
-                            else -> Modifier
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -276,11 +285,9 @@ fun ManagerMainScreen(
                                 Text(
                                     text = "Yönetimden $unreadManagementCount yeni duyurunuz var",
                                     color = BrandOffWhite,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                    style = MaterialTheme.typography.labelMedium)
                             }
-                            Text("Görüntüle →", color = BrandGoldLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Görüntüle →", color = BrandGoldLight, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }

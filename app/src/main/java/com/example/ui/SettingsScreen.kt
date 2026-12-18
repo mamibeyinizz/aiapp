@@ -1,10 +1,13 @@
 package com.example.ui
 
+import com.example.ui.selectedChip
 import android.content.Context
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,10 +28,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
+import com.example.utils.BatteryOptimization
 import com.example.utils.ErrorUtils
 import com.example.utils.SoundSettingsManager
 
@@ -48,6 +50,18 @@ fun SettingsScreen(
     var vibrationEnabled by remember { mutableStateOf(SoundSettingsManager.isVibrationEnabled(context)) }
     var playInSilentMode by remember { mutableStateOf(SoundSettingsManager.isPlayInSilentMode(context)) }
 
+    var batteryIgnoring by remember { mutableStateOf(BatteryOptimization.isIgnoring(context)) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                batteryIgnoring = BatteryOptimization.isIgnoring(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     Scaffold(
         modifier = modifier.background(DarkBg),
         containerColor = DarkBg,
@@ -56,7 +70,7 @@ fun SettingsScreen(
                 title = {
                     Text(
                         text = "Bildirim ve Ses Ayarları",
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = TextPrimary
                     )
                 },
@@ -67,7 +81,7 @@ fun SettingsScreen(
                                 onBackClick()
                             }
                         },
-                        modifier = Modifier.testTag("settings_back_button")
+                        modifier = Modifier.size(48.dp).testTag("settings_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -91,10 +105,8 @@ fun SettingsScreen(
             // Section Header: Call Sounds
             Text(
                 text = "ÇAĞRI TİPİNE GÖRE BİLDİRİM SESLERİ",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = TealAccent,
-                letterSpacing = 1.sp
+                style = MaterialTheme.typography.labelMedium,
+                color = TealAccent
             )
 
             // Garson Call Sound Card
@@ -148,10 +160,8 @@ fun SettingsScreen(
             // Section Header: Volume & Vibration
             Text(
                 text = "SES SEVİYESİ VE TİTREŞİM",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = TealAccent,
-                letterSpacing = 1.sp
+                style = MaterialTheme.typography.labelMedium,
+                color = TealAccent
             )
 
             Card(
@@ -192,20 +202,18 @@ fun SettingsScreen(
                             ) {
                                 Text(
                                     text = "Bildirim Ses Seviyesi",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary
                                 )
                                 Text(
                                     text = "%${volume.toInt()}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = BrandGoldLight
                                 )
                             }
                             Text(
                                 text = "Bildirim sesi için genel ses düzeyi",
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
                             )
                         }
@@ -231,9 +239,25 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = BorderColor)
 
-                    // Vibration Control
+                    // Vibration Control — satır tek anahtar düğümü (etiket + Switch birlikte okunur, ≥48dp)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(
+                                value = vibrationEnabled,
+                                role = Role.Switch,
+                                onValueChange = { isChecked ->
+                                    ErrorUtils.safeUiAction(context) {
+                                        vibrationEnabled = isChecked
+                                        SoundSettingsManager.setVibrationEnabled(context, isChecked)
+                                        if (isChecked) {
+                                            SoundSettingsManager.vibrateDevice(context)
+                                        }
+                                    }
+                                }
+                            )
+                            .testTag("vibration_switch"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -258,13 +282,12 @@ fun SettingsScreen(
                             Column {
                                 Text(
                                     text = "Titreşim",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary
                                 )
                                 Text(
                                     text = "Çağrı geldiğinde cihaz titresin",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
                                 )
                             }
@@ -272,15 +295,7 @@ fun SettingsScreen(
 
                         Switch(
                             checked = vibrationEnabled,
-                            onCheckedChange = { isChecked ->
-                                ErrorUtils.safeUiAction(context) {
-                                    vibrationEnabled = isChecked
-                                    SoundSettingsManager.setVibrationEnabled(context, isChecked)
-                                    if (isChecked) {
-                                        SoundSettingsManager.vibrateDevice(context)
-                                    }
-                                }
-                            },
+                            onCheckedChange = null,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = BrandOffWhite,
                                 checkedTrackColor = StatusGreen,
@@ -293,9 +308,22 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = BorderColor)
 
-                    // Sessiz/DND modunda çalma (USAGE_ALARM)
+                    // Sessiz/DND modunda çalma (USAGE_ALARM) — satır tek anahtar düğümü
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(
+                                value = playInSilentMode,
+                                role = Role.Switch,
+                                onValueChange = { isChecked ->
+                                    ErrorUtils.safeUiAction(context) {
+                                        playInSilentMode = isChecked
+                                        SoundSettingsManager.setPlayInSilentMode(context, isChecked)
+                                    }
+                                }
+                            )
+                            .testTag("silent_mode_switch"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -320,13 +348,12 @@ fun SettingsScreen(
                             Column {
                                 Text(
                                     text = "Sessiz modda da çal",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = TextPrimary
                                 )
                                 Text(
                                     text = "Cihaz sessiz veya Rahatsız Etme modundayken de çağrı sesi çalar. Ses seviyesi cihazın alarm ses seviyesine bağlıdır.",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
                                 )
                             }
@@ -334,20 +361,54 @@ fun SettingsScreen(
 
                         Switch(
                             checked = playInSilentMode,
-                            onCheckedChange = { isChecked ->
-                                ErrorUtils.safeUiAction(context) {
-                                    playInSilentMode = isChecked
-                                    SoundSettingsManager.setPlayInSilentMode(context, isChecked)
-                                }
-                            },
+                            onCheckedChange = null,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = BrandOffWhite,
                                 checkedTrackColor = StatusGreen,
                                 uncheckedThumbColor = TextSecondary,
                                 uncheckedTrackColor = DarkSurfaceSecondary
                             ),
-                            modifier = Modifier.testTag("silent_mode_switch")
                         )
+                    }
+                }
+            }
+
+            // Pil optimizasyonu: izin verilene kadar kalıcı (ana ekran bandı kapatılsa da burada kalır)
+            if (BatteryOptimization.shouldShowSettingsRow(batteryIgnoring)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().testTag("battery_settings_row"),
+                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    border = BorderStroke(1.dp, BorderColor),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BatteryAlert,
+                            contentDescription = null,
+                            tint = TextSecondary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Pil optimizasyonu", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                            Text(
+                                "Çağrı bildirimlerini zamanında alabilmek için uygulamayı pil tasarrufundan muaf tutun.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                ErrorUtils.safeUiAction(context, "Pil ayarlarına erişilemedi") {
+                                    BatteryOptimization.requestIgnore(context)
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("battery_settings_action")
+                        ) {
+                            Text("İzin Ver", style = MaterialTheme.typography.labelLarge, color = BrandGoldLight)
+                        }
                     }
                 }
             }
@@ -379,9 +440,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Örnek Bildirim ve Titreşimi Test Et",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
-                )
+                    style = MaterialTheme.typography.labelLarge)
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -443,13 +502,12 @@ private fun CallTypeSoundCard(
                     Column {
                         Text(
                             text = title,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
+                            style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary
                         )
                         Text(
                             text = description,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
                     }
@@ -464,14 +522,14 @@ private fun CallTypeSoundCard(
                             }
                         }
                     },
-                    modifier = Modifier.testTag("test_sound_${testTagPrefix}_button"),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("test_sound_${testTagPrefix}_button"),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f)),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Dinle",
+                        contentDescription = null, // metin "Dinle" zaten okunur
                         tint = BrandGoldLight,
                         modifier = Modifier.size(16.dp)
                     )
@@ -479,9 +537,7 @@ private fun CallTypeSoundCard(
                     Text(
                         text = "Dinle",
                         color = BrandOffWhite,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                        style = MaterialTheme.typography.labelMedium)
                 }
             }
 
@@ -492,6 +548,7 @@ private fun CallTypeSoundCard(
                     .clip(RoundedCornerShape(10.dp))
                     .background(DarkSurfaceSecondary)
                     .clickable { isExpanded = !isExpanded }
+                    .heightIn(min = 48.dp)
                     .padding(12.dp)
             ) {
                 Row(
@@ -511,10 +568,8 @@ private fun CallTypeSoundCard(
                         )
                         Text(
                             text = currentOption.name,
-                            fontWeight = FontWeight.Medium,
-                            color = TextPrimary,
-                            fontSize = 14.sp
-                        )
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary)
                     }
 
                     Icon(
@@ -542,6 +597,7 @@ private fun CallTypeSoundCard(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (isSelected) BrandGreenHover else Color.Transparent)
+                                .selectedChip(isSelected)
                                 .clickable {
                                     ErrorUtils.safeUiAction(context) {
                                         onSoundSelected(option.id)
@@ -551,6 +607,7 @@ private fun CallTypeSoundCard(
                                         }
                                     }
                                 }
+                                .heightIn(min = 48.dp)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -558,8 +615,7 @@ private fun CallTypeSoundCard(
                             Text(
                                 text = option.name,
                                 color = if (isSelected) BrandOffWhite else TextPrimary,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 14.sp
+                                style = MaterialTheme.typography.bodyMedium
                             )
 
                             if (isSelected) {

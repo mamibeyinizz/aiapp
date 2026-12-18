@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.example.utils.FormatUtils
 
 import androidx.compose.animation.*
@@ -24,11 +25,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.*
 import com.example.utils.ErrorUtils
 import com.example.ui.theme.*
@@ -92,19 +91,41 @@ fun LiveApprovalBanner(info: ApprovedCallInfo?, onDismiss: () -> Unit) {
                         Text(
                             text = "${FormatUtils.formatMasaTitle(info.masaNo)} Onaylandı",
                             color = TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
+                            style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = "${info.onaylayanAd} tarafından onaylandı.",
                             color = TextSecondary,
-                            fontSize = 14.sp
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
             }
         }
     }
+}
+
+/** Hesaptan çıkış onayı (yıkıcı eylem: kırmızı onay butonu). */
+@Composable
+fun LogoutConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DarkSurface,
+        title = { Text("Çıkış Yap", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+        text = { Text("Çıkış yapılsın mı?", color = TextSecondary, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = StatusRed, contentColor = BrandOffWhite),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_logout_button")
+            ) { Text("Çıkış Yap", style = MaterialTheme.typography.labelLarge) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp).testTag("cancel_logout_button")) {
+                Text("İptal", color = TextSecondary)
+            }
+        }
+    )
 }
 
 @Composable
@@ -120,14 +141,14 @@ fun ExitConfirmDialog(
             Text(
                 text = "Çıkış",
                 color = TextPrimary,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.titleMedium
             )
         },
         text = {
             Text(
                 text = "Uygulamadan çıkmak istediğinize emin misiniz?",
                 color = TextSecondary,
-                fontSize = 14.sp
+                style = MaterialTheme.typography.bodyMedium
             )
         },
         confirmButton = {
@@ -144,7 +165,7 @@ fun ExitConfirmDialog(
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.testTag("confirm_exit_app_button")
             ) {
-                Text("Çık", fontWeight = FontWeight.Bold)
+                Text("Çık", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
@@ -199,11 +220,18 @@ fun AdaptiveBranchTabRow(
         // On standard mobile screens (300dp - 639dp): all 4 tabs share 100% of the screen width equally (totalWidth / 4).
         // Zero right-edge cut-off, zero half-visible tabs, clean 4-tab fit across 320dp, 360dp, 390dp.
         // On extreme narrow screens (<300dp): tabs have min 75dp width with smooth auto-scroll to active tab.
-        val minTabWidth = 75.dp
+        // En uzun etiketin gerçek genişliği (yazı ölçeği dahil): sığmıyorsa satır kaydırılabilir olur,
+        // etiket kesilmez (fontScale 2.0'da "Kullanıcılar" 75dp'ye sığmıyordu).
+        val labelStyle = MaterialTheme.typography.bodySmall
+        val textMeasurer = rememberTextMeasurer()
+        val longestLabel = with(density) {
+            tabs.maxOf { textMeasurer.measure(it.first, labelStyle, softWrap = false, maxLines = 1).size.width }.toDp()
+        }
+        val minTabWidth = maxOf(75.dp, longestLabel + 16.dp)
         val needsScroll = totalWidth < (minTabWidth * tabs.size)
 
         val tabWidth = when {
-            isWideScreen -> 160.dp
+            isWideScreen -> maxOf(160.dp, minTabWidth)
             needsScroll -> minTabWidth
             else -> totalWidth / tabs.size
         }
@@ -229,11 +257,14 @@ fun AdaptiveBranchTabRow(
             Box(
                 modifier = Modifier
                     .width(contentWidth)
-                    .height(54.dp)
+                    .heightIn(min = 54.dp)
             ) {
                 // Tab Items
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .heightIn(min = 54.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     tabs.forEach { (title, icon, index) ->
@@ -244,6 +275,7 @@ fun AdaptiveBranchTabRow(
                                 .width(tabWidth)
                                 .fillMaxHeight()
                                 .clickable { onTabSelected(index) }
+                                .selectedChip(isSelected) // alt çizgiyi aşağıdaki animasyonlu altın gösterge çiziyor
                                 .padding(horizontal = 2.dp)
                                 .testTag("branch_tab_$index"),
                             contentAlignment = Alignment.Center
@@ -251,7 +283,7 @@ fun AdaptiveBranchTabRow(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.padding(vertical = 4.dp)
                             ) {
                                 Icon(
                                     imageVector = icon,
@@ -262,16 +294,12 @@ fun AdaptiveBranchTabRow(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = title,
-                                    fontSize = when {
-                                        totalWidth < 340.dp -> 10.sp
-                                        totalWidth < 380.dp -> 11.sp
-                                        else -> 12.sp
-                                    },
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = if (isSelected) BrandOffWhite else TextSecondary,
                                     maxLines = 1,
                                     softWrap = false,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.testTag("branch_tab_label_$index")
                                 )
                             }
                         }
@@ -344,8 +372,9 @@ fun ProfileMenuRow(
         Spacer(modifier = Modifier.width(14.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, color = titleColor, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text(text = subtitle, color = TextSecondary, fontSize = 12.sp)
+            Text(text = title, color = titleColor, style = MaterialTheme.typography.labelLarge)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(text = subtitle, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
         }
 
         if (badge != null) {
@@ -357,8 +386,7 @@ fun ProfileMenuRow(
                 Text(
                     text = badge,
                     color = badgeColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
@@ -410,9 +438,7 @@ fun CustomDateRangePickerDialog(
             Text(
                 text = "Tarih Aralığı Seçin",
                 color = TextPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
-            )
+                style = MaterialTheme.typography.titleMedium)
         },
         text = {
             Column(
@@ -434,13 +460,11 @@ fun CustomDateRangePickerDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Başlangıç Tarihi", color = TextSecondary, fontSize = 12.sp)
+                            Text("Başlangıç Tarihi", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                             Text(
                                 text = dateFormatter.format(tempStartCal.time),
                                 color = TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
+                                style = MaterialTheme.typography.labelLarge)
                         }
                         Button(
                             onClick = {
@@ -468,7 +492,7 @@ fun CustomDateRangePickerDialog(
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text("Seç", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Seç", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -488,13 +512,11 @@ fun CustomDateRangePickerDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Bitiş Tarihi", color = TextSecondary, fontSize = 12.sp)
+                            Text("Bitiş Tarihi", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                             Text(
                                 text = dateFormatter.format(tempEndCal.time),
                                 color = TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
+                                style = MaterialTheme.typography.labelLarge)
                         }
                         Button(
                             onClick = {
@@ -522,7 +544,7 @@ fun CustomDateRangePickerDialog(
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text("Seç", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Seç", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -554,7 +576,7 @@ fun CustomDateRangePickerDialog(
                 border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f)),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("Uygula", fontWeight = FontWeight.Bold)
+                Text("Uygula", style = MaterialTheme.typography.titleMedium)
             }
         },
         dismissButton = {
@@ -584,19 +606,20 @@ fun FilterTabButton(
                 onClick()
             }
         },
-        modifier = modifier.testTag(testTag),
+        modifier = modifier.heightIn(min = 48.dp).selectedChip(isSelected).testTag(testTag),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (isSelected) BrandGreenHover else DarkSurface,
             contentColor = if (isSelected) BrandOffWhite else TextSecondary
         ),
-        border = BorderStroke(1.dp, if (isSelected) BrandGold.copy(alpha = 0.5f) else BorderColor),
+        // Seçili: dolu (opak, 2dp) altın çerçeve + ✓; ayrı alt çizgi yok.
+        border = if (isSelected) BorderStroke(2.dp, BrandGold) else BorderStroke(1.dp, BorderColor),
         shape = RoundedCornerShape(8.dp),
         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)
     ) {
+        SelectedCheck(isSelected)
         Text(
             text = title,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

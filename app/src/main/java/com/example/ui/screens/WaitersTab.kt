@@ -22,9 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.utils.ErrorUtils
@@ -90,7 +88,7 @@ fun WaitersTab(viewModel: AppViewModel) {
                     Text(
                         text = "Henüz garson eklenmemiş",
                         color = TextSecondary,
-                        fontSize = 16.sp
+                        style = MaterialTheme.typography.bodyLarge
                     )
                 }
             } else {
@@ -128,13 +126,11 @@ fun WaitersTab(viewModel: AppViewModel) {
                                     Text(
                                         text = waiter.ad,
                                         color = TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    )
+                                        style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         text = waiter.kullaniciAdi,
                                         color = TextSecondary,
-                                        fontSize = 13.sp
+                                        style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
                                 Spacer(modifier = Modifier.weight(1f))
@@ -165,14 +161,14 @@ fun WaitersTab(viewModel: AppViewModel) {
                 Text(
                     text = "Garsonu Sil",
                     color = TextPrimary,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleMedium
                 )
             },
             text = {
                 Text(
                     text = "${targetWaiter?.ad?.ifEmpty { targetWaiter.kullaniciAdi }} silinsin mi? Bu işlem geri alınamaz.",
                     color = TextSecondary,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
@@ -201,7 +197,7 @@ fun WaitersTab(viewModel: AppViewModel) {
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.testTag("confirm_delete_waiter_button")
                 ) {
-                    Text("Sil", fontWeight = FontWeight.Bold)
+                    Text("Sil", style = MaterialTheme.typography.titleMedium)
                 }
             },
             dismissButton = {
@@ -223,7 +219,7 @@ fun WaitersTab(viewModel: AppViewModel) {
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
             containerColor = DarkSurface,
-            title = { Text("Garson Ekle", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("Garson Ekle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
@@ -296,7 +292,7 @@ fun WaitersTab(viewModel: AppViewModel) {
                     colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
                     border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
                 ) {
-                    Text("Oluştur", fontWeight = FontWeight.Bold)
+                    Text("Oluştur", style = MaterialTheme.typography.titleMedium)
                 }
             },
             dismissButton = {

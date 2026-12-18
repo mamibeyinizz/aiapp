@@ -16,6 +16,14 @@ object ShiftDateTimeUtils {
     val TURKEY_TIMEZONE: TimeZone = TimeZone.getTimeZone("Europe/Istanbul")
 
     // Maximum realistic single shift duration (30 hours) to prevent impossible values like 735 hours.
+    /**
+     * ESKİ değer: yalnızca formatDurationDetailed/formatLiveDuration'ın aralık dışı dönüşü
+     * (AppViewModel'in Firestore'a yazdığı süre metni dahil; yazma mantığı değişmesin diye korunur).
+     * UI'da GÖSTERİLMEZ: ekranlar [ShiftIssue] nedenli metin kullanır.
+     */
+    const val BREAK_TOO_LONG_MESSAGE = "Hatalı kayıt: 24 saatten uzun"
+    const val LEGACY_INVALID_DURATION = "Veri eksik"
+
     const val MAX_VALID_SHIFT_DURATION_MS = 30 * 3600 * 1000L
 
     // SimpleDateFormat pahalı ve thread-safe değil: iş parçacığı başına bir kez oluşturulur.
@@ -31,10 +39,10 @@ object ShiftDateTimeUtils {
 
     /**
      * Formats the header date for a shift card, e.g. "2 Eylül 2026, Çarşamba".
-     * If timestamp is null, returns "Veri eksik".
+     * If timestamp is null, returns "Giriş kaydı yok".
      */
     fun formatShiftHeaderDate(start: Timestamp?): String {
-        val startDate = start?.toDate() ?: return "Veri eksik"
+        val startDate = start?.toDate() ?: return ShiftIssue.NO_ENTRY.message!!
         val sdf = headerFormat.get()!!
         return sdf.format(startDate)
     }
@@ -43,29 +51,35 @@ object ShiftDateTimeUtils {
         val girisStr: String,
         val cikisStr: String,
         val durationStr: String,
-        val isValidDuration: Boolean
+        val isValidDuration: Boolean,
+        val issue: ShiftIssue = ShiftIssue.NONE
     )
 
+    /** Vardiya kaydının sorunu (UI metni bundan türetilir; string karşılaştırması yok). */
+    enum class ShiftIssue(val message: String?) {
+        NONE(null),
+        NO_ENTRY("Giriş kaydı yok"),
+        NO_EXIT("Çıkış kaydı yok"),
+        TOO_LONG("Hatalı kayıt: 30 saatten uzun"),
+        NEGATIVE("Hatalı kayıt: zaman sırası bozuk")
+    }
+
+    /** Saf karar: kayıt sağlam mı, değilse neden. Öncelik: giriş yok > çıkış yok > negatif > çok uzun. */
+    fun classifyShift(start: Timestamp?, end: Timestamp?, isOpen: Boolean = false): ShiftIssue {
+        if (start == null) return ShiftIssue.NO_ENTRY
+        if (end == null) return if (isOpen) ShiftIssue.NONE else ShiftIssue.NO_EXIT
+        val diffMs = end.toDate().time - start.toDate().time
+        return when {
+            diffMs < 0 -> ShiftIssue.NEGATIVE
+            diffMs > MAX_VALID_SHIFT_DURATION_MS -> ShiftIssue.TOO_LONG
+            else -> ShiftIssue.NONE
+        }
+    }
+
     /**
-     * Calculates and formats entry, exit, and total duration strictly from timestamps.
-     *
-     * Rules:
-     * - Same day:
-     *     Giriş: "2 Eylül 2026 · 05:25"
-     *     Çıkış: "2 Eylül 2026 · 21:04"
-     *     Süre:  "15 saat 39 dakika"
-     * - Crossing midnight:
-     *     Giriş: "2 Eylül 2026 · 23:00"
-     *     Çıkış: "3 Eylül 2026 · 07:00"
-     *     Süre:  "8 saat"
-     * - Open shift:
-     *     Çıkış: "Devam ediyor"
-     *     Süre:  "Devam ediyor" (or live duration if currentMs provided)
-     * - Missing exit timestamp on non-open shift:
-     *     Çıkış: "Veri eksik"
-     *     Süre:  "Veri eksik"
-     * - Corrupt data (negative or impossible > 30 hours like 735 hours):
-     *     Süre:  "Veri eksik"
+     * Giriş/çıkış/süre metinleri; karar [classifyShift] enum'undan gelir.
+     * - Normal: "8 saat"; açık vardiya: çıkış "Devam ediyor", süre canlı süre ya da "Devam ediyor".
+     * - Sorunlu kayıt: süre alanı nedeni söyler ([ShiftIssue.message]).
      */
     fun formatShiftTimes(
         start: Timestamp?,
@@ -74,20 +88,20 @@ object ShiftDateTimeUtils {
         currentMs: Long? = null
     ): ShiftTimesDisplay {
         val sdfFull = fullFormat.get()!!
+        val issue = classifyShift(start, end, isOpen)
+        val endFormatted = when {
+            end != null -> sdfFull.format(end.toDate())
+            isOpen -> "Devam ediyor"
+            else -> ShiftIssue.NO_EXIT.message!!
+        }
 
         if (start == null) {
-            val endFormatted = if (end != null) {
-                sdfFull.format(end.toDate())
-            } else if (isOpen) {
-                "Devam ediyor"
-            } else {
-                "Veri eksik"
-            }
             return ShiftTimesDisplay(
-                girisStr = "Veri eksik",
+                girisStr = ShiftIssue.NO_ENTRY.message!!,
                 cikisStr = endFormatted,
-                durationStr = "Veri eksik",
-                isValidDuration = false
+                durationStr = ShiftIssue.NO_ENTRY.message!!,
+                isValidDuration = false,
+                issue = issue
             )
         }
 
@@ -95,46 +109,19 @@ object ShiftDateTimeUtils {
         val girisStr = sdfFull.format(startDate)
 
         if (end == null) {
-            return if (isOpen) {
-                val liveDuration = if (currentMs != null && currentMs >= startDate.time) {
-                    formatLiveDuration(start, currentMs)
-                } else {
-                    "Devam ediyor"
-                }
-                ShiftTimesDisplay(
-                    girisStr = girisStr,
-                    cikisStr = "Devam ediyor",
-                    durationStr = liveDuration,
-                    isValidDuration = false
-                )
-            } else {
-                // Missing exit timestamp on finished/closed shift
-                ShiftTimesDisplay(
-                    girisStr = girisStr,
-                    cikisStr = "Veri eksik",
-                    durationStr = "Veri eksik",
-                    isValidDuration = false
-                )
-            }
+            val durationStr = if (isOpen) {
+                if (currentMs != null && currentMs >= startDate.time) formatLiveDuration(start, currentMs) else "Devam ediyor"
+            } else issue.message!!
+            return ShiftTimesDisplay(girisStr, endFormatted, durationStr, isValidDuration = false, issue = issue)
         }
 
-        val endDate = end.toDate()
-        val cikisStr = sdfFull.format(endDate)
-        val diffMs = endDate.time - startDate.time
-
-        // Corrupt data: negative duration or unrealistic duration (> 30 hours, e.g. 735 hours)
-        val isCorrupted = diffMs < 0 || diffMs > MAX_VALID_SHIFT_DURATION_MS
-        val durationStr = if (isCorrupted) {
-            "Veri eksik"
-        } else {
-            formatDurationDetailed(diffMs)
-        }
-
+        val durationStr = issue.message ?: formatDurationDetailed(end.toDate().time - startDate.time)
         return ShiftTimesDisplay(
             girisStr = girisStr,
-            cikisStr = cikisStr,
+            cikisStr = endFormatted,
             durationStr = durationStr,
-            isValidDuration = !isCorrupted
+            isValidDuration = issue == ShiftIssue.NONE,
+            issue = issue
         )
     }
 
@@ -152,7 +139,7 @@ object ShiftDateTimeUtils {
      */
     fun formatDurationDetailed(diffMs: Long): String {
         if (diffMs < 0 || diffMs > MAX_VALID_SHIFT_DURATION_MS) {
-            return "Veri eksik"
+            return LEGACY_INVALID_DURATION
         }
         val totalSeconds = diffMs / 1000L
         val hours = totalSeconds / 3600L
@@ -170,17 +157,118 @@ object ShiftDateTimeUtils {
         }
     }
 
+    /** Toplamlar için sınırsız süre (30 saat üstü toplam geçerlidir; kayıt tek tek doğrulanmıştır). */
+    fun formatTotalDuration(totalMs: Long): String {
+        if (totalMs < 0) return "0 saniye"
+        val totalSeconds = totalMs / 1000L
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return when {
+            hours > 0 && minutes > 0 && seconds > 0 -> "$hours saat $minutes dakika $seconds saniye"
+            hours > 0 && minutes > 0 -> "$hours saat $minutes dakika"
+            hours > 0 && seconds > 0 -> "$hours saat $seconds saniye"
+            hours > 0 -> "$hours saat"
+            minutes > 0 && seconds > 0 -> "$minutes dakika $seconds saniye"
+            minutes > 0 -> "$minutes dakika"
+            else -> "$seconds saniye"
+        }
+    }
+
+    /**
+     * Vardiya/mola kapatılırken "sure"/"süre" alanına yazılacak metin.
+     * null → alanlar HİÇ yazılmaz (süre yok, negatif ya da 30 saatten uzun = geçersiz).
+     */
+    fun durationToPersist(diffMs: Long?): String? {
+        if (diffMs == null) return null
+        val text = formatDurationDetailed(diffMs)
+        return if (text == LEGACY_INVALID_DURATION) null else text
+    }
+
     /**
      * Formats live duration between timestamp and currentMs.
      */
     fun formatLiveDuration(start: Timestamp?, currentMs: Long = System.currentTimeMillis()): String {
-        if (start == null) return "Veri eksik"
+        if (start == null) return LEGACY_INVALID_DURATION
         val startMs = start.toDate().time
         val diffMs = currentMs - startMs
         if (diffMs < 0 || diffMs > MAX_VALID_SHIFT_DURATION_MS) {
-            return "Veri eksik"
+            return LEGACY_INVALID_DURATION
         }
         return formatDurationDetailed(diffMs)
+    }
+
+    /** Açık vardiyanın canlı süresi: gösterilecek metin ve durumu (ekran renk/mesaj seçer). */
+    sealed class LiveShiftDuration {
+        data class Duration(val text: String) : LiveShiftDuration()
+        /** MAX_VALID_SHIFT_DURATION_MS'den uzun açık: vardiya büyük olasılıkla unutulmuş. */
+        data class TooLong(val message: String = TOO_LONG_MESSAGE) : LiveShiftDuration()
+        /** Başlangıç zamanı yok ya da şimdiden ileride (negatif fark). */
+        data class Unreadable(val message: String = START_UNREADABLE_MESSAGE) : LiveShiftDuration()
+    }
+
+    const val TOO_LONG_MESSAGE = "30 saatten uzun açık. Lütfen vardiyayı bitirin."
+    const val START_UNREADABLE_MESSAGE = "Başlangıç zamanı okunamadı"
+
+    /** Uzun mola eşiği (dakika) — TEK yer. Süre >= eşik olduğunda uzun mola uyarısı gösterilir (30:00 dahil). */
+    const val MOLA_UZUN_DK = 30
+
+    /** Saf: mola süresi (ms) uzun mola eşiğine ulaştı mı? 29:59 → false, 30:00 → true. */
+    fun isLongBreak(durationMs: Long): Boolean = durationMs >= MOLA_UZUN_DK * 60_000L
+
+    /** Uzun molada "Molada · 34 dk · uzun mola"; değilse (başlangıç yok/ileride dahil) null. Firestore'a yazmaz. */
+    fun longBreakLabel(molaBaslangic: Timestamp?, nowMs: Long): String? {
+        if (molaBaslangic == null) return null
+        val diff = nowMs - molaBaslangic.toDate().time
+        return if (isLongBreak(diff)) "Molada · ${diff / 60_000L} dk · uzun mola" else null
+    }
+
+    /** Mola satırında başlangıç yoksa gösterilen tek metin. */
+    const val BREAK_START_UNREADABLE_MESSAGE = "Başlangıç okunamadı"
+
+    /** Vardiyam > Mola Geçmişi satır metni; [unreadable] true ise yalnızca [BREAK_START_UNREADABLE_MESSAGE] (TextSecondary) çizilir. */
+    data class BreakRowText(val text: String, val unreadable: Boolean = false, val warning: Boolean = false)
+
+    fun breakRowText(start: Timestamp?, end: Timestamp?, nowMs: Long): BreakRowText {
+        if (start == null) return BreakRowText(BREAK_START_UNREADABLE_MESSAGE, unreadable = true)
+        val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+        val startStr = fmt.format(start.toDate())
+        if (end != null) {
+            val endStr = fmt.format(end.toDate())
+            return BreakRowText("$startStr – $endStr (${formatDurationDetailed(end.toDate().time - start.toDate().time)})")
+        }
+        val live = (nowMs - start.toDate().time).coerceAtLeast(0L)
+        val base = "$startStr – Devam ediyor (${formatDurationDetailed(live)})"
+        // Süren mola eşiği aştıysa aynı uyarı (tamamlanmış molalar uyarı almaz).
+        return if (isLongBreak(live)) BreakRowText("$base · uzun mola", warning = true) else BreakRowText(base)
+    }
+
+    /** "Veri eksik" yerine iki ayrı durum: çok uzun açık vardiya / okunamayan başlangıç. */
+    fun liveShiftDuration(start: Timestamp?, currentMs: Long = System.currentTimeMillis()): LiveShiftDuration {
+        if (start == null) return LiveShiftDuration.Unreadable()
+        val diffMs = currentMs - start.toDate().time
+        return when {
+            diffMs < 0 -> LiveShiftDuration.Unreadable()
+            diffMs > MAX_VALID_SHIFT_DURATION_MS -> LiveShiftDuration.TooLong()
+            else -> LiveShiftDuration.Duration(formatDurationDetailed(diffMs))
+        }
+    }
+
+    /** Çağrılar ekranındaki tek satırlık vardiya/mola kartı metni; [warning] true ise uyarı rengiyle çizilir. */
+    data class ShiftCardLabel(val text: String, val warning: Boolean = false)
+
+    /** Karar [liveShiftDuration] sonucundan verilir (metin karşılaştırması yok). */
+    fun shiftCardLabel(start: Timestamp?, isBreak: Boolean, currentMs: Long = System.currentTimeMillis()): ShiftCardLabel {
+        val prefix = if (isBreak) "Molada" else "Vardiya açık"
+        return when (val d = liveShiftDuration(start, currentMs)) {
+            is LiveShiftDuration.Duration -> {
+                val long = if (isBreak) longBreakLabel(start, currentMs) else null
+                if (long != null) ShiftCardLabel(long, warning = true) else ShiftCardLabel("$prefix · ${d.text}")
+            }
+            is LiveShiftDuration.TooLong ->
+                if (isBreak) ShiftCardLabel(prefix) else ShiftCardLabel("$prefix · 30+ saat, bitirin", warning = true)
+            is LiveShiftDuration.Unreadable -> ShiftCardLabel(prefix)
+        }
     }
 
     /**
@@ -191,7 +279,7 @@ object ShiftDateTimeUtils {
     fun formatLiveBreakStatus(molaBaslangic: Timestamp?, currentMs: Long = System.currentTimeMillis()): String {
         if (molaBaslangic == null) return "Molada"
         val duration = formatLiveDuration(molaBaslangic, currentMs)
-        return if (duration == "Veri eksik") "Molada" else "Molada — $duration"
+        return if (duration == LEGACY_INVALID_DURATION) "Molada" else "Molada — $duration"
     }
 
     /**
@@ -203,7 +291,7 @@ object ShiftDateTimeUtils {
     fun formatLiveShiftStatus(shiftStart: Timestamp?, currentMs: Long = System.currentTimeMillis()): String {
         if (shiftStart == null) return "Vardiya açık"
         val duration = formatLiveDuration(shiftStart, currentMs)
-        return if (duration == "Veri eksik") "Vardiya açık" else "Vardiya açık — $duration"
+        return if (duration == LEGACY_INVALID_DURATION) "Vardiya açık" else "Vardiya açık — $duration"
     }
 
     /**
@@ -212,10 +300,10 @@ object ShiftDateTimeUtils {
      * - "2 Eylül · 09:48 → 2 Eylül · 09:50 (2 dakika 37 saniye)"
      * - "2 Eylül · 09:48 → Devam ediyor (23 saniye)" (if currentMs passed)
      * - "2 Eylül · 09:48 → Devam ediyor" (if ongoing and no currentMs)
-     * - "Veri eksik" (if corrupt/missing)
+     * - "Hatalı kayıt: …" / "Giriş kaydı yok" (if corrupt/missing)
      */
     fun formatBreakDisplay(breakStart: Timestamp?, breakEnd: Timestamp?, currentMs: Long? = null): String {
-        if (breakStart == null) return "Veri eksik"
+        if (breakStart == null) return ShiftIssue.NO_ENTRY.message!!
         val startDate = breakStart.toDate()
         val sdfDate = breakFormat.get()!!
         val startStr = sdfDate.format(startDate)
@@ -226,7 +314,7 @@ object ShiftDateTimeUtils {
             return if (currentMs != null && currentMs > startDate.time) {
                 val liveDiffMs = currentMs - startDate.time
                 if (liveDiffMs > 24 * 3600 * 1000L) {
-                    "$startStr → Veri eksik"
+                    "$startStr → ${BREAK_TOO_LONG_MESSAGE}"
                 } else {
                     "$startStr → Devam ediyor (${formatDurationDetailed(liveDiffMs)})"
                 }
@@ -238,9 +326,8 @@ object ShiftDateTimeUtils {
         val endDate = breakEnd.toDate()
         val diffMs = endDate.time - startDate.time
 
-        if (diffMs < 0 || diffMs > 24 * 3600 * 1000L) {
-            return "$startStr → Veri eksik"
-        }
+        if (diffMs < 0) return "$startStr → ${ShiftIssue.NEGATIVE.message}"
+        if (diffMs > 24 * 3600 * 1000L) return "$startStr → ${BREAK_TOO_LONG_MESSAGE}"
 
         val endStr = sdfDate.format(endDate)
         val durationStr = formatDurationDetailed(diffMs)
