@@ -147,24 +147,7 @@ fun WaiterMainScreen(
                             },
                             modifier = Modifier.testTag("waiter_announcements_button")
                         ) {
-                            if (unreadAnnouncementsCount > 0) {
-                                BadgedBox(
-                                    badge = {
-                                        Badge(
-                                            containerColor = BrandGold,
-                                            contentColor = BrandDeepForest
-                                        ) {
-                                            Text(
-                                                unreadAnnouncementsCount.toString(),
-                                                style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                ) {
-                                    Icon(Icons.Default.Campaign, contentDescription = "Duyurular", tint = BrandGoldLight)
-                                }
-                            } else {
-                                Icon(Icons.Default.Campaign, contentDescription = "Duyurular", tint = TextSecondary)
-                            }
+                            AnnouncementsBellIcon(unreadAnnouncementsCount)
                         }
                     }
                 }
@@ -201,24 +184,8 @@ fun WaiterMainScreen(
                                         Spacer(modifier = Modifier.height(2.dp))
                                     }
 
-                                    if (index == 3 && unreadAnnouncementsCount > 0) {
-                                        BadgedBox(
-                                            badge = {
-                                                Badge(
-                                                    containerColor = BrandGold,
-                                                    contentColor = BrandDeepForest
-                                                ) {
-                                                    Text(
-                                                        unreadAnnouncementsCount.toString(),
-                                                        style = MaterialTheme.typography.labelMedium)
-                                                }
-                                            }
-                                        ) {
-                                            Icon(icon, contentDescription = label)
-                                        }
-                                    } else {
-                                        Icon(icon, contentDescription = label)
-                                    }
+                                    // Okunmamış sayısı burada gösterilmez (yalnızca üst megafon + Profilim > Duyurular).
+                                    Icon(icon, contentDescription = label)
                                 }
                             },
                             label = { NavLabel(label, Modifier.testTag("waiter_nav_label_$index")) },
