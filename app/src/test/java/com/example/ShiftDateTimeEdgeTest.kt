@@ -48,7 +48,7 @@ class ShiftDateTimeEdgeTest {
     @Test
     fun ustSinirTamOtuzSaatGecerli_birMsFazlasiGecersiz() {
         assertEquals("30 saat", ShiftDateTimeUtils.formatDurationDetailed(MAX_VALID_SHIFT_DURATION_MS))
-        assertEquals("Veri eksik", ShiftDateTimeUtils.formatDurationDetailed(MAX_VALID_SHIFT_DURATION_MS + 1))
+        assertEquals(ShiftDateTimeUtils.LEGACY_INVALID_DURATION, ShiftDateTimeUtils.formatDurationDetailed(MAX_VALID_SHIFT_DURATION_MS + 1))
         val s = utc("2026-09-02T00:00:00Z")
         val e = Timestamp(Date(s.toDate().time + MAX_VALID_SHIFT_DURATION_MS + 1000))
         assertFalse(ShiftDateTimeUtils.formatShiftTimes(s, e).isValidDuration)
@@ -65,7 +65,7 @@ class ShiftDateTimeEdgeTest {
     @Test
     fun cikisGiristenOnceyse() {
         val d = ShiftDateTimeUtils.formatShiftTimes(utc("2026-09-02T10:00:00Z"), utc("2026-09-02T09:59:59Z"))
-        assertEquals("Veri eksik", d.durationStr)
+        assertEquals("Hatalı kayıt: zaman sırası bozuk", d.durationStr)
         assertFalse(d.isValidDuration)
     }
 
@@ -74,7 +74,7 @@ class ShiftDateTimeEdgeTest {
         // Sunucu zamanı istemciden ileride (saat kayması): canlı süre negatif.
         val start = utc("2026-09-02T10:00:00Z")
         val now = start.toDate().time - 5_000
-        assertEquals("Veri eksik", ShiftDateTimeUtils.formatLiveDuration(start, now))
+        assertEquals(ShiftDateTimeUtils.LEGACY_INVALID_DURATION, ShiftDateTimeUtils.formatLiveDuration(start, now))
         assertEquals("Vardiya açık", ShiftDateTimeUtils.formatLiveShiftStatus(start, now))
         assertEquals("Molada", ShiftDateTimeUtils.formatLiveBreakStatus(start, now))
     }
@@ -85,7 +85,7 @@ class ShiftDateTimeEdgeTest {
         val e = utc("2026-09-02T21:10:00Z") // 00:10
         assertEquals("2 Eylül · 23:50 → 3 Eylül · 00:10 (20 dakika)", ShiftDateTimeUtils.formatBreakDisplay(s, e))
         val tooLong = Timestamp(Date(s.toDate().time + 24 * 3600 * 1000L + 1))
-        assertEquals("2 Eylül · 23:50 → Veri eksik", ShiftDateTimeUtils.formatBreakDisplay(s, tooLong))
+        assertEquals("2 Eylül · 23:50 → Hatalı kayıt: 24 saatten uzun", ShiftDateTimeUtils.formatBreakDisplay(s, tooLong))
         // Açık mola, saat kayması: süre yok, durum metniyle tutarlı
         assertEquals("2 Eylül · 23:50 → Devam ediyor",
             ShiftDateTimeUtils.formatBreakDisplay(s, null, s.toDate().time - 10_000))

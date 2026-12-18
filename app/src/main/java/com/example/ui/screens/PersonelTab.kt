@@ -339,7 +339,7 @@ fun GarsonShiftDetailContent(
         }
     }
     val totalGrossStr = remember(totalGrossMs) {
-        if (totalGrossMs > 0) ShiftDateTimeUtils.formatDurationDetailed(totalGrossMs) else "0 saniye"
+        if (totalGrossMs > 0) ShiftDateTimeUtils.formatTotalDuration(totalGrossMs) else "0 saniye"
     }
 
     val totalBreakMs = remember(filteredShifts) {
@@ -354,14 +354,14 @@ fun GarsonShiftDetailContent(
         }
     }
     val totalBreakStr = remember(totalBreakMs) {
-        if (totalBreakMs > 0) ShiftDateTimeUtils.formatDurationDetailed(totalBreakMs) else "0 saniye"
+        if (totalBreakMs > 0) ShiftDateTimeUtils.formatTotalDuration(totalBreakMs) else "0 saniye"
     }
 
     val totalNetMs = remember(totalGrossMs, totalBreakMs) {
         (totalGrossMs - totalBreakMs).coerceAtLeast(0L)
     }
     val totalNetStr = remember(totalNetMs) {
-        if (totalNetMs > 0) ShiftDateTimeUtils.formatDurationDetailed(totalNetMs) else "0 saniye"
+        if (totalNetMs > 0) ShiftDateTimeUtils.formatTotalDuration(totalNetMs) else "0 saniye"
     }
 
     var showGarsonPasswordDialog by remember { mutableStateOf(false) }
@@ -549,7 +549,7 @@ fun GarsonShiftDetailContent(
                                 }
 
                                 val (badgeBg, badgeTextColor) = when {
-                                    timesDisplay.durationStr == "Veri eksik" -> Pair(StatusRed.copy(alpha = 0.15f), StatusRed)
+                                    timesDisplay.issue != ShiftDateTimeUtils.ShiftIssue.NONE -> Pair(StatusRed.copy(alpha = 0.15f), StatusRed)
                                     timesDisplay.durationStr == "Devam ediyor" -> Pair(StatusAmber.copy(alpha = 0.15f), StatusAmber)
                                     else -> Pair(BrandGreenHover, BrandGoldLight)
                                 }
@@ -600,7 +600,7 @@ fun GarsonShiftDetailContent(
                                 )
                                 Text(
                                     text = timesDisplay.cikisStr,
-                                    color = if (timesDisplay.cikisStr == "Veri eksik") StatusRed else if (timesDisplay.cikisStr == "Devam ediyor") StatusAmber else TextPrimary,
+                                    color = if (timesDisplay.issue == ShiftDateTimeUtils.ShiftIssue.NO_EXIT) StatusRed else if (timesDisplay.cikisStr == "Devam ediyor") StatusAmber else TextPrimary,
                                     style = MaterialTheme.typography.labelMedium)
                             }
 
@@ -619,7 +619,7 @@ fun GarsonShiftDetailContent(
                                 )
                                 Text(
                                     text = timesDisplay.durationStr,
-                                    color = if (timesDisplay.durationStr == "Veri eksik") StatusRed else if (timesDisplay.durationStr == "Devam ediyor") StatusAmber else BrandGoldLight,
+                                    color = if (timesDisplay.issue != ShiftDateTimeUtils.ShiftIssue.NONE) StatusRed else if (timesDisplay.durationStr == "Devam ediyor") StatusAmber else BrandGoldLight,
                                     style = MaterialTheme.typography.labelMedium)
                             }
 

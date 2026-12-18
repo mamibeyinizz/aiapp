@@ -195,8 +195,9 @@ class ShiftCalculationTest {
         val display = ShiftDateTimeUtils.formatShiftTimes(start, null, isOpen = false)
 
         assertEquals("2 Eylül 2026 · 05:25", display.girisStr)
-        assertEquals("Veri eksik", display.cikisStr)
-        assertEquals("Veri eksik", display.durationStr)
+        assertEquals("Çıkış kaydı yok", display.cikisStr)
+        assertEquals("Çıkış kaydı yok", display.durationStr)
+        assertEquals(ShiftDateTimeUtils.ShiftIssue.NO_EXIT, display.issue)
         assertFalse(display.isValidDuration)
     }
 
@@ -261,12 +262,13 @@ class ShiftCalculationTest {
         val end = createTimestamp(2026, 10, 2, 21, 4, 0)
 
         val display = ShiftDateTimeUtils.formatShiftTimes(start, end, isOpen = false)
-        // Must show "Veri eksik" instead of fake 735 hours
-        assertEquals("Veri eksik", display.durationStr)
+        // 735 saat yerine nedenli metin
+        assertEquals("Hatalı kayıt: 30 saatten uzun", display.durationStr)
+        assertEquals(ShiftDateTimeUtils.ShiftIssue.TOO_LONG, display.issue)
         assertFalse(display.isValidDuration)
 
         val diffMs = end.toDate().time - start.toDate().time
-        assertEquals("Veri eksik", ShiftDateTimeUtils.formatDurationDetailed(diffMs))
+        assertEquals(ShiftDateTimeUtils.LEGACY_INVALID_DURATION, ShiftDateTimeUtils.formatDurationDetailed(diffMs))
     }
 
     @Test
@@ -275,11 +277,12 @@ class ShiftCalculationTest {
         val end = createTimestamp(2026, 9, 2, 5, 25, 0)
 
         val display = ShiftDateTimeUtils.formatShiftTimes(start, end, isOpen = false)
-        assertEquals("Veri eksik", display.durationStr)
+        assertEquals("Hatalı kayıt: zaman sırası bozuk", display.durationStr)
+        assertEquals(ShiftDateTimeUtils.ShiftIssue.NEGATIVE, display.issue)
         assertFalse(display.isValidDuration)
 
         val diffMs = end.toDate().time - start.toDate().time
-        assertEquals("Veri eksik", ShiftDateTimeUtils.formatDurationDetailed(diffMs))
+        assertEquals(ShiftDateTimeUtils.LEGACY_INVALID_DURATION, ShiftDateTimeUtils.formatDurationDetailed(diffMs))
     }
 
     @Test
@@ -287,12 +290,13 @@ class ShiftCalculationTest {
         val end = createTimestamp(2026, 9, 2, 21, 4, 0)
 
         val header = ShiftDateTimeUtils.formatShiftHeaderDate(null)
-        assertEquals("Veri eksik", header)
+        assertEquals("Giriş kaydı yok", header)
 
         val display = ShiftDateTimeUtils.formatShiftTimes(null, end, isOpen = false)
-        assertEquals("Veri eksik", display.girisStr)
+        assertEquals("Giriş kaydı yok", display.girisStr)
         assertEquals("2 Eylül 2026 · 21:04", display.cikisStr)
-        assertEquals("Veri eksik", display.durationStr)
+        assertEquals("Giriş kaydı yok", display.durationStr)
+        assertEquals(ShiftDateTimeUtils.ShiftIssue.NO_ENTRY, display.issue)
         assertFalse(display.isValidDuration)
     }
 }
