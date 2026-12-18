@@ -230,7 +230,7 @@ object ShiftDateTimeUtils {
     fun longBreakLabel(molaBaslangic: Timestamp?, nowMs: Long): String? {
         if (molaBaslangic == null) return null
         val diff = nowMs - molaBaslangic.toDate().time
-        return if (isLongBreak(diff)) "Molada · ${diff / 60_000L} dk · uzun mola" else null
+        return if (isLongBreak(diff)) "Molada · ${formatMinutesShort(diff)} · uzun mola" else null
     }
 
     /** Mola satırında başlangıç yoksa gösterilen tek metin. */
@@ -264,6 +264,18 @@ object ShiftDateTimeUtils {
         }
     }
 
+    /** Dakika çözünürlüğünde kısa süre: 0 → "0 dk", 4 dk → "4 dk", 60 → "1 sa", 72 → "1 sa 12 dk". Saniye gösterilmez. */
+    fun formatMinutesShort(ms: Long): String {
+        val totalMin = (ms.coerceAtLeast(0L) / 60_000L)
+        val h = totalMin / 60
+        val m = totalMin % 60
+        return when {
+            h == 0L -> "$m dk"
+            m == 0L -> "$h sa"
+            else -> "$h sa $m dk"
+        }
+    }
+
     /** Çağrılar ekranındaki tek satırlık vardiya/mola kartı metni; [warning] true ise uyarı rengiyle çizilir. */
     data class ShiftCardLabel(val text: String, val warning: Boolean = false)
 
@@ -273,7 +285,9 @@ object ShiftDateTimeUtils {
         return when (val d = liveShiftDuration(start, currentMs)) {
             is LiveShiftDuration.Duration -> {
                 val long = if (isBreak) longBreakLabel(start, currentMs) else null
-                if (long != null) ShiftCardLabel(long, warning = true) else ShiftCardLabel("$prefix · ${d.text}")
+                // Çağrılar satırında süre dakika çözünürlüğünde ("4 dk", "1 sa 12 dk"); saniye yok.
+                if (long != null) ShiftCardLabel(long, warning = true)
+                else ShiftCardLabel("$prefix · ${formatMinutesShort(currentMs - start!!.toDate().time)}")
             }
             is LiveShiftDuration.TooLong ->
                 if (isBreak) ShiftCardLabel(prefix) else ShiftCardLabel("$prefix · 30+ saat, bitirin", warning = true)
