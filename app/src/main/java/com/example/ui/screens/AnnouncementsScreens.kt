@@ -52,12 +52,44 @@ fun WaiterAnnouncementsScreen(
 ) {
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
     val currentUserId = remember { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: "" }
-    var selectedSourceTab by remember { mutableIntStateOf(0) } // 0: YÖNETİM, 1: MÜDÜR
-    var filterType by remember { mutableIntStateOf(0) } // 0: Tümü, 1: Okunmamış
 
     LaunchedEffect(Unit) {
         viewModel.startAnnouncementsListener()
     }
+
+    Scaffold(
+        modifier = modifier.background(DarkBg),
+        topBar = {
+            TopAppBar(
+                title = { Text("Duyurular", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick, modifier = Modifier.testTag("announcements_back_button")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
+            )
+        }
+    ) { paddingValues ->
+        WaiterAnnouncementsContent(
+            announcements = announcements,
+            currentUserId = currentUserId,
+            onMarkRead = { viewModel.markAnnouncementAsRead(it) },
+            modifier = Modifier.padding(paddingValues)
+        )
+    }
+}
+
+/** Garson duyuru gövdesi (ViewModel'siz: testte tam ekran çizilebilir). */
+@Composable
+fun WaiterAnnouncementsContent(
+    announcements: List<Announcement>,
+    currentUserId: String,
+    onMarkRead: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var selectedSourceTab by remember { mutableIntStateOf(0) } // 0: YÖNETİM, 1: MÜDÜR
+    var filterType by remember { mutableIntStateOf(0) } // 0: Tümü, 1: Okunmamış
 
     // Unread count for YÖNETİM (Admin / Sistem)
     val unreadManagementCount = remember(announcements, currentUserId) {
@@ -95,158 +127,72 @@ fun WaiterAnnouncementsScreen(
 
     val currentTabUnreadCount = if (selectedSourceTab == 0) unreadManagementCount else unreadManagerCount
 
-    Scaffold(
-        modifier = modifier.background(DarkBg),
-        topBar = {
-            TopAppBar(
-                title = { Text("Duyurular", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick, modifier = Modifier.testTag("announcements_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
+    val mgmtTitle = if (unreadManagementCount > 0) "Yönetim · $unreadManagementCount" else "Yönetim"
+    val mgrTitle = if (unreadManagerCount > 0) "Müdür · $unreadManagerCount" else "Müdür"
+
+    Column(
+    modifier = modifier
+        .fillMaxSize()
+        .padding(16.dp)
+) {
+        AnnouncementSourceTabs(
+            tabs = listOf(
+                SourceTab(mgmtTitle, Icons.Default.AdminPanelSettings, "tab_announcements_management"),
+                SourceTab(mgrTitle, Icons.Default.SupervisorAccount, "tab_announcements_manager")
+            ),
+            selectedIndex = selectedSourceTab,
+            onSelect = { selectedSourceTab = it }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Sub-filter row: Tümü / Okunmamış for the currently active source
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterTabButton(
+                title = "Tümü (${sourceList.size})",
+                isSelected = filterType == 0,
+                onClick = { filterType = 0 },
+                testTag = "filter_tab_all_announcements"
+            )
+            FilterTabButton(
+                title = "Okunmamış ($currentTabUnreadCount)",
+                isSelected = filterType == 1,
+                onClick = { filterType = 1 },
+                testTag = "filter_tab_unread_announcements"
             )
         }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp)
-        ) {
-            // --- TOP SOURCE TABS: YÖNETİM & MÜDÜR ---
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(DarkSurface)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+
+        if (filteredList.isEmpty()) {
+            AnnouncementEmptyState(
+                icon = if (selectedSourceTab == 0) Icons.Default.AdminPanelSettings else Icons.Default.SupervisorAccount,
+                title = if (filterType == 1) "Okunmamış duyuru yok" else "Henüz duyuru yok",
+                description = if (selectedSourceTab == 0) "Yönetimden gelen duyurular burada görünür." else "Müdürden gelen duyurular burada görünür.",
+                modifier = Modifier.fillMaxSize().weight(1f)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                // Tab 0: YÖNETİM
-                val isMgmtSelected = selectedSourceTab == 0
-                val mgmtTitle = if (unreadManagementCount > 0) "Yönetim · $unreadManagementCount" else "Yönetim"
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable { selectedSourceTab = 0 }
-                        .selectedChip(isMgmtSelected)
-                        .testTag("tab_announcements_management"),
-                    color = if (isMgmtSelected) BrandGreenHover else Color.Transparent,
-                    border = if (isMgmtSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
-                    shape = RoundedCornerShape(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        SelectedCheck(isMgmtSelected)
-                        Icon(
-                            imageVector = Icons.Default.AdminPanelSettings,
-                            contentDescription = null,
-                            tint = if (isMgmtSelected) BrandGoldLight else TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = mgmtTitle,
-                            color = if (isMgmtSelected) BrandOffWhite else TextSecondary,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
-
-                // Tab 1: MÜDÜR
-                val isMgrSelected = selectedSourceTab == 1
-                val mgrTitle = if (unreadManagerCount > 0) "Müdür · $unreadManagerCount" else "Müdür"
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable { selectedSourceTab = 1 }
-                        .selectedChip(isMgrSelected)
-                        .testTag("tab_announcements_manager"),
-                    color = if (isMgrSelected) BrandGreenHover else Color.Transparent,
-                    border = if (isMgrSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
-                    shape = RoundedCornerShape(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        SelectedCheck(isMgrSelected)
-                        Icon(
-                            imageVector = Icons.Default.SupervisorAccount,
-                            contentDescription = null,
-                            tint = if (isMgrSelected) BrandGoldLight else TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = mgrTitle,
-                            color = if (isMgrSelected) BrandOffWhite else TextSecondary,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Sub-filter row: Tümü / Okunmamış for the currently active source
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterTabButton(
-                    title = "Tümü (${sourceList.size})",
-                    isSelected = filterType == 0,
-                    onClick = { filterType = 0 },
-                    testTag = "filter_tab_all_announcements"
-                )
-                FilterTabButton(
-                    title = "Okunmamış ($currentTabUnreadCount)",
-                    isSelected = filterType == 1,
-                    onClick = { filterType = 1 },
-                    testTag = "filter_tab_unread_announcements"
-                )
-            }
-
-            if (filteredList.isEmpty()) {
-                AnnouncementEmptyState(
-                    icon = if (selectedSourceTab == 0) Icons.Default.AdminPanelSettings else Icons.Default.SupervisorAccount,
-                    title = if (filterType == 1) "Okunmamış duyuru yok" else "Henüz duyuru yok",
-                    description = if (selectedSourceTab == 0) "Yönetimden gelen duyurular burada görünür." else "Müdürden gelen duyurular burada görünür.",
-                    modifier = Modifier.fillMaxSize().weight(1f)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 16.dp)
-                ) {
-                    items(filteredList, key = { it.id }) { item ->
-                        val isRead = item.readUids.contains(currentUserId)
-                        val isManagementItem = item.isManagement()
-                        AnnouncementCard(
-                            item = item,
-                            sourceLabel = if (isManagementItem) "Yönetim" else "Müdür",
-                            sourceIsManagement = isManagementItem,
-                            senderFallback = if (isManagementItem) "Yönetim (Admin)" else "Şube Müdürü",
-                            unread = !isRead,
-                            extraChip = if (item.targetType == "user") "Size Özel" else null,
-                            onMarkRead = { viewModel.markAnnouncementAsRead(item.id) },
-                            modifier = Modifier.testTag("announcement_card_${item.id}")
-                        )
-                    }
+                items(filteredList, key = { it.id }) { item ->
+                    val isRead = item.readUids.contains(currentUserId)
+                    val isManagementItem = item.isManagement()
+                    AnnouncementCard(
+                        item = item,
+                        sourceLabel = if (isManagementItem) "Yönetim" else "Müdür",
+                        sourceIsManagement = isManagementItem,
+                        senderFallback = if (isManagementItem) "Yönetim (Admin)" else "Şube Müdürü",
+                        unread = !isRead,
+                        extraChip = if (item.targetType == "user") "Size Özel" else null,
+                        onMarkRead = { onMarkRead(item.id) },
+                        modifier = Modifier.testTag("announcement_card_${item.id}")
+                    )
                 }
             }
         }
@@ -265,12 +211,69 @@ fun ManagerAnnouncementsScreen(
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
     val userBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
     val currentUserId = remember { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: "" }
-    var selectedSourceTab by remember { mutableIntStateOf(0) } // 0: YÖNETİM, 1: MÜDÜR
-    var filterType by remember { mutableIntStateOf(0) } // 0: Tümü, 1: Okunmamış
 
     LaunchedEffect(Unit) {
         viewModel.startAnnouncementsListener()
     }
+
+    Scaffold(
+        modifier = modifier.background(DarkBg),
+        topBar = {
+            TopAppBar(
+                title = { Text("Duyurular", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick, modifier = Modifier.testTag("manager_announcements_back_button")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onSendNewAnnouncement,
+                        modifier = Modifier.testTag("manager_announcements_top_send_button")
+                    ) {
+                        Icon(Icons.Default.Campaign, contentDescription = "Duyuru Gönder", tint = BrandGoldLight)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onSendNewAnnouncement,
+                containerColor = BrandGreenHover,
+                contentColor = BrandOffWhite,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .border(1.dp, BrandGold.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                    .testTag("manager_new_announcement_fab")
+            ) {
+                Icon(Icons.Default.Campaign, contentDescription = null, tint = BrandGoldLight)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Yeni Duyuru Gönder", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    ) { paddingValues ->
+        ManagerAnnouncementsContent(
+            announcements = announcements,
+            userBranchId = userBranchId,
+            currentUserId = currentUserId,
+            onMarkRead = { viewModel.markAnnouncementAsRead(it) },
+            modifier = Modifier.padding(paddingValues)
+        )
+    }
+}
+
+/** Müdür duyuru gövdesi (ViewModel'siz). */
+@Composable
+fun ManagerAnnouncementsContent(
+    announcements: List<Announcement>,
+    userBranchId: String,
+    currentUserId: String,
+    onMarkRead: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var selectedSourceTab by remember { mutableIntStateOf(0) } // 0: YÖNETİM, 1: MÜDÜR
+    var filterType by remember { mutableIntStateOf(0) } // 0: Tümü, 1: Okunmamış
 
     // Helper for matching management announcements meant for this manager
     val isForManager = remember(currentUserId, userBranchId) {
@@ -311,233 +314,123 @@ fun ManagerAnnouncementsScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.background(DarkBg),
-        topBar = {
-            TopAppBar(
-                title = { Text("Duyurular", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick, modifier = Modifier.testTag("manager_announcements_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onSendNewAnnouncement,
-                        modifier = Modifier.testTag("manager_announcements_top_send_button")
-                    ) {
-                        Icon(Icons.Default.Campaign, contentDescription = "Duyuru Gönder", tint = BrandGoldLight)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onSendNewAnnouncement,
-                containerColor = BrandGreenHover,
-                contentColor = BrandOffWhite,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .border(1.dp, BrandGold.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                    .testTag("manager_new_announcement_fab")
-            ) {
-                Icon(Icons.Default.Campaign, contentDescription = null, tint = BrandGoldLight)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Yeni Duyuru Gönder", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp)
-        ) {
-            // --- TOP SOURCE TABS: YÖNETİM & MÜDÜR ---
+    val mgmtTitle = if (unreadManagementCount > 0) "Yönetim · $unreadManagementCount" else "Yönetim"
+
+    Column(
+    modifier = modifier
+        .fillMaxSize()
+        .padding(16.dp)
+) {
+        AnnouncementSourceTabs(
+            tabs = listOf(
+                SourceTab(mgmtTitle, Icons.Default.AdminPanelSettings, "tab_announcements_management"),
+                SourceTab("Müdür", Icons.Default.SupervisorAccount, "tab_announcements_manager")
+            ),
+            selectedIndex = selectedSourceTab,
+            onSelect = { selectedSourceTab = it }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Sub-filter row
+        if (selectedSourceTab == 0) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(DarkSurface)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Tab 0: YÖNETİM
-                val isMgmtSelected = selectedSourceTab == 0
-                val mgmtTitle = if (unreadManagementCount > 0) "Yönetim · $unreadManagementCount" else "Yönetim"
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable { selectedSourceTab = 0 }
-                        .selectedChip(isMgmtSelected)
-                        .testTag("tab_announcements_management"),
-                    color = if (isMgmtSelected) BrandGreenHover else Color.Transparent,
-                    border = if (isMgmtSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
-                    shape = RoundedCornerShape(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        SelectedCheck(isMgmtSelected)
-                        Icon(
-                            imageVector = Icons.Default.AdminPanelSettings,
-                            contentDescription = null,
-                            tint = if (isMgmtSelected) BrandGoldLight else TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = mgmtTitle,
-                            color = if (isMgmtSelected) BrandOffWhite else TextSecondary,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
-
-                // Tab 1: MÜDÜR
-                val isMgrSelected = selectedSourceTab == 1
-                val mgrTitle = "Müdür"
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable { selectedSourceTab = 1 }
-                        .selectedChip(isMgrSelected)
-                        .testTag("tab_announcements_manager"),
-                    color = if (isMgrSelected) BrandGreenHover else Color.Transparent,
-                    border = if (isMgrSelected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
-                    shape = RoundedCornerShape(9.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        SelectedCheck(isMgrSelected)
-                        Icon(
-                            imageVector = Icons.Default.SupervisorAccount,
-                            contentDescription = null,
-                            tint = if (isMgrSelected) BrandGoldLight else TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = mgrTitle,
-                            color = if (isMgrSelected) BrandOffWhite else TextSecondary,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
+                FilterTabButton(
+                    title = "Tümü (${managementList.size})",
+                    isSelected = filterType == 0,
+                    onClick = { filterType = 0 },
+                    testTag = "filter_tab_all_management"
+                )
+                FilterTabButton(
+                    title = "Okunmamış ($unreadManagementCount)",
+                    isSelected = filterType == 1,
+                    onClick = { filterType = 1 },
+                    testTag = "filter_tab_unread_management"
+                )
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Sub-filter row
-            if (selectedSourceTab == 0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterTabButton(
-                        title = "Tümü (${managementList.size})",
-                        isSelected = filterType == 0,
-                        onClick = { filterType = 0 },
-                        testTag = "filter_tab_all_management"
-                    )
-                    FilterTabButton(
-                        title = "Okunmamış ($unreadManagementCount)",
-                        isSelected = filterType == 1,
-                        onClick = { filterType = 1 },
-                        testTag = "filter_tab_unread_management"
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterTabButton(
-                        title = "Gönderilenler (${managerSentList.size})",
-                        isSelected = true,
-                        onClick = {},
-                        testTag = "filter_tab_all_manager_sent"
-                    )
-                }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterTabButton(
+                    title = "Gönderilenler (${managerSentList.size})",
+                    isSelected = true,
+                    onClick = {},
+                    testTag = "filter_tab_all_manager_sent"
+                )
             }
+        }
 
-            // List or Empty State
-            if (selectedSourceTab == 0) {
-                if (filteredManagementList.isEmpty()) {
-                        AnnouncementEmptyState(
-                        icon = Icons.Default.AdminPanelSettings,
-                        title = if (filterType == 1) "Okunmamış duyuru yok" else "Henüz duyuru yok",
-                        description = "Yönetimden gelen duyurular burada görünür.",
-                        modifier = Modifier.fillMaxSize().weight(1f)
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 80.dp)
-                    ) {
-                        items(filteredManagementList, key = { it.id }) { item ->
-                            val isRead = item.readUids.contains(currentUserId)
-                            AnnouncementCard(
-                                item = item,
-                                sourceLabel = "Yönetim",
-                                sourceIsManagement = true,
-                                senderFallback = "Yönetim (Admin)",
-                                unread = !isRead,
-                                extraChip = if (item.targetType == "user") "Müdüre Özel" else null,
-                                onMarkRead = { viewModel.markAnnouncementAsRead(item.id) },
-                                modifier = Modifier.testTag("announcement_card_${item.id}")
-                            )
-                        }
-                    }
-                }
-            } else {
-                // Tab 1: MÜDÜR (Gönderdiklerim)
-                if (managerSentList.isEmpty()) {
+        // List or Empty State
+        if (selectedSourceTab == 0) {
+            if (filteredManagementList.isEmpty()) {
                     AnnouncementEmptyState(
-                        icon = Icons.Default.SupervisorAccount,
-                        title = "Henüz duyuru yok",
-                        description = "Personelinize duyuru göndermek için alttaki butonu kullanın",
-                        modifier = Modifier.fillMaxSize().weight(1f)
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 80.dp)
-                    ) {
-                        items(managerSentList, key = { it.id }) { item ->
-                            val targetDesc = if (item.targetType == "user") {
-                                "Personel: ${item.targetUserName.ifEmpty { "Seçili Personel" }}"
-                            } else {
-                                "Tüm Personelim"
-                            }
-                            AnnouncementCard(
-                                item = item,
-                                sourceLabel = "Müdür",
-                                sourceIsManagement = false,
-                                senderFallback = "Şube Müdürü",
-                                unread = false,
-                                extraChip = targetDesc,
-                                footerEnd = if (item.readUids.isEmpty()) "Henüz okunmadı" else "✓ ${item.readUids.size} personel okudu",
-                                footerEndColor = if (item.readUids.isEmpty()) TextSecondary else StatusGreen,
-                                modifier = Modifier.testTag("manager_sent_card_${item.id}")
-                            )
+                    icon = Icons.Default.AdminPanelSettings,
+                    title = if (filterType == 1) "Okunmamış duyuru yok" else "Henüz duyuru yok",
+                    description = "Yönetimden gelen duyurular burada görünür.",
+                    modifier = Modifier.fillMaxSize().weight(1f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 80.dp)
+                ) {
+                    items(filteredManagementList, key = { it.id }) { item ->
+                        val isRead = item.readUids.contains(currentUserId)
+                        AnnouncementCard(
+                            item = item,
+                            sourceLabel = "Yönetim",
+                            sourceIsManagement = true,
+                            senderFallback = "Yönetim (Admin)",
+                            unread = !isRead,
+                            extraChip = if (item.targetType == "user") "Müdüre Özel" else null,
+                            onMarkRead = { onMarkRead(item.id) },
+                            modifier = Modifier.testTag("announcement_card_${item.id}")
+                        )
+                    }
+                }
+            }
+        } else {
+            // Tab 1: MÜDÜR (Gönderdiklerim)
+            if (managerSentList.isEmpty()) {
+                AnnouncementEmptyState(
+                    icon = Icons.Default.SupervisorAccount,
+                    title = "Henüz duyuru yok",
+                    description = "Personelinize duyuru göndermek için alttaki butonu kullanın",
+                    modifier = Modifier.fillMaxSize().weight(1f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 80.dp)
+                ) {
+                    items(managerSentList, key = { it.id }) { item ->
+                        val targetDesc = if (item.targetType == "user") {
+                            "Personel: ${item.targetUserName.ifEmpty { "Seçili Personel" }}"
+                        } else {
+                            "Tüm Personelim"
                         }
+                        AnnouncementCard(
+                            item = item,
+                            sourceLabel = "Müdür",
+                            sourceIsManagement = false,
+                            senderFallback = "Şube Müdürü",
+                            unread = false,
+                            extraChip = targetDesc,
+                            footerEnd = if (item.readUids.isEmpty()) "Henüz okunmadı" else "✓ ${item.readUids.size} personel okudu",
+                            footerEndColor = if (item.readUids.isEmpty()) TextSecondary else StatusGreen,
+                            modifier = Modifier.testTag("manager_sent_card_${item.id}")
+                        )
                     }
                 }
             }
