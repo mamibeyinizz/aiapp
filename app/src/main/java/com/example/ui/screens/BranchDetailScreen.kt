@@ -242,7 +242,7 @@ fun BranchDetailScreen(
                                                 Text(
                                                     text = label,
                                                     color = if (isSelected) BrandOffWhite else TextSecondary,
-                                                    style = MaterialTheme.typography.labelMedium
+                                                    style = MaterialTheme.typography.labelLarge
                                                 )
                                             }
                                         }
@@ -313,7 +313,7 @@ fun BranchDetailScreen(
                                                             Text(
                                                                 text = if (u.rol == "mudur") "Müdür" else "Garson",
                                                                 color = if (u.rol == "mudur") BrandGoldLight else BrandOffWhite,
-                                                                style = MaterialTheme.typography.labelMedium)
+                                                                style = MaterialTheme.typography.bodySmall)
                                                         }
 
                                                         Spacer(modifier = Modifier.width(6.dp))
@@ -675,7 +675,7 @@ fun BranchDetailScreen(
                                         Spacer(modifier = Modifier.height(10.dp))
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("Şube Adı:", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                                            Text(branch.ad, color = TextPrimary, style = MaterialTheme.typography.labelMedium)
+                                            Text(branch.ad, color = TextPrimary, style = MaterialTheme.typography.labelLarge)
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -814,7 +814,7 @@ fun BranchDetailScreen(
                                                 ) {
                                                     Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(18.dp), tint = BrandGoldLight)
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    Text("Haritadan Konum Seç", color = BrandOffWhite, style = MaterialTheme.typography.labelMedium)
+                                                    Text("Haritadan Konum Seç", color = BrandOffWhite, style = MaterialTheme.typography.labelLarge)
                                                 }
 
                                                 // 2. [ Şu Anki Konumumu Kullan ] (Real Device GPS)
@@ -876,7 +876,7 @@ fun BranchDetailScreen(
                                                     } else {
                                                         Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp), tint = BrandGoldLight)
                                                         Spacer(modifier = Modifier.width(8.dp))
-                                                        Text("Şu Anki Konumumu Kullan", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                                                        Text("Şu Anki Konumumu Kullan", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                                                     }
                                                 }
                                             }
@@ -924,7 +924,7 @@ fun BranchDetailScreen(
                                                     shape = RoundedCornerShape(8.dp),
                                                     modifier = Modifier.height(54.dp)
                                                 ) {
-                                                    Text("Kaydet", style = MaterialTheme.typography.labelMedium)
+                                                    Text("Kaydet", style = MaterialTheme.typography.labelLarge)
                                                 }
                                             }
 
@@ -939,7 +939,7 @@ fun BranchDetailScreen(
                                             ) {
                                                 Icon(Icons.Default.EditLocation, contentDescription = null, modifier = Modifier.size(15.dp), tint = TextSecondary)
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Manuel Koordinat Girişi (İkincil)", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                                                Text("Manuel Koordinat Girişi (İkincil)", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
                                             }
                                         } else {
                                             // Garson or Unauthorized Notice
@@ -1134,7 +1134,7 @@ fun BranchDetailScreen(
                                         ) {
                                             Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Şubeyi Sil", style = MaterialTheme.typography.labelMedium)
+                                            Text("Şubeyi Sil", style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
                                 }
@@ -1245,7 +1245,7 @@ fun BranchDetailScreen(
                             border = BorderStroke(1.dp, if (userRol == "mudur") BrandGold.copy(alpha = 0.6f) else BorderColor),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Müdür", style = MaterialTheme.typography.titleMedium)
+                            Text("Müdür", style = MaterialTheme.typography.labelLarge)
                         }
                         Button(
                             onClick = {
@@ -1261,7 +1261,7 @@ fun BranchDetailScreen(
                             border = BorderStroke(1.dp, if (userRol == "garson") BrandGold.copy(alpha = 0.6f) else BorderColor),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Garson", style = MaterialTheme.typography.titleMedium)
+                            Text("Garson", style = MaterialTheme.typography.labelLarge)
                         }
                     }
 
@@ -1335,7 +1335,7 @@ fun BranchDetailScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
                     border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
                 ) {
-                    Text("Oluştur", style = MaterialTheme.typography.titleMedium)
+                    Text("Oluştur", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {
@@ -1620,7 +1620,7 @@ fun SetBranchLocationDialog(
                     ) {
                         Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(18.dp), tint = BrandGoldLight)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Haritadan Konum Seç", color = BrandOffWhite, style = MaterialTheme.typography.labelMedium)
+                        Text("Haritadan Konum Seç", color = BrandOffWhite, style = MaterialTheme.typography.labelLarge)
                     }
 
                     // 2. [ Şu Anki Konumumu Kullan ] (Real Device GPS)
@@ -1685,7 +1685,7 @@ fun SetBranchLocationDialog(
                         } else {
                             Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp), tint = BrandGoldLight)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Şu Anki Konumumu Kullan", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                            Text("Şu Anki Konumumu Kullan", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                         }
                     }
 
@@ -1697,7 +1697,7 @@ fun SetBranchLocationDialog(
                     ) {
                         Icon(Icons.Default.EditLocation, contentDescription = null, modifier = Modifier.size(14.dp), tint = TextSecondary)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Manuel Koordinat Girişi (İkincil)", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        Text("Manuel Koordinat Girişi (İkincil)", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
                     }
                 } else {
                     Row(
