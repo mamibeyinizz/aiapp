@@ -142,6 +142,17 @@ class PendingOrder(private val newId: () -> String = OrderIds::generate) {
         return Prepared.Send(fresh)
     }
 
+    /**
+     * Sonuca göre kimlik durumunu günceller. Kesin red (bağlantı hiç kurulamadı dahil) → yazılmadı;
+     * belirsiz/already-exists → kimlik korunur; başarı → sıfırlanır.
+     */
+    fun onResult(result: OrderSubmitResult) = when (result) {
+        is OrderSubmitResult.Success -> onSuccess()
+        is OrderSubmitResult.Rejected -> onRejected()
+        is OrderSubmitResult.Uncertain -> onUncertain()
+        is OrderSubmitResult.Conflict -> onConflict()
+    }
+
     fun onRejected() { uncertain = false }
     fun onUncertain() { uncertain = true }
     fun onConflict() { uncertain = true }
@@ -181,6 +192,7 @@ object OrderApi {
     const val MSG_CONFLICT = "Bu sipariş farklı içerikle gönderilmiş olabilir, Siparişlerim'i kontrol edin."
     const val MSG_UNCERTAIN = "Bağlantı sorunu: sipariş gönderilmiş olabilir. Sepeti değiştirmeden tekrar gönderebilir ya da Siparişlerim'i kontrol edebilirsiniz."
     const val MSG_CART_CHANGED_UNCERTAIN = "Önceki gönderimin sonucu belli değil, sipariş oluşmuş olabilir. Siparişlerim'i kontrol edin; gerekirse Sepeti temizleyip yeniden başlayın."
+    const val MSG_NOT_SENT = "Bağlantı kurulamadı. Sipariş gönderilmedi, tekrar deneyebilirsiniz."
     const val MSG_SOLD_OUT_UNKNOWN = "Ürün durumu güncellenemedi."
 
     /** Hiçbir şey yazılmadığı KESİN olan sunucu durumları. */

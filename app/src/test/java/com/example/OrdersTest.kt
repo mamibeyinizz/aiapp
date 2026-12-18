@@ -140,6 +140,32 @@ class OrdersTest {
         assertTrue(d.unavailableIn(menu).isEmpty())
     }
 
+    /** Gerçek istemci eşlemesi + PendingOrder.onResult: connect hatası ve read timeout vakaları. */
+    private fun sendVia(p: PendingOrder, c: OrderCart, transport: TransportResult): OrderSubmitResult {
+        val f = Fake(List(3) { transport })
+        val r = CloudStaffClient(f, "demo-p", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", c.toRequestItems())
+        p.onResult(r)
+        return r
+    }
+
+    @Test fun connect_hatasi_kesin_red_sepet_degisince_yeni_id() {
+        val p = pending()
+        val c = cart("a")
+        assertEquals("id1", id(p.prepare(c.fingerprint("m1"))))
+        sendVia(p, c, TransportResult.ConnectFailure(ConnectException()))
+        // hiçbir şey yazılmadı → sepet değişse de yeni kimlik (engelleme yok)
+        assertEquals("id2", id(p.prepare(cart("a", "b").fingerprint("m1"))))
+    }
+
+    @Test fun read_timeout_belirsiz_id_korunur_sepet_degisirse_engel() {
+        val p = pending()
+        val c = cart("a")
+        assertEquals("id1", id(p.prepare(c.fingerprint("m1"))))
+        sendVia(p, c, TransportResult.Failure(java.net.SocketTimeoutException("read timed out")))
+        assertEquals("id1", id(p.prepare(c.fingerprint("m1")))) // aynı sepet → aynı id ile tekrar
+        assertSame(PendingOrder.Prepared.Blocked, p.prepare(cart("a", "b").fingerprint("m1"))) // değişti → engel
+    }
+
     @Test fun siparis_kimligi_sunucu_desenine_uyar_ve_tekil() {
         val re = Regex("^[A-Za-z0-9_-]{8,64}$")
         val ids = (1..500).map { OrderIds.generate() }
@@ -248,10 +274,16 @@ class OrdersTest {
         assertEquals(1, t.calls.map { it.second }.toSet().size)
     }
 
-    @Test fun createOrder_baglanti_tamamen_kopunca_belirsiz() {
+    @Test fun createOrder_baglanti_hic_kurulamazsa_kesin_red() {
         val t = Fake(listOf(TransportResult.ConnectFailure(ConnectException())))
-        assertEquals(OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN), CloudStaffClient(t, "demo-p", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", items))
+        assertEquals(OrderSubmitResult.Rejected(OrderApi.MSG_NOT_SENT), CloudStaffClient(t, "demo-p", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", items))
         assertEquals(3, t.calls.size) // 1 + 2 yeniden deneme
+    }
+
+    @Test fun createOrder_baglanti_kurulduktan_sonra_zaman_asimi_belirsiz() {
+        val t = Fake(listOf(TransportResult.Failure(java.net.SocketTimeoutException("read timed out"))))
+        assertEquals(OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN), CloudStaffClient(t, "demo-p", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", items))
+        assertEquals(1, t.calls.size) // yazılmış olabilir → yeniden deneme YOK
     }
 
     @Test fun createOrder_yazma_okuma_hatasi_ve_5xx_tekrar_edilmez() {

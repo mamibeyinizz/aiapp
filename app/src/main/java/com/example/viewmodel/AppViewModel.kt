@@ -1871,15 +1871,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         withIdToken({ msg -> onResult(msg, emptyList()) }) { client, idToken ->
             val r = client.createOrder(idToken, orderId, branchId, tableId, cart.toRequestItems())
             withContext(Dispatchers.Main) {
+                pendingOrder.onResult(r)
                 when (r) {
-                    is com.example.utils.OrderSubmitResult.Success -> { pendingOrder.onSuccess(); onResult(null, emptyList()) }
-                    is com.example.utils.OrderSubmitResult.Conflict -> { pendingOrder.onConflict(); onResult(r.message, emptyList()) }
+                    is com.example.utils.OrderSubmitResult.Success -> onResult(null, emptyList())
+                    is com.example.utils.OrderSubmitResult.Conflict -> onResult(r.message, emptyList())
                     is com.example.utils.OrderSubmitResult.Rejected -> {
-                        pendingOrder.onRejected()
                         if (r.unavailableItemIds.isNotEmpty()) loadMenu(branchId, force = true) // tek seferlik get
                         onResult(r.message, r.unavailableItemIds)
                     }
-                    is com.example.utils.OrderSubmitResult.Uncertain -> { pendingOrder.onUncertain(); onResult(r.message, emptyList()) }
+                    is com.example.utils.OrderSubmitResult.Uncertain -> onResult(r.message, emptyList())
                 }
             }
         }
