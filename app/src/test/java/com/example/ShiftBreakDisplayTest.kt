@@ -28,4 +28,38 @@ class ShiftBreakDisplayTest {
         val done = ShiftDateTimeUtils.breakRowText(ts(t0 - 5 * 60_000L), ts(t0), t0)
         assertTrue(done.text, Regex("""\d\d:\d\d – \d\d:\d\d \(.+\)""").matches(done.text))
     }
+
+    private fun long(sec: Long) = ShiftDateTimeUtils.longBreakLabel(ts(t0 - sec * 1000), t0)
+
+    @Test fun uzunMola_esikSinirlari() {
+        assertEquals(30, ShiftDateTimeUtils.MOLA_UZUN_DK)
+        assertFalse(ShiftDateTimeUtils.isLongBreak(29 * 60_000L + 59_000L))   // 29:59
+        assertTrue(ShiftDateTimeUtils.isLongBreak(30 * 60_000L))              // 30:00
+        assertEquals(null, long(29 * 60 + 59))
+        assertEquals("Molada · 30 dk · uzun mola", long(30 * 60))
+        assertEquals("Molada · 34 dk · uzun mola", long(34 * 60 + 10))
+        assertEquals(null, ShiftDateTimeUtils.longBreakLabel(null, t0))
+        assertEquals(null, ShiftDateTimeUtils.longBreakLabel(ts(t0 + 60_000L), t0)) // saat ileride
+    }
+
+    @Test fun uzunMola_cagrilarKartiUyariRenkli() {
+        val l = ShiftDateTimeUtils.shiftCardLabel(ts(t0 - 34 * 60_000L), true, t0)
+        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Molada · 34 dk · uzun mola", warning = true), l)
+        // 29:59 → eski davranış (uyarı yok)
+        val ok = ShiftDateTimeUtils.shiftCardLabel(ts(t0 - (29 * 60 + 59) * 1000L), true, t0)
+        assertFalse(ok.warning)
+        assertTrue(ok.text.startsWith("Molada · "))
+        // vardiya (mola değil) satırı etkilenmez
+        assertFalse(ShiftDateTimeUtils.shiftCardLabel(ts(t0 - 90 * 60_000L), false, t0).warning)
+    }
+
+    @Test fun uzunMola_vardiyamSatiri() {
+        val long = ShiftDateTimeUtils.breakRowText(ts(t0 - 31 * 60_000L), null, t0)
+        assertTrue(long.warning)
+        assertTrue(long.text, long.text.endsWith("· uzun mola"))
+        val short = ShiftDateTimeUtils.breakRowText(ts(t0 - 29 * 60_000L - 59_000L), null, t0)
+        assertFalse(short.warning)
+        // tamamlanmış uzun mola uyarı almaz
+        assertFalse(ShiftDateTimeUtils.breakRowText(ts(t0 - 60 * 60_000L), ts(t0), t0).warning)
+    }
 }

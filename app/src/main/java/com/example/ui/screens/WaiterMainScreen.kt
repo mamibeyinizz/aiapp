@@ -507,6 +507,8 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
 
     val isShiftOpen = activeShift != null
     val isBreak = activeShift?.molada == true
+    // Uzun mola (>= MOLA_UZUN_DK): Çağrılar kartıyla aynı uyarı metni; yalnızca gösterim, Firestore'a yazılmaz.
+    val longBreakText = if (isBreak) ShiftDateTimeUtils.longBreakLabel(activeShift?.molaBaslangic, currentTime) else null
     val branchLocEnabled = currentBranch?.locationCheckEnabled ?: true
 
     // Confirmation dialog for ending shift to prevent accidental clicks
@@ -605,10 +607,10 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         Text(
                             text = when {
                                 !isShiftOpen -> "Vardiya Kapalı"
-                                isBreak -> "Molada"
+                                isBreak -> longBreakText ?: "Molada"
                                 else -> "Vardiya Açık — Çalışıyor"
                             },
-                            color = TextPrimary,
+                            color = if (isBreak && longBreakText != null) StatusAmber else TextPrimary,
                             style = MaterialTheme.typography.titleMedium)
                     }
 
@@ -867,7 +869,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                                     style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     text = breakRow.text,
-                                    color = TextSecondary,
+                                    color = if (breakRow.warning) StatusAmber else TextSecondary,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }

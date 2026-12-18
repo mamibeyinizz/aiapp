@@ -195,11 +195,24 @@ object ShiftDateTimeUtils {
     const val TOO_LONG_MESSAGE = "30 saatten uzun açık. Lütfen vardiyayı bitirin."
     const val START_UNREADABLE_MESSAGE = "Başlangıç zamanı okunamadı"
 
+    /** Uzun mola eşiği (dakika) — TEK yer. Süre >= eşik olduğunda uzun mola uyarısı gösterilir (30:00 dahil). */
+    const val MOLA_UZUN_DK = 30
+
+    /** Saf: mola süresi (ms) uzun mola eşiğine ulaştı mı? 29:59 → false, 30:00 → true. */
+    fun isLongBreak(durationMs: Long): Boolean = durationMs >= MOLA_UZUN_DK * 60_000L
+
+    /** Uzun molada "Molada · 34 dk · uzun mola"; değilse (başlangıç yok/ileride dahil) null. Firestore'a yazmaz. */
+    fun longBreakLabel(molaBaslangic: Timestamp?, nowMs: Long): String? {
+        if (molaBaslangic == null) return null
+        val diff = nowMs - molaBaslangic.toDate().time
+        return if (isLongBreak(diff)) "Molada · ${diff / 60_000L} dk · uzun mola" else null
+    }
+
     /** Mola satırında başlangıç yoksa gösterilen tek metin. */
     const val BREAK_START_UNREADABLE_MESSAGE = "Başlangıç okunamadı"
 
     /** Vardiyam > Mola Geçmişi satır metni; [unreadable] true ise yalnızca [BREAK_START_UNREADABLE_MESSAGE] (TextSecondary) çizilir. */
-    data class BreakRowText(val text: String, val unreadable: Boolean = false)
+    data class BreakRowText(val text: String, val unreadable: Boolean = false, val warning: Boolean = false)
 
     fun breakRowText(start: Timestamp?, end: Timestamp?, nowMs: Long): BreakRowText {
         if (start == null) return BreakRowText(BREAK_START_UNREADABLE_MESSAGE, unreadable = true)
@@ -210,7 +223,9 @@ object ShiftDateTimeUtils {
             return BreakRowText("$startStr – $endStr (${formatDurationDetailed(end.toDate().time - start.toDate().time)})")
         }
         val live = (nowMs - start.toDate().time).coerceAtLeast(0L)
-        return BreakRowText("$startStr – Devam ediyor (${formatDurationDetailed(live)})")
+        val base = "$startStr – Devam ediyor (${formatDurationDetailed(live)})"
+        // Süren mola eşiği aştıysa aynı uyarı (tamamlanmış molalar uyarı almaz).
+        return if (isLongBreak(live)) BreakRowText("$base · uzun mola", warning = true) else BreakRowText(base)
     }
 
     /** "Veri eksik" yerine iki ayrı durum: çok uzun açık vardiya / okunamayan başlangıç. */
@@ -231,7 +246,10 @@ object ShiftDateTimeUtils {
     fun shiftCardLabel(start: Timestamp?, isBreak: Boolean, currentMs: Long = System.currentTimeMillis()): ShiftCardLabel {
         val prefix = if (isBreak) "Molada" else "Vardiya açık"
         return when (val d = liveShiftDuration(start, currentMs)) {
-            is LiveShiftDuration.Duration -> ShiftCardLabel("$prefix · ${d.text}")
+            is LiveShiftDuration.Duration -> {
+                val long = if (isBreak) longBreakLabel(start, currentMs) else null
+                if (long != null) ShiftCardLabel(long, warning = true) else ShiftCardLabel("$prefix · ${d.text}")
+            }
             is LiveShiftDuration.TooLong ->
                 if (isBreak) ShiftCardLabel(prefix) else ShiftCardLabel("$prefix · 30+ saat, bitirin", warning = true)
             is LiveShiftDuration.Unreadable -> ShiftCardLabel(prefix)
