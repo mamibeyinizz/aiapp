@@ -62,16 +62,82 @@ class OrdersTest {
         assertEquals(listOf(mapOf("itemId" to "101", "adet" to 2), mapOf("itemId" to "201", "adet" to 1, "not" to "buzsuz")), items)
     }
 
-    @Test fun bekleyen_siparis_kimligi_yeniden_denemede_ayni() {
-        var n = 0
-        val p = PendingOrder { "id${++n}" }
+    private fun pending(): PendingOrder { var n = 0; return PendingOrder { "id${++n}" } }
+    private fun cart(vararg ids: String) = ids.fold(OrderCart()) { c, id -> c.add(id, id, 100) }
+    private fun id(r: PendingOrder.Prepared) = (r as PendingOrder.Prepared.Send).orderId
+
+    @Test fun kimlik_ilk_gonderimde_uretilir_ayni_sepette_korunur() {
+        val p = pending()
         assertNull(p.orderId)
-        assertEquals("id1", p.idForSend())
-        assertEquals("id1", p.idForSend()) // ağ hatası sonrası tekrar → aynı kimlik
-        p.onSuccess()
-        assertEquals("id2", p.idForSend())
+        assertEquals("id1", id(p.prepare(cart("a").fingerprint("m1"))))
+        assertEquals("id1", id(p.prepare(cart("a").fingerprint("m1"))))
+    }
+
+    @Test fun kesin_red_sonrasi_sepet_degisince_yeni_kimlik_degismezse_ayni() {
+        val p = pending()
+        assertEquals("id1", id(p.prepare(cart("a", "b").fingerprint("m1"))))
+        p.onRejected()
+        assertEquals("id1", id(p.prepare(cart("a", "b").fingerprint("m1")))) // değişmedi
+        assertEquals("id2", id(p.prepare(cart("a").fingerprint("m1"))))       // sepet değişti → hiçbir şey yazılmamıştı
+        p.onRejected()
+        assertEquals("id3", id(p.prepare(cart("a").fingerprint("m2"))))       // masa değişti de sepet parmak izini değiştirir
+    }
+
+    @Test fun belirsiz_sonuc_sepet_ayniyken_ayni_kimlikle_tekrar() {
+        val p = pending()
+        assertEquals("id1", id(p.prepare(cart("a").fingerprint("m1"))))
+        p.onUncertain()
+        assertEquals("id1", id(p.prepare(cart("a").fingerprint("m1"))))
+        p.onUncertain()
+        // ürün ekleme sırası parmak izini etkilemez; geri alınınca yine aynı sepet
+        val ab = cart("a", "b").fingerprint("m1")
+        assertEquals(ab, cart("b", "a").fingerprint("m1"))
+    }
+
+    @Test fun belirsiz_sonuc_sepet_degisince_gonderim_engellenir_temizleyince_acilir() {
+        val p = pending()
+        p.prepare(cart("a").fingerprint("m1"))
+        p.onUncertain()
+        assertSame(PendingOrder.Prepared.Blocked, p.prepare(cart("a", "b").fingerprint("m1")))
+        assertSame(PendingOrder.Prepared.Blocked, p.prepare(cart("a", "b").fingerprint("m1")))
+        assertEquals("id1", p.orderId) // kimlik silinmedi
+        // eski sepete dönülürse yine gönderilebilir
+        assertEquals("id1", id(p.prepare(cart("a").fingerprint("m1"))))
+        p.onUncertain()
         p.onCleared()
-        assertEquals("id3", p.idForSend())
+        assertNull(p.orderId)
+        assertEquals("id2", id(p.prepare(cart("a", "b").fingerprint("m1"))))
+    }
+
+    @Test fun already_exists_belirsiz_gibi_davranir_basari_sifirlar() {
+        val p = pending()
+        p.prepare(cart("a").fingerprint("m1"))
+        p.onConflict()
+        assertSame(PendingOrder.Prepared.Blocked, p.prepare(cart("b").fingerprint("m1")))
+        p.onSuccess()
+        assertNull(p.orderId)
+        assertEquals("id2", id(p.prepare(cart("b").fingerprint("m1"))))
+    }
+
+    @Test fun belirsizlik_kesin_redle_temizlenir() {
+        val p = pending()
+        p.prepare(cart("a").fingerprint("m1"))
+        p.onUncertain()
+        p.onRejected() // aynı kimlikle yeniden gönderim kesin reddedildi → yazılmadı
+        assertEquals("id2", id(p.prepare(cart("b").fingerprint("m1"))))
+    }
+
+    @Test fun sepet_kullanilamayan_kalemleri_bulur_ve_cikarir() {
+        val menu = listOf(
+            com.example.data.MenuItem(id = "a", ad = "A", fiyatKurus = 100, kategori = "k"),
+            com.example.data.MenuItem(id = "b", ad = "B", fiyatKurus = 100, kategori = "k", tukendi = true),
+        )
+        val c = cart("a", "b", "gone")
+        assertEquals(setOf("b", "gone"), c.unavailableIn(menu))
+        val d = c.without(setOf("b", "gone"))
+        assertEquals(listOf("a"), d.lines.map { it.itemId })
+        assertSame(c, c.without(emptySet()))
+        assertTrue(d.unavailableIn(menu).isEmpty())
     }
 
     @Test fun siparis_kimligi_sunucu_desenine_uyar_ve_tekil() {
@@ -107,18 +173,51 @@ class OrdersTest {
             OrderApi.parseCreateOrder(200, """{"result":{"success":true,"orderId":"o1","tekrar":false,"fisler":["o1_mutfak"],"araToplamKurus":54000}}""")
         )
         assertEquals(true, (OrderApi.parseCreateOrder(200, """{"result":{"success":true,"orderId":"o1","tekrar":true,"araToplamKurus":1}}""") as OrderSubmitResult.Success).tekrar)
-        assertEquals(OrderSubmitResult.Error(OrderApi.MSG_ORDER_UNKNOWN), OrderApi.parseCreateOrder(200, """{"result":{}}"""))
         assertEquals(
             OrderSubmitResult.Conflict(OrderApi.MSG_CONFLICT),
             OrderApi.parseCreateOrder(409, """{"error":{"message":"farklı","status":"ALREADY_EXISTS"}}""")
         )
+    }
+
+    @Test fun sorunlu_kalem_listesi_ayristirilir() {
+        val body = """{"error":{"message":"Sipariş verilemeyen ürünler var (2): Tükendi: Ayran; Menüde olmayan ürün: 9","status":"FAILED_PRECONDITION","details":{"unavailableItemIds":["201","9"]}}}"""
         assertEquals(
-            OrderSubmitResult.Error("Tükendi: Ayran"),
-            OrderApi.parseCreateOrder(400, """{"error":{"message":"Tükendi: Ayran","status":"FAILED_PRECONDITION"}}""")
+            OrderSubmitResult.Rejected("Sipariş verilemeyen ürünler var (2): Tükendi: Ayran; Menüde olmayan ürün: 9", listOf("201", "9")),
+            OrderApi.parseCreateOrder(400, body)
         )
-        assertEquals(OrderSubmitResult.Error(CloudUserCreate.MSG_SERVER), OrderApi.parseCreateOrder(500, "<html>"))
-        assertEquals(OrderSubmitResult.Error(OrderApi.MSG_ORDER_NOT_FOUND), OrderApi.parseCreateOrder(404, "Not Found"))
-        assertEquals(OrderSubmitResult.Error(OrderApi.MSG_ORDER_UNKNOWN), OrderApi.parseCreateOrder(400, """{"error":{"message":"internal english","status":"INTERNAL"}}"""))
+        assertEquals(emptyList<String>(), OrderApi.unavailableIds("""{"error":{"status":"FAILED_PRECONDITION","details":{"unavailableItemIds":[]}}}"""))
+        // liste yalnızca FAILED_PRECONDITION'da dikkate alınır
+        assertEquals(
+            emptyList<String>(),
+            (OrderApi.parseCreateOrder(400, """{"error":{"message":"Geçersiz","status":"INVALID_ARGUMENT","details":{"unavailableItemIds":["x"]}}}""") as OrderSubmitResult.Rejected).unavailableItemIds
+        )
+    }
+
+    @Test fun kesin_sunucu_redleri_rejected() {
+        for ((code, status) in listOf(
+            400 to "INVALID_ARGUMENT", 400 to "FAILED_PRECONDITION", 403 to "PERMISSION_DENIED",
+            401 to "UNAUTHENTICATED", 429 to "RESOURCE_EXHAUSTED", 404 to "NOT_FOUND",
+        )) {
+            val r = OrderApi.parseCreateOrder(code, """{"error":{"message":"Türkçe","status":"$status"}}""")
+            assertTrue("$status → $r", r is OrderSubmitResult.Rejected)
+        }
+        // durum çözülemeyen 4xx (servis yok / ağ geçidi): istek işlenmedi
+        assertTrue(OrderApi.parseCreateOrder(404, "Not Found") is OrderSubmitResult.Rejected)
+        assertTrue(OrderApi.parseCreateOrder(401, "") is OrderSubmitResult.Rejected)
+    }
+
+    @Test fun belirsiz_sonuclar_uncertain() {
+        for ((code, status) in listOf(
+            500 to "INTERNAL", 503 to "UNAVAILABLE", 504 to "DEADLINE_EXCEEDED", 409 to "ABORTED", 500 to "UNKNOWN",
+        )) {
+            val r = OrderApi.parseCreateOrder(code, """{"error":{"message":"x","status":"$status"}}""")
+            assertEquals("$status", OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN), r)
+        }
+        assertEquals(OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN), OrderApi.parseCreateOrder(500, "<html>"))
+        assertEquals(OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN), OrderApi.parseCreateOrder(502, ""))
+        assertEquals(OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN), OrderApi.parseCreateOrder(408, ""))
+        // 2xx ama anlaşılmaz gövde: yazılmış olabilir
+        assertEquals(OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN), OrderApi.parseCreateOrder(200, """{"result":{}}"""))
     }
 
     private class Fake(private val script: List<TransportResult>) : CallableTransport {
@@ -149,18 +248,24 @@ class OrdersTest {
         assertEquals(1, t.calls.map { it.second }.toSet().size)
     }
 
+    @Test fun createOrder_baglanti_tamamen_kopunca_belirsiz() {
+        val t = Fake(listOf(TransportResult.ConnectFailure(ConnectException())))
+        assertEquals(OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN), CloudStaffClient(t, "demo-p", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", items))
+        assertEquals(3, t.calls.size) // 1 + 2 yeniden deneme
+    }
+
     @Test fun createOrder_yazma_okuma_hatasi_ve_5xx_tekrar_edilmez() {
         val t1 = Fake(listOf(TransportResult.Failure(SocketException("reset")), okOrder))
-        assertEquals(OrderSubmitResult.Error(CloudUserCreate.MSG_NETWORK), CloudStaffClient(t1, "demo-p", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", items))
+        assertEquals(OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN), CloudStaffClient(t1, "demo-p", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", items))
         assertEquals(1, t1.calls.size)
         val t2 = Fake(listOf(TransportResult.Response(503, ""), okOrder))
-        assertEquals(OrderSubmitResult.Error(CloudUserCreate.MSG_SERVER), CloudStaffClient(t2, "demo-p", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", items))
+        assertEquals(OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN), CloudStaffClient(t2, "demo-p", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", items))
         assertEquals(1, t2.calls.size)
     }
 
     @Test fun createOrder_proje_yoksa_istek_yok() {
         val t = Fake(listOf(okOrder))
-        assertEquals(OrderSubmitResult.Error(OrderApi.MSG_ORDER_NOT_FOUND), CloudStaffClient(t, "", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", items))
+        assertEquals(OrderSubmitResult.Rejected(OrderApi.MSG_ORDER_NOT_FOUND), CloudStaffClient(t, "", sleep = {}).createOrder("tok", "ORD12345", "b1", "m", items))
         assertTrue(t.calls.isEmpty())
     }
 

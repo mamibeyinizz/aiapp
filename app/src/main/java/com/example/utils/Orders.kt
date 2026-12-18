@@ -85,6 +85,20 @@ data class OrderCart(val lines: List<CartLine> = emptyList()) {
         return copy(lines = lines.toMutableList().also { it[i] = lines[i].copy(not = clean) })
     }
 
+    /** Sepet+masa parmak izi: sıra bağımsız; yalnızca itemId/adet/not (ad/fiyat gösterim içindir). */
+    fun fingerprint(tableId: String): String =
+        tableId + "|" + lines.sortedBy { it.itemId }.joinToString(";") { "${it.itemId}:${it.adet}:${it.not}" }
+
+    /** Aktif menüde olmayan ya da tükenmiş kalemlerin itemId'leri ([menu] yalnızca aktif ürünleri içerir). */
+    fun unavailableIn(menu: List<com.example.data.MenuItem>): Set<String> {
+        val byId = menu.associateBy { it.id }
+        return lines.filter { l -> byId[l.itemId].let { it == null || it.tukendi || !it.aktif } }.map { it.itemId }.toSet()
+    }
+
+    /** Verilen kalemler çıkarılmış sepet. */
+    fun without(itemIds: Set<String>): OrderCart =
+        if (itemIds.isEmpty()) this else copy(lines = lines.filter { it.itemId !in itemIds })
+
     /** createOrder `items` alanı: yalnızca itemId/adet/not (fiyat GÖNDERİLMEZ). */
     fun toRequestItems(): List<Map<String, Any>> = lines.map { l ->
         buildMap {
@@ -96,17 +110,45 @@ data class OrderCart(val lines: List<CartLine> = emptyList()) {
 }
 
 /**
- * Gönderilmekte olan siparişin kimliği. İlk "Gönder"de bir kez üretilir ve yeniden denemelerde AYNEN
- * kullanılır (sunucu idempotent). Yalnızca başarıda ya da "Sepeti temizle"de sıfırlanır: ağ hatasında
- * sipariş sunucuya ulaşmış olabilir, yeni kimlik çift sipariş üretirdi.
+ * Gönderilmekte olan siparişin kimliği ve yaşam döngüsü.
+ *  - Kesin sunucu reddi ([onRejected]): hiçbir şey yazılmadı → sepet değişirse YENİ kimlik.
+ *  - Belirsiz sonuç ([onUncertain]: bağlantı koptu/zaman aşımı/okuma hatası/5xx/internal…): sipariş yazılmış
+ *    olabilir → kimlik korunur; sepet DEĞİŞMEDEN tekrar gönderilebilir (sunucu idempotent), değişirse
+ *    [Prepared.Blocked] (kullanıcı Siparişlerim'i kontrol eder ya da Sepeti temizler).
+ *  - already-exists ([onConflict]): belirsiz gibi davranır (sipariş bir biçimde var).
+ *  - Başarı / "Sepeti temizle": sıfırlanır.
+ * Sepet kimliği [OrderCart.fingerprint] ile izlenir.
  */
 class PendingOrder(private val newId: () -> String = OrderIds::generate) {
+    sealed class Prepared {
+        data class Send(val orderId: String) : Prepared()
+        /** Belirsiz sonuçlu siparişin sepeti değişti: göndermeyin. */
+        object Blocked : Prepared()
+    }
+
     var orderId: String? = null
         private set
+    private var fingerprint: String? = null
+    private var uncertain = false
 
-    fun idForSend(): String = orderId ?: newId().also { orderId = it }
-    fun onSuccess() { orderId = null }
-    fun onCleared() { orderId = null }
+    fun prepare(fingerprint: String): Prepared {
+        val id = orderId
+        if (id != null && fingerprint == this.fingerprint) return Prepared.Send(id)
+        if (id != null && uncertain) return Prepared.Blocked
+        val fresh = newId()
+        orderId = fresh
+        this.fingerprint = fingerprint
+        uncertain = false
+        return Prepared.Send(fresh)
+    }
+
+    fun onRejected() { uncertain = false }
+    fun onUncertain() { uncertain = true }
+    fun onConflict() { uncertain = true }
+    fun onSuccess() = reset()
+    fun onCleared() = reset()
+
+    private fun reset() { orderId = null; fingerprint = null; uncertain = false }
 }
 
 object OrderIds {
@@ -122,9 +164,12 @@ object OrderIds {
 /** createOrder sonucu. */
 sealed class OrderSubmitResult {
     data class Success(val orderId: String, val tekrar: Boolean, val araToplamKurus: Long) : OrderSubmitResult()
-    /** Aynı orderId farklı içerikle daha önce gönderilmiş. */
+    /** Aynı orderId farklı içerikle daha önce gönderilmiş (already-exists). */
     data class Conflict(val message: String) : OrderSubmitResult()
-    data class Error(val message: String) : OrderSubmitResult()
+    /** KESİN sunucu reddi: yanıt geldi, hiçbir şey yazılmadı. [unavailableItemIds] sunucunun işaretlediği kalemler. */
+    data class Rejected(val message: String, val unavailableItemIds: List<String> = emptyList()) : OrderSubmitResult()
+    /** Sonuç BELİRSİZ: sipariş yazılmış olabilir (bağlantı koptu, zaman aşımı, 5xx, internal…). */
+    data class Uncertain(val message: String) : OrderSubmitResult()
 }
 
 /** createOrder / setItemSoldOut yanıt ayrıştırma (org.json'suz; JVM testli). */
@@ -134,22 +179,43 @@ object OrderApi {
     const val MSG_ORDER_UNKNOWN = "Sipariş gönderilemedi."
     const val MSG_ORDER_NOT_FOUND = "Sipariş servisi bulunamadı. Yöneticinize başvurun."
     const val MSG_CONFLICT = "Bu sipariş farklı içerikle gönderilmiş olabilir, Siparişlerim'i kontrol edin."
+    const val MSG_UNCERTAIN = "Bağlantı sorunu: sipariş gönderilmiş olabilir. Sepeti değiştirmeden tekrar gönderebilir ya da Siparişlerim'i kontrol edebilirsiniz."
+    const val MSG_CART_CHANGED_UNCERTAIN = "Önceki gönderimin sonucu belli değil, sipariş oluşmuş olabilir. Siparişlerim'i kontrol edin; gerekirse Sepeti temizleyip yeniden başlayın."
     const val MSG_SOLD_OUT_UNKNOWN = "Ürün durumu güncellenemedi."
+
+    /** Hiçbir şey yazılmadığı KESİN olan sunucu durumları. */
+    private val DEFINITE = setOf(
+        "INVALID_ARGUMENT", "FAILED_PRECONDITION", "PERMISSION_DENIED", "UNAUTHENTICATED", "RESOURCE_EXHAUSTED", "NOT_FOUND"
+    )
+
+    /** Hata gövdesinden details.unavailableItemIds (kaçışsız dizeler; sunucu id'leri '/' ve '"' içermez). */
+    fun unavailableIds(text: String): List<String> {
+        val arr = Regex("\"unavailableItemIds\"\\s*:\\s*\\[([^\\]]*)\\]").find(text)?.groupValues?.get(1) ?: return emptyList()
+        return Regex("\"([^\"]*)\"").findAll(arr).map { it.groupValues[1] }.filter { it.isNotEmpty() }.toList()
+    }
 
     fun parseCreateOrder(httpCode: Int, body: String?): OrderSubmitResult {
         val text = body ?: ""
         if (httpCode in 200..299) {
             val ok = text.contains("\"result\"") && Regex("\"success\"\\s*:\\s*true").containsMatchIn(text)
             val id = Regex("\"orderId\"\\s*:\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1)
-            if (!ok || id == null) return OrderSubmitResult.Error(MSG_ORDER_UNKNOWN)
+            // 2xx ama anlaşılmaz gövde: sunucu yazmış olabilir → belirsiz.
+            if (!ok || id == null) return OrderSubmitResult.Uncertain(MSG_UNCERTAIN)
             val tekrar = Regex("\"tekrar\"\\s*:\\s*true").containsMatchIn(text)
             val toplam = Regex("\"araToplamKurus\"\\s*:\\s*(\\d+)").find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
             return OrderSubmitResult.Success(id, tekrar, toplam)
         }
         val status = CloudUserCreate.status(text)
         if (status == "ALREADY_EXISTS") return OrderSubmitResult.Conflict(MSG_CONFLICT)
-        return OrderSubmitResult.Error(
-            CloudUserCreate.errorMessage(httpCode, text, MSG_ORDER_UNKNOWN, MSG_ORDER_NOT_FOUND)
+        val definite = when {
+            status != null -> status in DEFINITE
+            // Durum çözülemedi (ör. HTML gövde): 5xx belirsiz; diğer 4xx (401/404/429…) istek işlenmedi.
+            else -> httpCode in 400..499 && httpCode != 409 && httpCode != 408
+        }
+        if (!definite) return OrderSubmitResult.Uncertain(MSG_UNCERTAIN)
+        return OrderSubmitResult.Rejected(
+            CloudUserCreate.errorMessage(httpCode, text, MSG_ORDER_UNKNOWN, MSG_ORDER_NOT_FOUND),
+            if (status == "FAILED_PRECONDITION") unavailableIds(text) else emptyList()
         )
     }
 

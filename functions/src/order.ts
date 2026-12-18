@@ -122,16 +122,24 @@ export async function createOrderCore(
 
     const menuSnaps = await tx.getAll(...uniqueIds.map((id) => menuCol.doc(id)));
     const menu = new Map(menuSnaps.map((s) => [s.id, s]));
+    // Sorunlu TÜM kalemler tek hatada toplanır (istemci otomatik işaretler); ilk sorunun metni korunur.
+    const problems: Array<{ id: string; mesaj: string }> = [];
     for (const id of uniqueIds) {
       const s = menu.get(id);
       const m = s?.data();
       if (!s?.exists || !m || m.aktif === false) {
-        throw new HttpsError("failed-precondition", `Menüde olmayan ürün: ${m?.ad ? str(m.ad) : id}`);
+        problems.push({ id, mesaj: `Menüde olmayan ürün: ${m?.ad ? str(m.ad) : id}` });
+      } else if (m.tukendi === true) {
+        problems.push({ id, mesaj: `Tükendi: ${str(m.ad) || id}` });
+      } else if (!STATIONS.includes(m.istasyon) || !Number.isInteger(m.fiyatKurus) || m.fiyatKurus < 0) {
+        problems.push({ id, mesaj: `Ürün menüde eksik tanımlı: ${str(m.ad) || id}` });
       }
-      if (m.tukendi === true) throw new HttpsError("failed-precondition", `Tükendi: ${str(m.ad) || id}`);
-      if (!STATIONS.includes(m.istasyon) || !Number.isInteger(m.fiyatKurus) || m.fiyatKurus < 0) {
-        throw new HttpsError("failed-precondition", `Ürün menüde eksik tanımlı: ${str(m.ad) || id}`);
-      }
+    }
+    if (problems.length > 0) {
+      const message = problems.length === 1
+        ? problems[0].mesaj
+        : `Sipariş verilemeyen ürünler var (${problems.length}): ${problems.map((x) => x.mesaj).join("; ")}`;
+      throw new HttpsError("failed-precondition", message, { unavailableItemIds: problems.map((x) => x.id) });
     }
 
     const byStation: Record<string, Array<Record<string, unknown>>> = { mutfak: [], bar: [] };

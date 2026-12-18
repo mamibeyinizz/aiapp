@@ -1855,20 +1855,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * createOrder (callable). Kimlik ilk denemede üretilir, başarıya ya da [clearPendingOrder]'a kadar korunur.
-     * onResult: null → başarı; aksi halde gösterilecek mesaj.
+     * createOrder (callable). orderId yaşam döngüsü [com.example.utils.PendingOrder]'da:
+     * kesin red → sepet değişince yeni kimlik; belirsiz sonuç → kimlik korunur, sepet değişirse gönderim engellenir.
+     * onResult(mesaj, sorunluItemId'ler): mesaj null → başarı. Sorunlu kalem varsa menü OTOMATİK yeniden okunur.
      */
-    fun submitOrder(tableId: String, cart: com.example.utils.OrderCart, onResult: (String?) -> Unit) {
+    fun submitOrder(tableId: String, cart: com.example.utils.OrderCart, onResult: (String?, List<String>) -> Unit) {
         val branchId = _userBranchId.value
-        if (cart.isEmpty || tableId.isBlank()) { onResult("Masa ve en az bir ürün seçin."); return }
-        val orderId = pendingOrder.idForSend()
-        withIdToken(onResult) { client, idToken ->
+        if (cart.isEmpty || tableId.isBlank()) { onResult("Masa ve en az bir ürün seçin.", emptyList()); return }
+        val orderId = when (val p = pendingOrder.prepare(cart.fingerprint(tableId))) {
+            is com.example.utils.PendingOrder.Prepared.Send -> p.orderId
+            com.example.utils.PendingOrder.Prepared.Blocked -> {
+                onResult(com.example.utils.OrderApi.MSG_CART_CHANGED_UNCERTAIN, emptyList()); return
+            }
+        }
+        withIdToken({ msg -> onResult(msg, emptyList()) }) { client, idToken ->
             val r = client.createOrder(idToken, orderId, branchId, tableId, cart.toRequestItems())
             withContext(Dispatchers.Main) {
                 when (r) {
-                    is com.example.utils.OrderSubmitResult.Success -> { pendingOrder.onSuccess(); onResult(null) }
-                    is com.example.utils.OrderSubmitResult.Conflict -> onResult(r.message)
-                    is com.example.utils.OrderSubmitResult.Error -> onResult(r.message)
+                    is com.example.utils.OrderSubmitResult.Success -> { pendingOrder.onSuccess(); onResult(null, emptyList()) }
+                    is com.example.utils.OrderSubmitResult.Conflict -> { pendingOrder.onConflict(); onResult(r.message, emptyList()) }
+                    is com.example.utils.OrderSubmitResult.Rejected -> {
+                        pendingOrder.onRejected()
+                        if (r.unavailableItemIds.isNotEmpty()) loadMenu(branchId, force = true) // tek seferlik get
+                        onResult(r.message, r.unavailableItemIds)
+                    }
+                    is com.example.utils.OrderSubmitResult.Uncertain -> { pendingOrder.onUncertain(); onResult(r.message, emptyList()) }
                 }
             }
         }

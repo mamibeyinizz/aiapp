@@ -93,6 +93,22 @@ test("menüde olmayan, pasif, tükendi ve eksik tanımlı kalem failed-precondit
   assert.equal((await db().collection("tickets").get()).size, 0);
 });
 
+test("createOrder hatası sorunlu itemId listesini makine-okunur döner (details.unavailableItemIds)", async () => {
+  const ids = async (items: Array<{ itemId: string; adet: number }>) => {
+    try { await createOrderCore(deps(), "g1", input({ items })); } catch (e) { return (e as { details?: { unavailableItemIds?: string[] } }).details?.unavailableItemIds; }
+    return undefined;
+  };
+  assert.deepEqual(await ids([{ itemId: "kofte", adet: 1 }, { itemId: "bitti", adet: 1 }]), ["bitti"]);
+  assert.deepEqual((await ids([{ itemId: "bitti", adet: 1 }, { itemId: "kofte", adet: 1 }, { itemId: "hayalet", adet: 1 }, { itemId: "pasif", adet: 1 }, { itemId: "bozuk", adet: 1 }]))?.sort(),
+    ["bitti", "bozuk", "hayalet", "pasif"]);
+  // tekrar eden itemId tek kez; birden çok sorun → tek mesajda hepsi
+  await rejects(createOrderCore(deps(), "g1", input({ items: [{ itemId: "bitti", adet: 1 }, { itemId: "hayalet", adet: 2 }] })), "failed-precondition", /\(2\).*Tükendi: Sufle.*hayalet/);
+  // doğrulama (invalid-argument) hatalarında liste YOK
+  try { await createOrderCore(deps(), "g1", input({ items: [{ itemId: "kofte", adet: 0 }] })); assert.fail("beklenmedi"); }
+  catch (e) { assert.equal((e as { details?: unknown }).details, undefined); }
+  assert.equal((await db().collection("orders").get()).size, 0);
+});
+
 test("fiyat/ad/istasyon menüden alınır; istemcinin gönderdiği fiyat ve ad yok sayılır", async () => {
   const r = await createOrderCore(deps(), "g1", input({
     items: [{ itemId: "kofte", adet: 1, fiyatKurus: 1, ad: "Bedava", istasyon: "bar" } as never],

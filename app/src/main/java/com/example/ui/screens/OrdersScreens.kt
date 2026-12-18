@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -154,6 +155,16 @@ private fun NewOrderFlow(viewModel: AppViewModel, onSent: () -> Unit) {
     var showSummary by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Sunucunun "sipariş verilemez" dediği kalemler (menü yenilenene/çıkarılana kadar işaretli kalır).
+    var serverFlagged by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Menü yüklüyse: menüde olmayan/tükenen kalemler de işaretlenir (boş/hatalı menüde işaretleme yok).
+    val unavailable = remember(cart, serverFlagged, menu.items) {
+        val fromMenu = if (menu.items.isEmpty()) emptySet() else cart.unavailableIn(menu.items)
+        (serverFlagged + fromMenu).intersect(cart.lines.map { it.itemId }.toSet())
+    }
+    val removeUnavailable = {
+        cart = cart.without(unavailable); serverFlagged = emptySet(); error = null
+    }
 
     LaunchedEffect(branchId) {
         viewModel.loadTablesOnce(branchId)
@@ -166,20 +177,24 @@ private fun NewOrderFlow(viewModel: AppViewModel, onSent: () -> Unit) {
         showSummary -> {
             BackHandler(enabled = !sending) { showSummary = false }
             OrderSummary(
-                table = selected, cart = cart, sending = sending, error = error,
+                table = selected, cart = cart, sending = sending, error = error, unavailable = unavailable,
+                onRemoveUnavailable = { removeUnavailable(); if (cart.isEmpty) showSummary = false },
                 onBack = { showSummary = false },
                 onClear = {
-                    cart = OrderCart(); showSummary = false; error = null
+                    cart = OrderCart(); showSummary = false; error = null; serverFlagged = emptySet()
                     viewModel.clearPendingOrder()
                 },
                 onSend = {
                     sending = true; error = null
-                    viewModel.submitOrder(selected.id, cart) { err ->
+                    viewModel.submitOrder(selected.id, cart) { err, bad ->
                         sending = false
                         if (err == null) {
-                            cart = OrderCart(); showSummary = false; table = null
+                            cart = OrderCart(); showSummary = false; table = null; serverFlagged = emptySet()
                             onSent()
-                        } else error = err
+                        } else {
+                            error = err
+                            serverFlagged = bad.toSet() // menü ViewModel'de otomatik yeniden okundu
+                        }
                     }
                 }
             )
@@ -187,7 +202,8 @@ private fun NewOrderFlow(viewModel: AppViewModel, onSent: () -> Unit) {
         else -> {
             BackHandler { table = null }
             MenuPicker(
-                table = selected, menu = menu, cart = cart,
+                table = selected, menu = menu, cart = cart, unavailable = unavailable,
+                onRemoveUnavailable = removeUnavailable,
                 onCart = { cart = it },
                 onChangeTable = { table = null },
                 onRetry = { viewModel.loadMenu(branchId, force = true) },
@@ -221,11 +237,14 @@ private fun TablePicker(tables: List<Table>, onPick: (Table) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MenuPicker(
     table: Table,
     menu: AppViewModel.MenuUiState,
     cart: OrderCart,
+    unavailable: Set<String>,
+    onRemoveUnavailable: () -> Unit,
     onCart: (OrderCart) -> Unit,
     onChangeTable: () -> Unit,
     onRetry: () -> Unit,
@@ -249,33 +268,42 @@ private fun MenuPicker(
                 Text("Masayı değiştir", style = MaterialTheme.typography.labelLarge)
             }
         }
-        when {
-            menu.loading && menu.items.isEmpty() -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(color = BrandGold) }
-            menu.error != null && menu.items.isEmpty() -> {
-                InlineError(menu.error)
-                TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp)) { Text("Tekrar dene") }
-            }
-            menu.items.isEmpty() -> EmptyState(MENU_EMPTY_MESSAGE)
-            else -> {
-                FilterButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    categories.forEach { c -> FilterTabButton(c, c == current, { category = c }, "order_cat_$c") }
+        // Aşağı çekip yenile: menü tek seferlik yeniden okunur (dinleyici yok).
+        PullToRefreshBox(
+            isRefreshing = menu.loading && menu.items.isNotEmpty(),
+            onRefresh = onRetry,
+            modifier = Modifier.weight(1f).testTag("order_menu_refresh")
+        ) {
+            when {
+                menu.loading && menu.items.isEmpty() -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(color = BrandGold) }
+                menu.error != null && menu.items.isEmpty() -> {
+                    InlineError(menu.error)
+                    TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp)) { Text("Tekrar dene") }
                 }
-                LazyColumn(
-                    Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(menu.items.filter { it.kategori == current }, key = { it.id }) { item ->
-                        MenuOrderRow(
-                            item = item, qty = cart.qtyOf(item.id), note = cart.noteOf(item.id),
-                            onAdd = { onCart(cart.add(item.id, item.ad, item.fiyatKurus)) },
-                            onRemove = { onCart(cart.remove(item.id)) },
-                            onNote = { noteFor = item }
-                        )
+                menu.items.isEmpty() -> EmptyState(MENU_EMPTY_MESSAGE)
+                else -> {
+                    FilterButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        categories.forEach { c -> FilterTabButton(c, c == current, { category = c }, "order_cat_$c") }
+                    }
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(menu.items.filter { it.kategori == current }, key = { it.id }) { item ->
+                            MenuOrderRow(
+                                item = item, qty = cart.qtyOf(item.id), note = cart.noteOf(item.id),
+                            flagged = item.id in unavailable,
+                                onAdd = { onCart(cart.add(item.id, item.ad, item.fiyatKurus)) },
+                                onRemove = { onCart(cart.remove(item.id)) },
+                                onNote = { noteFor = item }
+                            )
+                        }
                     }
                 }
             }
         }
+        if (unavailable.isNotEmpty()) RemoveUnavailableButton(unavailable.size, onRemoveUnavailable)
         if (!cart.isEmpty) {
             Button(
                 onClick = onNext,
@@ -287,12 +315,13 @@ private fun MenuPicker(
 }
 
 @Composable
-private fun MenuOrderRow(item: MenuItem, qty: Int, note: String, onAdd: () -> Unit, onRemove: () -> Unit, onNote: () -> Unit) {
+private fun MenuOrderRow(item: MenuItem, qty: Int, note: String, flagged: Boolean, onAdd: () -> Unit, onRemove: () -> Unit, onNote: () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = DarkSurface),
-        border = BorderStroke(1.dp, if (qty > 0) BrandGold else BorderColor),
+        border = BorderStroke(if (flagged) 2.dp else 1.dp, if (flagged) StatusRed else if (qty > 0) BrandGold else BorderColor),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().testTag("order_item_${item.id}")
+            .semantics { if (flagged) stateDescription = "Sipariş verilemez" }
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -323,6 +352,15 @@ private fun MenuOrderRow(item: MenuItem, qty: Int, note: String, onAdd: () -> Un
 }
 
 @Composable
+private fun RemoveUnavailableButton(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(
+        onClick = onClick,
+        border = BorderStroke(1.dp, StatusRed),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp).testTag("order_remove_unavailable")
+    ) { Text("Tükenenleri çıkar ($count)", color = StatusRed, style = MaterialTheme.typography.labelLarge) }
+}
+
+@Composable
 private fun NoteDialog(itemName: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
@@ -344,8 +382,8 @@ private fun NoteDialog(itemName: String, initial: String, onDismiss: () -> Unit,
 
 @Composable
 private fun OrderSummary(
-    table: Table, cart: OrderCart, sending: Boolean, error: String?,
-    onBack: () -> Unit, onClear: () -> Unit, onSend: () -> Unit
+    table: Table, cart: OrderCart, sending: Boolean, error: String?, unavailable: Set<String>,
+    onRemoveUnavailable: () -> Unit, onBack: () -> Unit, onClear: () -> Unit, onSend: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -357,9 +395,12 @@ private fun OrderSummary(
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(cart.lines, key = { it.itemId }) { l ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                val bad = l.itemId in unavailable
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("summary_line_${l.itemId}")
+                    .semantics { if (bad) stateDescription = "Sipariş verilemez" }) {
                     Column(Modifier.weight(1f)) {
-                        Text("${l.adet} × ${l.ad}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                        Text("${l.adet} × ${l.ad}" + if (bad) " — sipariş verilemez" else "", style = MaterialTheme.typography.bodyMedium,
+                            color = if (bad) StatusRed else TextPrimary)
                         if (l.not.isNotBlank()) Text("Not: ${l.not}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     }
                     Text(Money.format(l.fiyatKurus * l.adet), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
@@ -373,9 +414,10 @@ private fun OrderSummary(
                 modifier = Modifier.testTag("order_total"))
         }
         error?.let { InlineError(it) }
+        if (unavailable.isNotEmpty()) RemoveUnavailableButton(unavailable.size, onRemoveUnavailable, Modifier.padding(bottom = 8.dp))
         Button(
             onClick = onSend,
-            enabled = !sending,
+            enabled = !sending && unavailable.isEmpty(), // işaretli kalem varken Gönder pasif
             colors = ButtonDefaults.buttonColors(containerColor = BrandGold, contentColor = DarkBg),
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("order_send")
         ) {

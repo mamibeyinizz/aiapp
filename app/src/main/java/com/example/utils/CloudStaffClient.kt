@@ -87,9 +87,10 @@ class CloudStaffClient(
         val r = post(
             OrderApi.CREATE_ORDER, idToken,
             mapOf("orderId" to orderId, "branchId" to branchId, "tableId" to tableId, "items" to items),
-        ) ?: return OrderSubmitResult.Error(OrderApi.MSG_ORDER_NOT_FOUND)
+        ) ?: return OrderSubmitResult.Rejected(OrderApi.MSG_ORDER_NOT_FOUND) // projectId yok: istek hiç gitmedi
+        // Yanıt yoksa (bağlantı koptu, zaman aşımı, okuma/yazma hatası) sonuç BELİRSİZ: sipariş yazılmış olabilir.
         return if (r is TransportResult.Response) OrderApi.parseCreateOrder(r.code, r.body)
-        else OrderSubmitResult.Error(CloudUserCreate.networkErrorMessage())
+        else OrderSubmitResult.Uncertain(OrderApi.MSG_UNCERTAIN)
     }
 
     fun setItemSoldOut(idToken: String, branchId: String, itemId: String, tukendi: Boolean): CloudUserCreate.Result {
