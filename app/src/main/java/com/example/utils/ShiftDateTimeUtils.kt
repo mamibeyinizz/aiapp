@@ -210,6 +210,16 @@ object ShiftDateTimeUtils {
     const val TOO_LONG_MESSAGE = "30 saatten uzun açık. Lütfen vardiyayı bitirin."
     const val START_UNREADABLE_MESSAGE = "Başlangıç zamanı okunamadı"
 
+    /** 30 saniyeden kısa molayı bitirmeden önce onay istenir (yanlışlıkla çift dokunma koruması). */
+    const val SHORT_BREAK_CONFIRM_MS = 30_000L
+
+    /** Saf karar: devam eden mola 30 sn'den kısa mı? Başlangıç yok/okunamıyor/ileride ise false (engellenmez). 30:00 sn tam → false. */
+    fun isShortBreak(molaBaslangic: Timestamp?, nowMs: Long): Boolean {
+        val startMs = molaBaslangic?.toDate()?.time ?: return false
+        val elapsed = nowMs - startMs
+        return elapsed in 0 until SHORT_BREAK_CONFIRM_MS
+    }
+
     /** Uzun mola eşiği (dakika) — TEK yer. Süre >= eşik olduğunda uzun mola uyarısı gösterilir (30:00 dahil). */
     const val MOLA_UZUN_DK = 30
 
