@@ -80,7 +80,7 @@ fun WaiterAnnouncementsScreen(
     }
 }
 
-/** Garson duyuru gövdesi (ViewModel'siz: testte tam ekran çizilebilir). */
+/** Garson duyuru gövdesi: tek liste (kaynak karttaki çipte), Tümü/Okunmamış filtresi. Karta dokunma: genişlet + okundu. */
 @Composable
 fun WaiterAnnouncementsContent(
     announcements: List<Announcement>,
@@ -88,65 +88,24 @@ fun WaiterAnnouncementsContent(
     onMarkRead: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedSourceTab by remember { mutableIntStateOf(0) } // 0: YÖNETİM, 1: MÜDÜR
     var filterType by remember { mutableIntStateOf(0) } // 0: Tümü, 1: Okunmamış
 
-    // Unread count for YÖNETİM (Admin / Sistem)
-    val unreadManagementCount = remember(announcements, currentUserId) {
-        announcements.count { a ->
-            val isForMe = a.targetType == "all_staff" || a.targetType == "all" || a.targetType == "branch" || a.targetUserUid == currentUserId || a.targetUserId == currentUserId
-            isForMe && a.isManagement() && !a.readUids.contains(currentUserId)
-        }
-    }
-
-    // Unread count for MÜDÜR
-    val unreadManagerCount = remember(announcements, currentUserId) {
-        announcements.count { a ->
-            val isForMe = a.targetType == "all_staff" || a.targetType == "all" || a.targetType == "branch" || a.targetUserUid == currentUserId || a.targetUserId == currentUserId
-            isForMe && a.isManager() && !a.readUids.contains(currentUserId)
-        }
-    }
-
-    // Base announcements filtered for active source tab
-    val sourceList = remember(announcements, currentUserId, selectedSourceTab) {
+    val forMe = remember(announcements, currentUserId) {
         announcements.filter { a ->
-            val isForMe = a.targetType == "all_staff" || a.targetType == "all" || a.targetType == "branch" || a.targetUserUid == currentUserId || a.targetUserId == currentUserId
-            if (!isForMe) return@filter false
-            if (selectedSourceTab == 0) a.isManagement() else a.isManager()
+            a.targetType == "all_staff" || a.targetType == "all" || a.targetType == "branch" ||
+                a.targetUserUid == currentUserId || a.targetUserId == currentUserId
         }
     }
-
-    // Final list based on Tümü / Okunmamış subfilter
-    val filteredList = remember(sourceList, currentUserId, filterType) {
-        if (filterType == 1) {
-            sourceList.filter { !it.readUids.contains(currentUserId) }
-        } else {
-            sourceList
-        }
+    val unreadCount = remember(forMe, currentUserId) { forMe.count { !it.readUids.contains(currentUserId) } }
+    val filteredList = remember(forMe, currentUserId, filterType) {
+        if (filterType == 1) forMe.filter { !it.readUids.contains(currentUserId) } else forMe
     }
-
-    val currentTabUnreadCount = if (selectedSourceTab == 0) unreadManagementCount else unreadManagerCount
-
-    val mgmtTitle = if (unreadManagementCount > 0) "Yönetim · $unreadManagementCount" else "Yönetim"
-    val mgrTitle = if (unreadManagerCount > 0) "Müdür · $unreadManagerCount" else "Müdür"
 
     Column(
-    modifier = modifier
-        .fillMaxSize()
-        .padding(16.dp)
-) {
-        AnnouncementSourceTabs(
-            tabs = listOf(
-                SourceTab(mgmtTitle, Icons.Default.AdminPanelSettings, "tab_announcements_management"),
-                SourceTab(mgrTitle, Icons.Default.SupervisorAccount, "tab_announcements_manager")
-            ),
-            selectedIndex = selectedSourceTab,
-            onSelect = { selectedSourceTab = it }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Sub-filter row: Tümü / Okunmamış for the currently active source
+        modifier = modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -154,13 +113,13 @@ fun WaiterAnnouncementsContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterTabButton(
-                title = "Tümü (${sourceList.size})",
+                title = "Tümü (${forMe.size})",
                 isSelected = filterType == 0,
                 onClick = { filterType = 0 },
                 testTag = "filter_tab_all_announcements"
             )
             FilterTabButton(
-                title = "Okunmamış ($currentTabUnreadCount)",
+                title = "Okunmamış ($unreadCount)",
                 isSelected = filterType == 1,
                 onClick = { filterType = 1 },
                 testTag = "filter_tab_unread_announcements"
@@ -169,9 +128,9 @@ fun WaiterAnnouncementsContent(
 
         if (filteredList.isEmpty()) {
             AnnouncementEmptyState(
-                icon = if (selectedSourceTab == 0) Icons.Default.AdminPanelSettings else Icons.Default.SupervisorAccount,
+                icon = Icons.Default.Campaign,
                 title = if (filterType == 1) "Okunmamış duyuru yok" else "Henüz duyuru yok",
-                description = if (selectedSourceTab == 0) "Yönetimden gelen duyurular burada görünür." else "Müdürden gelen duyurular burada görünür.",
+                description = "Yönetimden ve müdürden gelen duyurular burada görünür.",
                 modifier = Modifier.fillMaxSize().weight(1f)
             )
         } else {
@@ -191,6 +150,7 @@ fun WaiterAnnouncementsContent(
                         unread = !isRead,
                         extraChip = if (item.targetType == "user") "Size Özel" else null,
                         onMarkRead = { onMarkRead(item.id) },
+                        expandOnTap = true,
                         modifier = Modifier.testTag("announcement_card_${item.id}")
                     )
                 }

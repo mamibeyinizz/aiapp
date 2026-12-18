@@ -52,8 +52,9 @@ fun AnnouncementSourceTabs(
                     .clickable { onSelect(index) }
                     .selectedChip(selected)
                     .testTag(tab.tag),
-                color = if (selected) BrandGreenHover else Color.Transparent,
-                border = if (selected) BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)) else null,
+                // TEK seçim göstergesi: altın çerçeve (✓ ve dolgu farkı yok).
+                color = Color.Transparent,
+                border = if (selected) BorderStroke(2.dp, BrandGold) else null,
                 shape = RoundedCornerShape(9.dp)
             ) {
                 Row(
@@ -61,7 +62,6 @@ fun AnnouncementSourceTabs(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    SelectedCheck(selected)
                     Icon(
                         imageVector = tab.icon,
                         contentDescription = null,

@@ -6,6 +6,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
 import androidx.compose.ui.platform.LocalDensity
 import com.example.data.Announcement
 import com.example.ui.ManagerAnnouncementsContent
@@ -48,9 +52,38 @@ class AnnouncementsLayoutTest {
         assertTrue("ilk kart ekran dışında: top=$cardTop", cardTop < 740f)
     }
 
-    @Test fun garsonEkrani() {
+    @Test fun garsonEkrani_tekListe_sekmeYok_ilkKartGorunur() {
         rule.setContent { density = LocalDensity.current.density; MyApplicationTheme { Box(Modifier.fillMaxSize()) { WaiterAnnouncementsContent(data, me, {}) } } }
-        rule.waitForIdle(); assertLayout("tab_announcements_management")
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("tab_announcements_management")).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("tab_announcements_manager")).fetchSemanticsNodes().size)
+        val h = tabHeightDp("filter_tab_all_announcements")
+        assertTrue("filtre düğmesi yüksekliği $h dp", h <= 64f)
+        rule.onNodeWithTag("announcement_card_1").assertIsDisplayed()
+        rule.onNodeWithTag("announcement_card_2").assertIsDisplayed()
+        // kaynak çipleri kartta
+        assertTrue(rule.onAllNodesWithText("Yönetim").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Müdür").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun garsonKartaDokununca_okunduIsaretlenirVeGenisler() {
+        val marked = mutableListOf<String>()
+        val long = a("9", "admin").copy(message = "Uzun satır. ".repeat(80))
+        rule.setContent { MyApplicationTheme { Box(Modifier.fillMaxSize()) { WaiterAnnouncementsContent(listOf(long), me, { marked += it }) } } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Devamı").assertIsDisplayed()
+        rule.onNodeWithTag("announcement_card_9").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("9"), marked)
+        rule.onNodeWithText("Daha az").assertExists()
+    }
+
+    @Test fun garsonOkunmamisFiltresi() {
+        rule.setContent { MyApplicationTheme { Box(Modifier.fillMaxSize()) { WaiterAnnouncementsContent(data, me, {}) } } }
+        rule.onNodeWithTag("filter_tab_unread_announcements").performClick()
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("announcement_card_3")).fetchSemanticsNodes().size)
+        rule.onNodeWithTag("announcement_card_1").assertIsDisplayed()
     }
 
     @Test fun mudurEkrani() {
