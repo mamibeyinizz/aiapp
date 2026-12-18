@@ -1073,8 +1073,8 @@ fun WaiterProfileTab(
                 // Announcements option
                 ProfileMenuRow(
                     icon = Icons.Default.Campaign,
-                    title = "Müdür Duyuruları",
-                    subtitle = "Şube yönetiminden gelen mesajlar",
+                    title = "Duyurular",
+                    subtitle = "Yönetim ve müdür duyuruları",
                     badge = if (unreadAnnouncementsCount > 0) "$unreadAnnouncementsCount yeni" else null,
                     badgeColor = BrandGold,
                     onClick = onNavigateToAnnouncements,
