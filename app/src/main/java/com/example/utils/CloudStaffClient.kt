@@ -1,0 +1,108 @@
+package com.example.utils
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Bir HTTPS POST denemesinin sonucu. */
+sealed class TransportResult {
+    /** Yanıt alındı (her HTTP kodu). */
+    data class Response(val code: Int, val body: String) : TransportResult()
+    /** Bağlantı KURULAMADI: istek sunucuya hiç gitmedi → yeniden denenebilir. */
+    data class ConnectFailure(val error: IOException) : TransportResult()
+    /** Yazma/okuma aşamasında hata: istek gitmiş olabilir → ASLA yeniden denenmez. */
+    data class Failure(val error: IOException) : TransportResult()
+}
+
+/** HTTP katmanı (testte sahte). */
+fun interface CallableTransport {
+    fun post(url: String, bearerToken: String, jsonBody: ByteArray): TransportResult
+}
+
+/** Gerçek HttpURLConnection taşıyıcısı. Bağlantı aşaması ile yazma/okuma aşaması ayrı sınıflanır. */
+object UrlConnectionTransport : CallableTransport {
+    override fun post(url: String, bearerToken: String, jsonBody: ByteArray): TransportResult {
+        val conn = try {
+            (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Authorization", "Bearer $bearerToken")
+                doOutput = true
+                doInput = true
+                connectTimeout = 15000
+                readTimeout = 30000
+                connect() // yalnızca bu aşama yeniden denenebilir
+            }
+        } catch (e: IOException) {
+            return if (AdminSite.isConnectPhaseRetryable(e)) TransportResult.ConnectFailure(e) else TransportResult.Failure(e)
+        }
+        return try {
+            conn.outputStream.use { it.write(jsonBody) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            TransportResult.Response(code, stream?.bufferedReader()?.use { it.readText() } ?: "")
+        } catch (e: IOException) {
+            TransportResult.Failure(e)
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
+
+/**
+ * createStaffUser / updateStaffPassword çağrılarının tek yürütücüsü (AppViewModel buna delege eder).
+ * Yeniden deneme YALNIZCA bağlantı kurulamadığında (mevcut [retrying], en fazla [AdminSite.MAX_RETRIES]);
+ * yanıt alındıysa (5xx dahil) ya da yazma/okuma hatasında tek istek: aynı istek iki kez işlenmesin.
+ * Android/Firebase bağımlılığı yok → birim testlidir.
+ */
+class CloudStaffClient(
+    private val transport: CallableTransport,
+    private val projectId: String,
+    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+) {
+    fun createUser(
+        idToken: String, kullaniciAdi: String, sifre: String, rol: String, ad: String, branchId: String,
+    ): CloudUserCreate.Result = call(
+        CloudUserCreate.FUNCTION_NAME, idToken,
+        mapOf(
+            "kullaniciAdi" to kullaniciAdi.trim().lowercase(),
+            "sifre" to sifre,
+            "rol" to rol,
+            "ad" to ad.trim(),
+            "branchId" to branchId,
+        ),
+        requireUid = true,
+    )
+
+    fun updatePassword(idToken: String, targetUid: String, sifre: String): CloudUserCreate.Result = call(
+        CloudUserCreate.PASSWORD_FUNCTION_NAME, idToken,
+        mapOf("targetUid" to targetUid, "sifre" to sifre),
+        requireUid = false,
+    )
+
+    private fun call(
+        function: String, idToken: String, fields: Map<String, String>, requireUid: Boolean,
+    ): CloudUserCreate.Result {
+        if (projectId.isBlank()) return CloudUserCreate.Result.Error(CloudUserCreate.MSG_NOT_FOUND)
+        val url = CloudUserCreate.endpoint(projectId, function)
+        val body = CloudUserCreate.jsonBody(fields).toByteArray(Charsets.UTF_8)
+        val outcome = retrying(
+            maxRetries = AdminSite.MAX_RETRIES,
+            delayMs = { AdminSite.retryDelayMs(it) },
+            sleep = sleep,
+        ) {
+            when (val r = try {
+                transport.post(url, idToken, body)
+            } catch (e: Exception) {
+                TransportResult.Failure(IOException(e))
+            }) {
+                is TransportResult.ConnectFailure -> Attempt.Transient(r)
+                else -> Attempt.Final(r)
+            }
+        }
+        return when (outcome) {
+            is TransportResult.Response -> CloudUserCreate.parseResponse(outcome.code, outcome.body, requireUid)
+            else -> CloudUserCreate.Result.Error(CloudUserCreate.networkErrorMessage())
+        }
+    }
+}

@@ -218,3 +218,39 @@ test("yazılan users/{uid} dokümanı uygulamanın (AppViewModel/Models.kt) bekl
   assert.equal(res.status, 200);
   assert.equal(((await res.json()) as { localId: string }).localId, r.uid);
 });
+
+// ───────── canlı veri biçimleri (F1.1-a) ─────────
+test("müdürün branchId'si yoksa / boşsa / boşluksa failed-precondition + Türkçe mesaj", async () => {
+  const d = db();
+  await d.collection("users").doc("mYok").set({ rol: "mudur", ad: "Şubesiz", kullaniciAdi: "msubesiz" });
+  await d.collection("users").doc("mBos").set({ rol: "mudur", branchId: "", ad: "Boş", kullaniciAdi: "mbos" });
+  await d.collection("users").doc("mBosluk").set({ rol: "mudur", branchId: "   ", ad: "Boşluk", kullaniciAdi: "mbosluk" });
+  await d.collection("users").doc("mTip").set({ rol: "mudur", branchId: 5, ad: "Tip", kullaniciAdi: "mtip" });
+  for (const uid of ["mYok", "mBos", "mBosluk", "mTip"]) {
+    await assert.rejects(createStaffUserCore(deps(), uid, input()), (e: { code?: string; message?: string }) => {
+      assert.equal(e.code, "failed-precondition");
+      assert.equal(e.message, "Hesabınıza şube atanmamış. Yöneticinize başvurun.");
+      return true;
+    });
+  }
+  assert.equal(await authCount(), 0);
+  assert.equal((await d.collection("rate_limits").get()).size, 0, "reddedilen çağrı sayacı tüketmemeli");
+});
+
+test("aktif alanı olmayan çağıran AKTİF sayılır; yalnızca aktif=false pasiftir", async () => {
+  await db().collection("users").doc("mEski").set({ rol: "mudur", branchId: "b1", ad: "Eski", kullaniciAdi: "meski" });
+  const r = await createStaffUserCore(deps(), "mEski", input({ kullaniciAdi: "aktifsiz.cagiran" }));
+  assert.equal(r.success, true);
+  await rejects(createStaffUserCore(deps(), "mpasif", input({ kullaniciAdi: "pasif.cagiran" })), "permission-denied");
+});
+
+test("eski biçimli çağıran: yalnızca 'role' alanı olan (rol yok) hesap yetkisizdir", async () => {
+  await db().collection("users").doc("eski").set({ role: "admin", uid: "eski", branchId: "b1", kullaniciAdi: "eski" });
+  await rejects(createStaffUserCore(deps(), "eski", input({ kullaniciAdi: "x.eski" })), "permission-denied");
+});
+
+test("müdür dokümanında eski 'uid' alanı fazladan olsa da (rol+branchId geçerli) çalışır", async () => {
+  await db().collection("users").doc("mUid").set({ rol: "mudur", branchId: "b1", uid: "mUid", kullaniciAdi: "muid" });
+  const r = await createStaffUserCore(deps(), "mUid", input({ kullaniciAdi: "uid.alanli" }));
+  assert.equal(r.branchId, "b1");
+});

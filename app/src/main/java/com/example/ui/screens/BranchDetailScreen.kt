@@ -414,7 +414,7 @@ fun BranchDetailScreen(
 
                                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                                             // Password management for both Manager and Garson
-                                                            if (com.example.utils.FeatureFlags.PASSWORD_UPDATE_ENABLED && (u.rol == "mudur" || u.rol == "garson")) {
+                                                            if (com.example.utils.FeatureFlags.PASSWORD_UPDATE_ENABLED && u.rol in com.example.utils.Roles.ALL && u.rol != com.example.utils.Roles.ADMIN) {
                                                                 IconButton(
                                                                     onClick = {
                                                                         selectedUserForPassword = u

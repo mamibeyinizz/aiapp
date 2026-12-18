@@ -26,8 +26,10 @@ object CloudUserCreate {
         "INVALID_ARGUMENT", "ALREADY_EXISTS", "NOT_FOUND", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED"
     )
 
-    fun endpoint(projectId: String): String =
-        "https://$REGION-$projectId.cloudfunctions.net/$FUNCTION_NAME"
+    const val PASSWORD_FUNCTION_NAME = "updateStaffPassword"
+
+    fun endpoint(projectId: String, functionName: String = FUNCTION_NAME): String =
+        "https://$REGION-$projectId.cloudfunctions.net/$functionName"
 
     sealed class Result {
         data class Success(val uid: String) : Result()
@@ -38,13 +40,13 @@ object CloudUserCreate {
      * HTTP yanıtını sonuca çevirir. Hata mesajları Türkçedir; ham sunucu/İngilizce metin sızmaz.
      * 200 ama "result" yoksa başarı SAYILMAZ.
      */
-    fun parseResponse(httpCode: Int, body: String?): Result {
+    fun parseResponse(httpCode: Int, body: String?, requireUid: Boolean = true): Result {
         val text = body ?: ""
         if (httpCode in 200..299) {
             val uid = Regex("\"uid\"\\s*:\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1)
-            val ok = text.contains("\"result\"") && text.contains("\"success\"") &&
+            val ok = text.contains("\"result\"") &&
                 Regex("\"success\"\\s*:\\s*true").containsMatchIn(text)
-            return if (ok && uid != null) Result.Success(uid) else Result.Error(MSG_UNKNOWN)
+            return if (ok && (uid != null || !requireUid)) Result.Success(uid ?: "") else Result.Error(MSG_UNKNOWN)
         }
         val status = Regex("\"status\"\\s*:\\s*\"([A-Z_]+)\"").find(text)?.groupValues?.get(1)
         val serverMsg = extractMessage(text)
@@ -62,6 +64,28 @@ object CloudUserCreate {
                 else -> MSG_UNKNOWN
             }
         )
+    }
+
+    /** {"data": {...}} gövdesi (org.json'dan bağımsız: JVM testlerinde çalışır). Değerler string. */
+    fun jsonBody(fields: Map<String, String>): String = buildString {
+        append("{\"data\":{")
+        fields.entries.forEachIndexed { i, (k, v) ->
+            if (i > 0) append(',')
+            append('"').append(escape(k)).append("\":\"").append(escape(v)).append('"')
+        }
+        append("}}")
+    }
+
+    private fun escape(s: String): String = buildString {
+        for (c in s) when {
+            c == '"' -> append("\\\"")
+            c == '\\' -> append("\\\\")
+            c == '\n' -> append("\\n")
+            c == '\r' -> append("\\r")
+            c == '\t' -> append("\\t")
+            c < ' ' -> append(String.format("\\u%04x", c.code))
+            else -> append(c)
+        }
     }
 
     /** Bağlantı kurma/okuma hatası → Türkçe mesaj (ham istisna metni gösterilmez). */

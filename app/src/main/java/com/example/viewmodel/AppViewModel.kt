@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.example.utils.CloudStaffClient
+import com.example.utils.UrlConnectionTransport
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
@@ -1656,30 +1658,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
-    /**
-     * createStaffUser (callable) — doğrudan HTTPS, yeni bağımlılık yok.
-     * Yeniden deneme YALNIZCA bağlantı kurulamadığında (istek sunucuya gitmedi); yanıt alındıktan sonra
-     * (5xx dahil) ya da yazma/okuma aşamasında hata olursa denenmez: aynı istek iki kez işlenmesin.
-     */
-    private fun addUserViaCloud(
-        branchId: String,
-        ad: String,
-        kullaniciAdi: String,
-        sifre: String,
-        rol: String,
+    /** ID token alır, [block]'u IO'da çalıştırır, sonucu ana iş parçacığında bildirir. */
+    private fun runCloudCall(
         onSuccess: () -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        block: (CloudStaffClient, String) -> com.example.utils.CloudUserCreate.Result
     ) {
         val currentUser = FirebaseAuth.getInstance().currentUser
         if (currentUser == null) {
             onError(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED)
             return
         }
-        val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId
-        if (projectId.isNullOrBlank()) {
-            onError(com.example.utils.CloudUserCreate.MSG_NOT_FOUND)
-            return
-        }
+        val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId.orEmpty()
         currentUser.getIdToken(false)
             .addOnSuccessListener { tokenResult ->
                 val idToken = tokenResult.token
@@ -1687,63 +1677,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     onError(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED)
                     return@addOnSuccessListener
                 }
-                val finalBranchId = if (_userRole.value == Roles.MUDUR) _userBranchId.value else branchId
                 viewModelScope.launch(Dispatchers.IO) {
-                    val result: com.example.utils.CloudUserCreate.Result = try {
-                        val body = JSONObject().put(
-                            "data",
-                            JSONObject().apply {
-                                put("kullaniciAdi", kullaniciAdi.trim().lowercase())
-                                put("sifre", sifre)
-                                put("rol", rol)
-                                put("ad", ad.trim())
-                                put("branchId", finalBranchId)
-                            }
-                        ).toString().toByteArray(Charsets.UTF_8)
-                        val url = URL(com.example.utils.CloudUserCreate.endpoint(projectId))
-                        val outcome = com.example.utils.retrying(
-                            maxRetries = com.example.utils.AdminSite.MAX_RETRIES,
-                            delayMs = { com.example.utils.AdminSite.retryDelayMs(it) },
-                            sleep = { Thread.sleep(it) }
-                        ) {
-                            val conn = try {
-                                (url.openConnection() as HttpURLConnection).apply {
-                                    requestMethod = "POST"
-                                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                                    setRequestProperty("Authorization", "Bearer $idToken")
-                                    doOutput = true
-                                    doInput = true
-                                    connectTimeout = 15000
-                                    readTimeout = 30000
-                                    connect() // yalnızca bu aşama denenir
-                                }
-                            } catch (e: java.io.IOException) {
-                                return@retrying if (com.example.utils.AdminSite.isConnectPhaseRetryable(e)) {
-                                    com.example.utils.Attempt.Transient(CreateUserOutcome.ConnectFailure(e))
-                                } else {
-                                    com.example.utils.Attempt.Final(CreateUserOutcome.Failure(e))
-                                }
-                            }
-                            try {
-                                conn.outputStream.use { it.write(body) }
-                                val code = conn.responseCode
-                                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                                val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-                                // Yanıt alındı: 5xx dahil ASLA tekrar denenmez (istek işlenmiş olabilir).
-                                com.example.utils.Attempt.Final(CreateUserOutcome.Response(code, text))
-                            } catch (e: java.io.IOException) {
-                                com.example.utils.Attempt.Final(CreateUserOutcome.Failure(e))
-                            } finally {
-                                conn.disconnect()
-                            }
-                        }
-                        when (outcome) {
-                            is CreateUserOutcome.Response ->
-                                com.example.utils.CloudUserCreate.parseResponse(outcome.code, outcome.body)
-                            else -> com.example.utils.CloudUserCreate.Result.Error(
-                                com.example.utils.CloudUserCreate.networkErrorMessage()
-                            )
-                        }
+                    val result = try {
+                        block(CloudStaffClient(UrlConnectionTransport, projectId), idToken)
                     } catch (e: Exception) {
                         com.example.utils.CloudUserCreate.Result.Error(com.example.utils.CloudUserCreate.MSG_UNKNOWN)
                     }
@@ -1761,6 +1697,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .addOnFailureListener {
                 onError(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED)
             }
+    }
+
+    /** createStaffUser (callable). HTTP/yeniden deneme mantığı [CloudStaffClient]'tadır. */
+    private fun addUserViaCloud(
+        branchId: String,
+        ad: String,
+        kullaniciAdi: String,
+        sifre: String,
+        rol: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val finalBranchId = if (_userRole.value == Roles.MUDUR) _userBranchId.value else branchId
+        runCloudCall(onSuccess, onError) { client, idToken ->
+            client.createUser(idToken, kullaniciAdi, sifre, rol, ad, finalBranchId)
+        }
+    }
+
+    /** updateStaffPassword (callable). passwordUpdatedAt ve audit kaydını SUNUCU yazar. */
+    private fun updatePasswordViaCloud(
+        user: User,
+        newPassword: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        runCloudCall(onSuccess, onError) { client, idToken ->
+            client.updatePassword(idToken, user.uid, newPassword)
+        }
     }
 
     fun deleteUser(uid: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
@@ -1797,6 +1761,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (newPassword.length < 6) {
             onError("Şifre en az 6 karakter olmalıdır.")
+            return
+        }
+
+        // Cloud Functions akışı (bayrak kapalıyken aşağıdaki WP akışı AYNEN çalışır).
+        if (com.example.utils.FeatureFlags.USE_CLOUD_USER_CREATE) {
+            updatePasswordViaCloud(user, newPassword, onSuccess, onError)
             return
         }
 

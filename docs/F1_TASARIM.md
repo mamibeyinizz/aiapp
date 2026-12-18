@@ -16,7 +16,7 @@ Etiketler: **[Kesin]** kodla/emülatörle doğrulandı · **[Muhtemel]** güçl�
 | 1 | Proje **Blaze** planına geçiyor. Kurallarla yapılamayan doğrulamalar (adet 1..50, fiyat, kalem sayısı) ve kullanıcı oluşturma **Cloud Functions**'a taşınır. | İstemci `orders`/`tickets` **oluşturamaz** (kurallar `create: false`); F2'de `createOrder` callable'ı. §0.1'deki "kurallarda yapılamaz" sorunu bu sayede kapanır. Kullanıcı oluşturma: `createStaffUser` (F1). |
 | 2 | Yeni roller: `mutfak`, `bar`, `komi`. Hepsi **vardiya ve mola** kullanır (mevcut shifts/breaks akışı, aynı ekran). | Kurallarda `isShiftUser()` 4 rol; uygulamada `Roles.SHIFT_ROLES`, `WaiterShiftTab` yeniden kullanılır. Alan adları (`garsonUid`, `garsonAd`) DEĞİŞMEZ. |
 | 3 | Sipariş, garson **"hesap ödendi"** deyince kapanır. **F7**'de yapılacak; F1'de yalnızca alan tasarımı. | `kapandi` geçişi F1 kurallarında YOK (kapalı). Alanlar aşağıda. |
-| 4 | Kalemde **fiyat kopyası** tutulur. | `kalemler[].fiyat` (sayı, kuruş değil TL, 2 ondalık) — `createOrder` menüden alır, istemcinin gönderdiği fiyat YOK SAYILIR. |
+| 4 | Kalemde **fiyat kopyası** tutulur. | `kalemler[].fiyat` (**kuruş, int**; F1.1 kararı 4) — `createOrder` menüden alır, istemcinin gönderdiği fiyat YOK SAYILIR. |
 | 5 | **Müdür ve admin** fişi istasyon adına ilerletebilir; işlemi yapanın uid'si kayda geçer. | Kural: `isStationOf` = admin ∨ müdür(kendi şubesi) ∨ istasyon rolü. `hazirlayanUid/hazirEdenUid == auth.uid` zorunlu. |
 | 6 | **Bar** `yeni→hazir`'a doğrudan geçebilir; **mutfakta `hazirlaniyor` zorunlu**. | Kural: `yeni→hazir` yalnızca `istasyon=='bar'`. |
 | 7 | **Garson şubedeki her "yeni" fişi** iptal edebilir; iptal edenin uid'si kaydedilir. | Kural: `iptalEdenUid == auth.uid`. |
@@ -33,7 +33,7 @@ Etiketler: **[Kesin]** kodla/emülatörle doğrulandı · **[Muhtemel]** güçl�
 
 **Menü:** `branches/{branchId}/menu/{itemId}` (önceki `menus/{branchId}/items` yolu terk edildi). Alanlar aynı: `ad, kategori, fiyat, istasyon('mutfak'|'bar'), tukendi, aktif, sira, updatedAt`. İstemci YAZAMAZ (admin dahil); şubenin 6 rolü okur.
 
-**Kalem** (`tickets.kalemler[]`, createOrder üretir): `{itemId: string, ad: string, adet: int 1..50, fiyat: number, not?: string ≤200}`. Fiyat = sipariş anındaki menü fiyatı (hesapta referans; sonradan menü fiyatı değişse de fiş değişmez).
+**Kalem** (`tickets.kalemler[]`, createOrder üretir): `{itemId: string, ad: string, adet: int 1..50, fiyat: int (kuruş), not?: string ≤200}`. Fiyat = sipariş anındaki menü fiyatı (hesapta referans; sonradan menü fiyatı değişse de fiş değişmez).
 
 **Sipariş** ek alanlar: `masaId` (tables doc id), `masaAd` (gösterim; `tables.masaNo` kopyası). Önceki `masa` alanının yerini alır.
 
@@ -45,7 +45,7 @@ Etiketler: **[Kesin]** kodla/emülatörle doğrulandı · **[Muhtemel]** güçl�
 | odendiAt | timestamp | `request.time` |
 | odemeAlanUid / odemeAlanAd | string | "hesap ödendi" diyen garson (yalnızca garson; müdür/admin de olabilir mi → F7 sorusu) |
 | odemeYontemi | string? | `nakit` \| `kart` \| ... (çağrılardaki `odemeYontemi` ile aynı küme) |
-| toplam | number | `createOrder`/kapanış fonksiyonu fişlerdeki `adet × fiyat` toplamından hesaplar; istemci yazmaz |
+| toplam | int (kuruş) | `createOrder`/kapanış fonksiyonu fişlerdeki `adet × fiyat` toplamından hesaplar; istemci yazmaz |
 
 F7'de kapanışın da fonksiyonla (`closeOrder`) yapılması önerilir (toplam sunucuda hesaplanır, tüm fişler `teslim`/`iptal` değilse uyarı).
 
@@ -66,6 +66,7 @@ Callable, `europe-west1`, Node 20, firebase-functions v2 API, `maxInstances: 5`.
 | Doğrulama | kullanıcı adı `trim+lowercase`, `^[a-z0-9._-]{3,32}$`; şifre 6..128; ad 1..80 |
 | Ad çakışması | `users.kullaniciAdi == ad` (pasif dahil) **veya** Auth e-postası mevcut → `already-exists` |
 | Oran sınırı | `rate_limits/{callerUid}` = `{pencereBaslangic, sayac}`; 10 dk pencerede 10 deneme; aşılırsa `resource-exhausted` |
+| Şubesiz müdür | `branchId` yok/boşsa `failed-precondition` (F1.1) |
 | Yazma | Auth kullanıcısı (`kullaniciAdi@qrservis.local`) → tek batch: `users/{uid}` + `audit_logs`; batch hata verirse Auth kullanıcısı **silinir** (geri alma) |
 | Audit | `audit_logs`: `branchId, actorUid, actorName, action:"Personel Eklendi", details, createdAt` (`logAuditEvent` ile aynı alanlar) |
 
@@ -517,15 +518,35 @@ kurallarla sağlanamaz (§0.1); F2'deki istemci doğrulamasının kabul kriteri 
 
 ---
 
-## 15. Güncel açık sorular (F1 altyapı sonrası)
+## 15. Açık sorular — F1.1 cevapları
 
-1. **Şube ↔ menü eşlemesi** (WP restoran-menu şube başına mı, tek menü mü?) — menü senkronu (K.5) bunsuz tamamlanamaz.
-2. **Eski rol göçü / dağıtım sırası:** yeni roller eski APK'da `""` (yetkisiz) görünür. Sıra: uygulama sürümü yayını → `firestore.rules` birleştirme+deploy → `createStaffUser` deploy → `USE_CLOUD_USER_CREATE=true`. Onay gerekir.
-3. **F7:** "hesap ödendi" yalnızca garson mu, müdür/admin de mi? Tüm fişler `teslim` olmadan ödenebilir mi? `closeOrder` fonksiyonu mu?
-4. **Fiyat yuvarlama/para birimi:** `fiyat` sayı (TL, 2 ondalık) mı, kuruş (int) mı? (Öneri: kuruş int, kayan nokta hatası yok.)
-5. **Garson "hazır" bildirimi:** garson şubenin tüm fişlerini okuyabiliyor ama yalnızca kendininkini dinliyor; başka garsonun masasına komi teslim ederken uyarı gerekir mi?
-6. **Blaze bütçe uyarısı:** bütçe üst sınırı/uyarı eşiği belirlenmeli (Functions + Firestore faturalanır).
-7. **`EditUserDialog`:** mutfak/bar/komi rolünü admin sonradan değiştirebilsin mi? (F1'de yalnızca etiket.)
-8. **WP create-user akışı:** `USE_CLOUD_USER_CREATE=true` olduktan sonra WP ucu kullanımdan kalkacak mı, yedek olarak kalacak mı?
-9. **Şifre güncelleme:** Auth şifre değişikliği de callable'a taşınsın mı? (`PASSWORD_UPDATE_ENABLED=false` hâlâ; WP'de `update-password` ucu yok.)
-10. **Mutfak/bar tam ekran:** ekran kilidi/kiosk modu (Lock Task) istenir mi?
+| # | Soru | Durum | Cevap / sonuç |
+|---|---|---|---|
+| 1 | Şube ↔ menü eşlemesi | **Cevaplandı** | Her WP sitesi tek şube (`qmo_branch_id`). Menü senkronu o siteden `branches/{qmo_branch_id}/menu` yoluna yazar; çoklu şube = çoklu WP sitesi (her biri kendi `branchId`'siyle). |
+| 2 | Dağıtım sırası | **Cevaplandı** | Onaylı sıra: uygulama sürümü yayını → `firestore.rules` birleştirme + deploy → `createStaffUser`/`updateStaffPassword` deploy → `USE_CLOUD_USER_CREATE=true`. |
+| 3 | F7 "hesap ödendi" | **Cevaplandı** | Garson + müdür + admin "ödendi" diyebilir. Teslim olmamış (`teslim`/`iptal` dışı) fiş varsa **uyarı** (engel değil). Kapanış `closeOrder` fonksiyonuyla (toplam sunucuda hesaplanır). F7'de uygulanacak. |
+| 4 | Fiyat tipi | **Cevaplandı** | **Kuruş, int** (`fiyat`, `toplam`). K.1'deki "TL ondalık" notu bu kararla değişti. |
+| 5 | Garson "hazır" bildirimi (başka garsonun masası) | **Cevaplandı** | Hayır. Garson yalnızca kendi fişlerini dinler. |
+| 6 | Blaze bütçe uyarısı | **Cevaplandı** | Kullanıcıda (Console'da kullanıcı kendisi ayarlar). |
+| 7 | `EditUserDialog` rol değiştirme | **Sonraki aşama** | Yalnızca saha rolleri (garson/mutfak/bar/komi) arası, fonksiyonla (`updateStaffRole`, henüz yok). F1'de yalnızca etiket. |
+| 8 | WP create-user akışı | **Cevaplandı** | Bir sürüm yedek olarak kalır, sonraki sürümde kaldırılır. |
+| 9 | Şifre güncelleme | **Cevaplandı — F1.1'de yapıldı** | `updateStaffPassword` callable'ı (K.6); `PASSWORD_UPDATE_ENABLED` = `USE_CLOUD_USER_CREATE` (ayrı bayrak yok). |
+| 10 | Mutfak/bar kiosk modu | **Cevaplandı** | Hayır. Ekran açık tutma (keepScreenOn) yeterli. |
+
+### K.6 `updateStaffPassword` (F1.1, `functions/`)
+
+Callable, `europe-west1`, `maxInstances: 5`. Deploy EDİLMEDİ; emülatörde test edildi. Girdi `{targetUid, sifre}`.
+
+| Kural | Davranış |
+|---|---|
+| Çağıran | `createStaffUser` ile aynı denetim (`loadCaller`): `users/{uid}` var, `aktif != false` (alan yoksa aktif), `rol` ∈ {admin, mudur} (yalnızca `rol`; eski `role` alanı tanınmaz) |
+| Müdür şubesi yok | `branchId` yok/boş/boşluk/string değil → `failed-precondition` "Hesabınıza şube atanmamış. Yöneticinize başvurun." (aynısı `createStaffUser`'da) |
+| Admin | Herkesin şifresi (müdür dahil); kendi şifresi hariç |
+| Müdür | Yalnızca kendi şubesindeki garson/mutfak/bar/komi; başka şube, müdür, admin → `permission-denied` |
+| Kendi şifresi | Reddedilir (`permission-denied`); istemci akışı kullanılır |
+| Doğrulama | Şifre 6..128 (`invalid-argument`); hedef yoksa `not-found` |
+| Oran sınırı | `rate_limits/pwd_{callerUid}` = `{pencereBaslangic, sayac}`; 10 dk'da 10; `createStaffUser` sayacından AYRI belge, aynı yapı; kurallarda istemciye kapalı |
+| Yazma | Auth şifresi → tek batch: `users/{target}.passwordUpdatedAt` (sunucu zamanı) + `audit_logs` ("Şifre Güncellendi"; şifre kayda GİRMEZ) |
+| Kısmi hata | Şifre değiştikten sonra Firestore yazımı başarısız olursa şifre geri alınamaz → `success: true, kayitYazildi: false` döner, hata günlüğe düşer |
+
+**Canlı veri notu (F1.1-a):** canlıdaki 8 `users` dokümanından 7'sinde `aktif`, 2'sinde `branchId` yok; 1'inde eski `role`/`uid` alanları var. Fonksiyonlar `aktif` yoksa aktif sayar; yalnızca `aktif == false` pasiftir. Şubesiz müdür işlem yapamaz (yukarıdaki mesaj). Yalnızca `role` alanı olan hesap yetkisizdir (`rol` zorunlu). Dokümanlar bu veriye göre elle düzeltilmedi (canlı yazma yasak).

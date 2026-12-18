@@ -42,12 +42,37 @@ export interface Deps {
   now?: () => number;
 }
 
+export const NO_BRANCH_MESSAGE = "Hesabınıza şube atanmamış. Yöneticinize başvurun.";
+
+export interface Caller {
+  role: "admin" | "mudur";
+  branchId: string;
+  actorName: string;
+}
+
+/**
+ * Çağıranı doğrular: users/{uid} var, rol (yalnızca "rol" alanı, eski "role" TANINMAZ) admin|mudur,
+ * `aktif` yoksa AKTİF sayılır (yalnızca açıkça false pasif). Müdürün branchId'si yoksa/boşsa
+ * failed-precondition.
+ */
+export async function loadCaller(db: Firestore, callerUid: string): Promise<Caller> {
+  const snap = await db.collection("users").doc(callerUid).get();
+  const d = snap.data();
+  const role = typeof d?.rol === "string" ? d.rol : "";
+  if (!snap.exists || d?.aktif === false || (role !== "admin" && role !== "mudur")) {
+    throw new HttpsError("permission-denied", "Bu işlem için yetkiniz yok.");
+  }
+  const branchId = str(d?.branchId);
+  if (role === "mudur" && !branchId) throw new HttpsError("failed-precondition", NO_BRANCH_MESSAGE);
+  return { role, branchId, actorName: str(d?.ad) || str(d?.kullaniciAdi) || "Yönetici" };
+}
+
 /** Girişte olduğu gibi: kırp + küçük harf. */
 export function normalizeUsername(raw: unknown): string {
   return typeof raw === "string" ? raw.trim().toLowerCase() : "";
 }
 
-function str(v: unknown): string {
+export function str(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
 }
 
@@ -74,8 +99,8 @@ export function buildAuditDoc(p: {
 }
 
 /** Oran sınırı sayacı: rate_limits/{uid} = { pencereBaslangic: Timestamp, sayac: number }. */
-async function consumeRateLimit(db: Firestore, uid: string, nowMs: number): Promise<void> {
-  const ref = db.collection("rate_limits").doc(uid);
+export async function consumeRateLimit(db: Firestore, key: string, nowMs: number): Promise<void> {
+  const ref = db.collection("rate_limits").doc(key);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const d = snap.data();
@@ -107,13 +132,9 @@ export async function createStaffUserCore(
 
   if (!callerUid) throw new HttpsError("unauthenticated", "Oturum bulunamadı. Lütfen tekrar giriş yapın.");
 
-  const callerSnap = await db.collection("users").doc(callerUid).get();
-  const caller = callerSnap.data();
-  const callerRole = typeof caller?.rol === "string" ? caller.rol : "";
-  if (!callerSnap.exists || caller?.aktif === false || (callerRole !== "admin" && callerRole !== "mudur")) {
-    throw new HttpsError("permission-denied", "Kullanıcı oluşturma yetkiniz yok.");
-  }
-  const callerBranch = str(caller?.branchId);
+  const caller = await loadCaller(db, callerUid);
+  const callerRole = caller.role;
+  const callerBranch = caller.branchId;
 
   const input = data ?? {};
   const rol = typeof input.rol === "string" ? input.rol : "";
@@ -122,7 +143,6 @@ export async function createStaffUserCore(
   const sifre = typeof input.sifre === "string" ? input.sifre : "";
 
   if (callerRole === "mudur") {
-    if (!callerBranch) throw new HttpsError("permission-denied", "Şube yetkiniz bulunamadı.");
     if (!MANAGER_CREATABLE.includes(rol)) {
       throw new HttpsError("permission-denied", "Müdür yalnızca garson, mutfak, bar ve komi hesabı oluşturabilir.");
     }
@@ -186,7 +206,7 @@ export async function createStaffUserCore(
       buildAuditDoc({
         branchId,
         actorUid: callerUid,
-        actorName: str(caller?.ad) || str(caller?.kullaniciAdi) || "Yönetici",
+        actorName: caller.actorName,
         action: "Personel Eklendi",
         details: `${ad} (${kullaniciAdi}) — rol: ${rol}`,
       }),
