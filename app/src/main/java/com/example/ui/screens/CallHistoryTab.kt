@@ -140,37 +140,30 @@ fun CallHistoryTab(viewModel: AppViewModel) {
         }
 
         // Date Filter Buttons
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+        FilterButtonRow(modifier = Modifier, spacing = 4.dp) {
             FilterTabButton(
                 title = "Bugün",
                 isSelected = activeFilter == StaffDateFilter.TODAY,
                 onClick = { activeFilter = StaffDateFilter.TODAY },
-                testTag = "call_history_filter_today",
-                modifier = Modifier.weight(1f)
+                testTag = "call_history_filter_today"
             )
             FilterTabButton(
                 title = "Bu Hafta",
                 isSelected = activeFilter == StaffDateFilter.WEEK,
                 onClick = { activeFilter = StaffDateFilter.WEEK },
-                testTag = "call_history_filter_week",
-                modifier = Modifier.weight(1f)
+                testTag = "call_history_filter_week"
             )
             FilterTabButton(
                 title = "Bu Ay",
                 isSelected = activeFilter == StaffDateFilter.MONTH,
                 onClick = { activeFilter = StaffDateFilter.MONTH },
-                testTag = "call_history_filter_month",
-                modifier = Modifier.weight(1f)
+                testTag = "call_history_filter_month"
             )
             FilterTabButton(
                 title = if (activeFilter == StaffDateFilter.CUSTOM) customRangeStr else "Tarih Seç",
                 isSelected = activeFilter == StaffDateFilter.CUSTOM,
                 onClick = { showCustomDatePickerDialog = true },
-                testTag = "call_history_filter_custom",
-                modifier = Modifier.weight(1.2f)
+                testTag = "call_history_filter_custom"
             )
         }
 

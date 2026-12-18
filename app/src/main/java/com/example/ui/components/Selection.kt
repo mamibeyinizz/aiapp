@@ -14,7 +14,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import com.example.ui.theme.BrandGoldLight
 
 /**
@@ -36,9 +38,9 @@ fun Modifier.selectedChip(selected: Boolean): Modifier = this.semantics { this.s
 
 /** Seçili çipte metnin önüne ✓ koyar; seçili değilse hiçbir şey çizmez. */
 @Composable
-fun SelectedCheck(selected: Boolean, tint: Color = BrandGoldLight) {
+fun SelectedCheck(selected: Boolean, tint: Color = BrandGoldLight, gap: Dp = 4.dp) {
     if (selected) {
-        Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(4.dp))
+        Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp).testTag("selected_check_icon"))
+        Spacer(Modifier.width(gap))
     }
 }

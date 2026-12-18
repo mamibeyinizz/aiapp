@@ -106,12 +106,7 @@ fun WaiterAnnouncementsContent(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        FilterButtonRow(modifier = Modifier.padding(bottom = 12.dp), spacing = 8.dp) {
             FilterTabButton(
                 title = "Tümü (${forMe.size})",
                 isSelected = filterType == 0,
@@ -294,12 +289,7 @@ fun ManagerAnnouncementsContent(
 
         // Sub-filter row
         if (selectedSourceTab == 0) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            FilterButtonRow(modifier = Modifier.padding(bottom = 12.dp), spacing = 8.dp) {
                 FilterTabButton(
                     title = "Tümü (${managementList.size})",
                     isSelected = filterType == 0,
@@ -314,12 +304,7 @@ fun ManagerAnnouncementsContent(
                 )
             }
         } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            FilterButtonRow(modifier = Modifier.padding(bottom = 12.dp), spacing = 8.dp) {
                 FilterTabButton(
                     title = "Gönderilenler (${managerSentList.size})",
                     isSelected = true,
@@ -841,8 +826,7 @@ fun SendAnnouncementDialog(
                                             selectedPersonnelUid = ""
                                             selectedPersonnelName = ""
                                         },
-                                        testTag = "target_all_staff_button",
-                                        modifier = Modifier.weight(1f)
+                                        testTag = "target_all_staff_button"
                                     )
                                     TargetScopeButton(
                                         title = "Şube",
@@ -853,16 +837,14 @@ fun SendAnnouncementDialog(
                                             selectedPersonnelUid = ""
                                             selectedPersonnelName = ""
                                         },
-                                        testTag = "target_branch_button",
-                                        modifier = Modifier.weight(1f)
+                                        testTag = "target_branch_button"
                                     )
                                     TargetScopeButton(
                                         title = "Personel",
                                         icon = Icons.Default.Person,
                                         isSelected = targetScope == "user",
                                         onClick = { targetScope = "user" },
-                                        testTag = "target_user_button",
-                                        modifier = Modifier.weight(1f)
+                                        testTag = "target_user_button"
                                     )
                                 }
                             } else {
@@ -879,16 +861,14 @@ fun SendAnnouncementDialog(
                                             selectedPersonnelUid = ""
                                             selectedPersonnelName = ""
                                         },
-                                        testTag = "target_all_button",
-                                        modifier = Modifier.weight(1f)
+                                        testTag = "target_all_button"
                                     )
                                     TargetScopeButton(
                                         title = "Belirli Personel",
                                         icon = Icons.Default.Person,
                                         isSelected = targetScope == "user",
                                         onClick = { targetScope = "user" },
-                                        testTag = "target_user_button",
-                                        modifier = Modifier.weight(1f)
+                                        testTag = "target_user_button"
                                     )
                                 }
                             }

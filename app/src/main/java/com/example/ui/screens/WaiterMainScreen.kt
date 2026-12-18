@@ -290,12 +290,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
             .padding(16.dp)
     ) {
         // Filter tabs (Tümü / Bugün)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        FilterButtonRow(modifier = Modifier.padding(bottom = 12.dp), spacing = 8.dp) {
             listOf("Tümü", "Bugün").forEachIndexed { index, title ->
                 val isSelected = filterType == index
                 FilterTabButton(
