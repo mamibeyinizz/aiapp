@@ -210,6 +210,16 @@ object ShiftDateTimeUtils {
     const val TOO_LONG_MESSAGE = "30 saatten uzun açık. Lütfen vardiyayı bitirin."
     const val START_UNREADABLE_MESSAGE = "Başlangıç zamanı okunamadı"
 
+    /** 30 saniyeden kısa molayı bitirmeden önce onay istenir (yanlışlıkla çift dokunma koruması). */
+    const val SHORT_BREAK_CONFIRM_MS = 30_000L
+
+    /** Saf karar: devam eden mola 30 sn'den kısa mı? Başlangıç yok/okunamıyor/ileride ise false (engellenmez). 30:00 sn tam → false. */
+    fun isShortBreak(molaBaslangic: Timestamp?, nowMs: Long): Boolean {
+        val startMs = molaBaslangic?.toDate()?.time ?: return false
+        val elapsed = nowMs - startMs
+        return elapsed in 0 until SHORT_BREAK_CONFIRM_MS
+    }
+
     /** Uzun mola eşiği (dakika) — TEK yer. Süre >= eşik olduğunda uzun mola uyarısı gösterilir (30:00 dahil). */
     const val MOLA_UZUN_DK = 30
 
@@ -220,7 +230,7 @@ object ShiftDateTimeUtils {
     fun longBreakLabel(molaBaslangic: Timestamp?, nowMs: Long): String? {
         if (molaBaslangic == null) return null
         val diff = nowMs - molaBaslangic.toDate().time
-        return if (isLongBreak(diff)) "Molada · ${diff / 60_000L} dk · uzun mola" else null
+        return if (isLongBreak(diff)) "Molada · ${formatMinutesShort(diff)} · uzun mola" else null
     }
 
     /** Mola satırında başlangıç yoksa gösterilen tek metin. */
@@ -254,6 +264,18 @@ object ShiftDateTimeUtils {
         }
     }
 
+    /** Dakika çözünürlüğünde kısa süre: 0 → "0 dk", 4 dk → "4 dk", 60 → "1 sa", 72 → "1 sa 12 dk". Saniye gösterilmez. */
+    fun formatMinutesShort(ms: Long): String {
+        val totalMin = (ms.coerceAtLeast(0L) / 60_000L)
+        val h = totalMin / 60
+        val m = totalMin % 60
+        return when {
+            h == 0L -> "$m dk"
+            m == 0L -> "$h sa"
+            else -> "$h sa $m dk"
+        }
+    }
+
     /** Çağrılar ekranındaki tek satırlık vardiya/mola kartı metni; [warning] true ise uyarı rengiyle çizilir. */
     data class ShiftCardLabel(val text: String, val warning: Boolean = false)
 
@@ -263,7 +285,9 @@ object ShiftDateTimeUtils {
         return when (val d = liveShiftDuration(start, currentMs)) {
             is LiveShiftDuration.Duration -> {
                 val long = if (isBreak) longBreakLabel(start, currentMs) else null
-                if (long != null) ShiftCardLabel(long, warning = true) else ShiftCardLabel("$prefix · ${d.text}")
+                // Çağrılar satırında süre dakika çözünürlüğünde ("4 dk", "1 sa 12 dk"); saniye yok.
+                if (long != null) ShiftCardLabel(long, warning = true)
+                else ShiftCardLabel("$prefix · ${formatMinutesShort(currentMs - start!!.toDate().time)}")
             }
             is LiveShiftDuration.TooLong ->
                 if (isBreak) ShiftCardLabel(prefix) else ShiftCardLabel("$prefix · 30+ saat, bitirin", warning = true)

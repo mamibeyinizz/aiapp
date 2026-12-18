@@ -39,6 +39,8 @@ fun AnnouncementCard(
     footerEnd: String? = null,
     footerEndColor: Color = TextSecondary,
     onMarkRead: (() -> Unit)? = null,
+    /** true: karta dokunmak içeriği genişletir ve (okunmamışsa) okundu işaretler. */
+    expandOnTap: Boolean = false,
 ) {
     val dateStr = remember(item.createdAt) {
         item.createdAt?.toDate()?.let {
@@ -51,7 +53,14 @@ fun AnnouncementCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (unread && onMarkRead != null) Modifier.clickable { onMarkRead() } else Modifier),
+            .then(
+                if (expandOnTap) {
+                    Modifier.clickable {
+                        expanded = !expanded
+                        if (unread) onMarkRead?.invoke()
+                    }
+                } else if (unread && onMarkRead != null) Modifier.clickable { onMarkRead() } else Modifier
+            ),
         colors = CardDefaults.cardColors(containerColor = if (unread) BrandSecondaryForest else DarkSurface),
         border = BorderStroke(1.dp, if (unread) StatusAmber.copy(alpha = 0.35f) else BorderColor),
         shape = RoundedCornerShape(12.dp)

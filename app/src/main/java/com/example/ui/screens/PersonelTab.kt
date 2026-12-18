@@ -434,30 +434,24 @@ fun GarsonShiftDetailContent(
         Spacer(modifier = Modifier.height(12.dp))
 
         // 4 Filter Tabs (Bugün, Bu Hafta, Bu Ay, Tarih Seç)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+        FilterButtonRow(modifier = Modifier, spacing = 4.dp) {
             FilterTabButton(
                 title = "Bugün",
                 isSelected = activeFilter == StaffDateFilter.TODAY,
                 onClick = { activeFilter = StaffDateFilter.TODAY },
-                testTag = "filter_today",
-                modifier = Modifier.weight(1f)
+                testTag = "filter_today"
             )
             FilterTabButton(
                 title = "Bu Hafta",
                 isSelected = activeFilter == StaffDateFilter.WEEK,
                 onClick = { activeFilter = StaffDateFilter.WEEK },
-                testTag = "filter_week",
-                modifier = Modifier.weight(1f)
+                testTag = "filter_week"
             )
             FilterTabButton(
                 title = "Bu Ay",
                 isSelected = activeFilter == StaffDateFilter.MONTH,
                 onClick = { activeFilter = StaffDateFilter.MONTH },
-                testTag = "filter_month",
-                modifier = Modifier.weight(1f)
+                testTag = "filter_month"
             )
             FilterTabButton(
                 title = if (activeFilter == StaffDateFilter.CUSTOM) customRangeStr else "Tarih Seç",
@@ -465,8 +459,7 @@ fun GarsonShiftDetailContent(
                 onClick = {
                     showCustomDatePickerDialog = true
                 },
-                testTag = "filter_custom",
-                modifier = Modifier.weight(1.2f)
+                testTag = "filter_custom"
             )
         }
 

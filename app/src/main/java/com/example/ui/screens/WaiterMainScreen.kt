@@ -147,24 +147,7 @@ fun WaiterMainScreen(
                             },
                             modifier = Modifier.testTag("waiter_announcements_button")
                         ) {
-                            if (unreadAnnouncementsCount > 0) {
-                                BadgedBox(
-                                    badge = {
-                                        Badge(
-                                            containerColor = BrandGold,
-                                            contentColor = BrandDeepForest
-                                        ) {
-                                            Text(
-                                                unreadAnnouncementsCount.toString(),
-                                                style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                ) {
-                                    Icon(Icons.Default.Campaign, contentDescription = "Duyurular", tint = BrandGoldLight)
-                                }
-                            } else {
-                                Icon(Icons.Default.Campaign, contentDescription = "Duyurular", tint = TextSecondary)
-                            }
+                            AnnouncementsBellIcon(unreadAnnouncementsCount)
                         }
                     }
                 }
@@ -201,24 +184,8 @@ fun WaiterMainScreen(
                                         Spacer(modifier = Modifier.height(2.dp))
                                     }
 
-                                    if (index == 3 && unreadAnnouncementsCount > 0) {
-                                        BadgedBox(
-                                            badge = {
-                                                Badge(
-                                                    containerColor = BrandGold,
-                                                    contentColor = BrandDeepForest
-                                                ) {
-                                                    Text(
-                                                        unreadAnnouncementsCount.toString(),
-                                                        style = MaterialTheme.typography.labelMedium)
-                                                }
-                                            }
-                                        ) {
-                                            Icon(icon, contentDescription = label)
-                                        }
-                                    } else {
-                                        Icon(icon, contentDescription = label)
-                                    }
+                                    // Okunmamış sayısı burada gösterilmez (yalnızca üst megafon + Profilim > Duyurular).
+                                    Icon(icon, contentDescription = label)
                                 }
                             },
                             label = { NavLabel(label, Modifier.testTag("waiter_nav_label_$index")) },
@@ -323,12 +290,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
             .padding(16.dp)
     ) {
         // Filter tabs (Tümü / Bugün)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        FilterButtonRow(modifier = Modifier.padding(bottom = 12.dp), spacing = 8.dp) {
             listOf("Tümü", "Bugün").forEachIndexed { index, title ->
                 val isSelected = filterType == index
                 FilterTabButton(
@@ -523,6 +485,60 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
     val branchLocEnabled = currentBranch?.locationCheckEnabled ?: true
 
     // Confirmation dialog for ending shift to prevent accidental clicks
+    // Çift dokunma koruması: işlem sürerken Molaya Çık/Moladan Dön devre dışı (durum değişince ya da 8 sn sonra açılır).
+    var breakBusy by remember(isBreak) { mutableStateOf(false) }
+    var showShortBreakConfirm by remember { mutableStateOf(false) }
+    LaunchedEffect(breakBusy) {
+        if (breakBusy) {
+            kotlinx.coroutines.delay(8_000)
+            breakBusy = false
+        }
+    }
+    val runBreakAction: () -> Unit = {
+        breakBusy = true
+        if (isBreak) {
+            viewModel.endBreak(
+                onSuccess = { Toast.makeText(context, "Moladan dönüldü", Toast.LENGTH_SHORT).show() },
+                onError = { msg -> breakBusy = false; Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+            )
+        } else {
+            viewModel.startBreak(
+                onSuccess = { Toast.makeText(context, "Molaya çıkıldı", Toast.LENGTH_SHORT).show() },
+                onError = { msg -> breakBusy = false; Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+            )
+        }
+    }
+
+    if (showShortBreakConfirm) {
+        AlertDialog(
+            onDismissRequest = { showShortBreakConfirm = false },
+            containerColor = DarkSurface,
+            title = { Text("Moladan Dön", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    text = "Mola 30 saniyeden kısa, yine de bitirilsin mi?",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showShortBreakConfirm = false
+                        runBreakAction()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_short_break_end_button")
+                ) { Text("Bitir", style = MaterialTheme.typography.labelLarge) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showShortBreakConfirm = false },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("cancel_short_break_end_button")
+                ) { Text("Vazgeç", color = TextSecondary, style = MaterialTheme.typography.labelLarge) }
+            }
+        )
+    }
+
     if (showEndShiftConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showEndShiftConfirmDialog = false },
@@ -755,53 +771,18 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (isBreak) {
-                            Button(
-                                onClick = {
-                                    viewModel.endBreak(
-                                        onSuccess = { Toast.makeText(context, "Moladan dönüldü", Toast.LENGTH_SHORT).show() },
-                                        onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
-                                    )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("end_break_button_tab"),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BrandGreenHover,
-                                    contentColor = BrandOffWhite
-                                ),
-                                border = BorderStroke(1.dp, StatusGreen.copy(alpha = 0.5f)),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = StatusGreen, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Moladan Dön", style = MaterialTheme.typography.labelLarge)
-                            }
-                        } else {
-                            Button(
-                                onClick = {
-                                    viewModel.startBreak(
-                                        onSuccess = { Toast.makeText(context, "Molaya çıkıldı", Toast.LENGTH_SHORT).show() },
-                                        onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
-                                    )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("start_break_button_tab"),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BrandSecondaryForest,
-                                    contentColor = BrandOffWhite
-                                ),
-                                border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.5f)),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.Default.Pause, contentDescription = null, tint = StatusAmber, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Molaya Çık", style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
+                        BreakActionButton(
+                            isBreak = isBreak,
+                            enabled = !breakBusy,
+                            onClick = {
+                                if (isBreak && ShiftDateTimeUtils.isShortBreak(activeShift?.molaBaslangic, System.currentTimeMillis())) {
+                                    showShortBreakConfirm = true
+                                } else {
+                                    runBreakAction()
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
 
                         OutlinedButton(
                             onClick = {
@@ -1073,8 +1054,8 @@ fun WaiterProfileTab(
                 // Announcements option
                 ProfileMenuRow(
                     icon = Icons.Default.Campaign,
-                    title = "Müdür Duyuruları",
-                    subtitle = "Şube yönetiminden gelen mesajlar",
+                    title = "Duyurular",
+                    subtitle = "Yönetim ve müdür duyuruları",
                     badge = if (unreadAnnouncementsCount > 0) "$unreadAnnouncementsCount yeni" else null,
                     badgeColor = BrandGold,
                     onClick = onNavigateToAnnouncements,
@@ -1117,5 +1098,32 @@ fun WaiterProfileTab(
                 )
             }
         }
+    }
+}
+
+/** Molaya Çık / Moladan Dön düğmesi (tek bileşen; işlem sürerken [enabled]=false). */
+@Composable
+fun BreakActionButton(isBreak: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .testTag(if (isBreak) "end_break_button_tab" else "start_break_button_tab"),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (isBreak) BrandGreenHover else BrandSecondaryForest,
+            contentColor = BrandOffWhite
+        ),
+        border = BorderStroke(1.dp, (if (isBreak) StatusGreen else StatusAmber).copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Icon(
+            if (isBreak) Icons.Default.PlayArrow else Icons.Default.Pause,
+            contentDescription = null,
+            tint = if (isBreak) StatusGreen else StatusAmber,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(if (isBreak) "Moladan Dön" else "Molaya Çık", style = MaterialTheme.typography.labelLarge)
     }
 }

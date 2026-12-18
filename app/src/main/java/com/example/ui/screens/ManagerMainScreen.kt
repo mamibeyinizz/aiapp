@@ -146,23 +146,12 @@ fun ManagerMainScreen(
                         },
                         modifier = Modifier.testTag("manager_announcement_button")
                     ) {
-                        BadgedBox(
-                            badge = {
-                                if (unreadManagementCount > 0) {
-                                    Badge(
-                                        containerColor = StatusAmber,
-                                        contentColor = DarkBg,
-                                        modifier = Modifier.testTag("manager_announcements_badge")
-                                    ) {
-                                        Text(
-                                            text = "$unreadManagementCount",
-                                            style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Campaign, contentDescription = "Duyurular", tint = BrandGoldLight)
-                        }
+                        AnnouncementsBellIcon(
+                            unreadCount = unreadManagementCount,
+                            badgeColor = StatusAmber,
+                            badgeContentColor = DarkBg,
+                            badgeTag = "manager_announcements_badge"
+                        )
                     }
                     IconButton(
                         onClick = {

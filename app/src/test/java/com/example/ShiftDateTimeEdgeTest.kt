@@ -127,8 +127,8 @@ class ShiftDateTimeEdgeTest {
     }
 
     @Test fun kartEtiketi_normal() {
-        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Vardiya açık · 2 saat"), label(2.0))
-        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Molada · 15 dakika"), label(0.25, isBreak = true))
+        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Vardiya açık · 2 sa"), label(2.0))
+        assertEquals(ShiftDateTimeUtils.ShiftCardLabel("Molada · 15 dk"), label(0.25, isBreak = true))
     }
 
     @Test fun kartEtiketi_30SaatUstu_uyari() {

@@ -591,6 +591,21 @@ fun CustomDateRangePickerDialog(
     )
 }
 
+/**
+ * Filtre düğmeleri satırı: düğmeler içeriğe göre genişler, sığmazsa (büyük yazı) yatay kaydırılır —
+ * metin kesilmez, düğmeler sıkışmaz.
+ */
+@Composable
+fun FilterButtonRow(modifier: Modifier = Modifier, spacing: androidx.compose.ui.unit.Dp = 8.dp, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        content = content
+    )
+}
+
 @Composable
 fun FilterTabButton(
     title: String,
@@ -614,9 +629,10 @@ fun FilterTabButton(
         // Seçili: dolu (opak, 2dp) altın çerçeve + ✓; ayrı alt çizgi yok.
         border = if (isSelected) BorderStroke(2.dp, BrandGold) else BorderStroke(1.dp, BorderColor),
         shape = RoundedCornerShape(8.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)
+        // Genişlik içeriğe göre; yatay iç boşluk ≥12dp; ✓ ile metin arası 6dp.
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        SelectedCheck(isSelected)
+        SelectedCheck(isSelected, gap = 6.dp)
         Text(
             text = title,
             style = MaterialTheme.typography.bodySmall,
