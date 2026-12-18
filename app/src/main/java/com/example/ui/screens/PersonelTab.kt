@@ -182,7 +182,7 @@ fun PersonelListContent(
                                     Quadruple(
                                         StatusAmber.copy(alpha = 0.15f),
                                         StatusAmber,
-                                        "🟠 Molada",
+                                        "Molada",
                                         StatusAmber
                                     )
                                 }
@@ -190,7 +190,7 @@ fun PersonelListContent(
                                     Quadruple(
                                         StatusGreen.copy(alpha = 0.15f),
                                         StatusGreen,
-                                        "🟢 Vardiyada",
+                                        "Vardiyada",
                                         StatusGreen
                                     )
                                 }
@@ -211,11 +211,9 @@ fun PersonelListContent(
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    // U+26AB (siyah daire) Inter'de yok: çevrimdışı için vektör daire.
-                                    if (activeShift == null) {
-                                        Box(modifier = Modifier.size(8.dp).background(badgeIcon, CircleShape))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                    }
+                                    // Emoji/⚫ Inter'de yok: durum noktası vektör daire (renk + metin birlikte).
+                                    Box(modifier = Modifier.size(8.dp).background(badgeIcon, CircleShape))
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = badgeText,
                                         color = badgeIcon,
