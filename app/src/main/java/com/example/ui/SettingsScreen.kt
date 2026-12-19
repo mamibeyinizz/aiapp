@@ -41,6 +41,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    // Ayarlardan çıkınca önizleme sesi susar.
+    DisposableEffect(Unit) { onDispose { SoundSettingsManager.stopActiveSound() } }
 
     var garsonSound by remember { mutableStateOf(SoundSettingsManager.getSoundForCallType(context, "garson")) }
     var hesapSound by remember { mutableStateOf(SoundSettingsManager.getSoundForCallType(context, "hesap")) }
@@ -464,7 +466,7 @@ fun SettingsScreen(
             Button(
                 onClick = {
                     ErrorUtils.safeUiAction(context) {
-                        SoundSettingsManager.playSoundAndVibrateForCallType(context, "garson")
+                        SoundSettingsManager.playSoundAndVibrateForCallType(context, "garson", com.example.utils.SoundPolicy.KIND_PREVIEW)
                     }
                 },
                 modifier = Modifier

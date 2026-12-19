@@ -35,6 +35,41 @@ object SoundSettingsManager {
     const val KEY_PLAY_IN_SILENT = "play_in_silent_mode"
 
     private var activeRingtone: Ringtone? = null
+    private var activeKind: String? = null
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val autoStop = AutoStop(object : StopScheduler {
+        override fun schedule(delayMs: Long, action: () -> Unit): () -> Unit {
+            val r = Runnable { action() }
+            mainHandler.postDelayed(r, delayMs)
+            return { mainHandler.removeCallbacks(r) }
+        }
+    })
+
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
+    }
+
+    /**
+     * Çalan sesi durdurur ve otomatik-durdurma zamanlayıcısını iptal eder (main thread güvenli, tekrar çağrılabilir).
+     * Çağrı onaylanınca/iptal edilince, bekleyen çağrı kalmayınca, uygulama öne gelince, FGS bildirimi kapanınca,
+     * servis durunca ve çıkışta çağrılır.
+     */
+    fun stopActiveSound() = onMain {
+        autoStop.cancel()
+        try { activeRingtone?.stop() } catch (e: Exception) {
+            timber.log.Timber.tag("SoundSettingsManager").w(e, "Ses durdurulamadı")
+        }
+        activeRingtone = null
+        activeKind = null
+    }
+
+    /** Çalan ses bir ÇAĞRI sesiyse durdurur (çağrı listesi göründü / bildirim kapandı); fiş uyarısına ve önizlemeye dokunmaz. */
+    fun stopCallSound() = onMain { if (activeKind == SoundPolicy.KIND_CALL) stopActiveSound() }
+
+    /** Bekleyen çağrı sayısı değişti: kalmadıysa ve çalan ses bir çağrı sesiyse durdurur. */
+    fun onPendingCallsChanged(pendingCalls: Int) = onMain {
+        if (SoundPolicy.shouldStopForCalls(pendingCalls, activeKind)) stopActiveSound()
+    }
 
     private val FALLBACK_NOTIFICATION_URI: Uri? = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
@@ -165,7 +200,7 @@ object SoundSettingsManager {
         } catch (_: Exception) {}
     }
 
-    fun playSoundById(context: Context, soundId: String, volume: Int) {
+    fun playSoundById(context: Context, soundId: String, volume: Int, kind: String = SoundPolicy.KIND_PREVIEW) {
         if (soundId == "silent" || volume <= 0) {
             return
         }
@@ -179,7 +214,7 @@ object SoundSettingsManager {
         }
 
         try {
-            activeRingtone?.stop()
+            stopActiveSound()
 
             val ringtone = RingtoneManager.getRingtone(context, soundUri)
             if (ringtone == null) {
@@ -197,7 +232,10 @@ object SoundSettingsManager {
                 .build()
 
             activeRingtone = ringtone
+            activeKind = kind
             ringtone.play()
+            // Azami süre: yeni ses gelince eski zamanlayıcı iptal edilir (stopActiveSound yukarıda).
+            autoStop.start { stopActiveSound() }
         } catch (e: Exception) {
             timber.log.Timber.tag("SoundSettingsManager").e(e, "Error in playSoundById for sound $soundId")
             showToast(context, "Ses çalınırken bir sorun oluştu", Toast.LENGTH_SHORT)
@@ -214,17 +252,17 @@ object SoundSettingsManager {
     /** Fiş uyarısı (tek ses+titreşim): anahtar kapalıysa sessiz. Ses/hacim/titreşim ayarları "siparis" sesiyle aynı. */
     fun playTicketAlert(context: Context) {
         if (!isTicketAlertsEnabled(context)) return
-        playSoundAndVibrateForCallType(context, "siparis")
+        playSoundAndVibrateForCallType(context, "siparis", SoundPolicy.KIND_TICKET)
     }
 
-    fun playSoundAndVibrateForCallType(context: Context, callType: String) {
+    fun playSoundAndVibrateForCallType(context: Context, callType: String, kind: String = SoundPolicy.KIND_CALL) {
         try {
             val soundId = getSoundForCallType(context, callType)
             val volume = getVolume(context)
             val vibration = isVibrationEnabled(context)
 
             if (soundId != "silent" && volume > 0) {
-                playSoundById(context, soundId, volume)
+                playSoundById(context, soundId, volume, kind)
             }
 
             if (vibration) {

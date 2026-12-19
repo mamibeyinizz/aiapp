@@ -28,7 +28,7 @@ fun CappedNavFontScale(labels: List<String> = emptyList(), content: @Composable 
     var scale = d.fontScale.coerceAtMost(NAV_MAX_FONT_SCALE)
     if (labels.isNotEmpty() && scale > 1f) {
         val measurer = rememberTextMeasurer()
-        val style = MaterialTheme.typography.bodySmall
+        val style = MaterialTheme.typography.labelMedium
         val base = Density(d.density, 1f)
         val longestAt1 = labels.maxOf { measurer.measure(it, style, softWrap = false, maxLines = 1, density = base).size.width }
         // Öğe genişliği: ekran / öğe sayısı, kenarlarda 4dp pay.
@@ -48,7 +48,7 @@ fun CappedNavFontScale(labels: List<String> = emptyList(), content: @Composable 
 fun NavLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.labelMedium,
         maxLines = 1,
         softWrap = false,
         modifier = Modifier.wrapContentWidth(unbounded = true).then(modifier)

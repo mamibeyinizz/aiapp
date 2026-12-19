@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +75,16 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
 
     LaunchedEffect(Unit) {
         viewModel.ensureShiftListener()
+    }
+
+    // Çağrı listesi göründüğünde (sekme açıldı / uygulama öne geldi) çalan çağrı sesi durur.
+    val soundOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(soundOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) com.example.utils.SoundSettingsManager.stopCallSound()
+        }
+        soundOwner.lifecycle.addObserver(obs)
+        onDispose { soundOwner.lifecycle.removeObserver(obs) }
     }
 
     DisposableEffect(userBranchId) {
@@ -281,6 +292,18 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 }
             } else {
                 val isBreak = activeShift?.molada == true
+                // Uzun vardiya: derivedStateOf → saniyelik zamanlayıcı yalnızca eşik geçilince üst composable'ı yeniden çizer.
+                val shiftSeverity by remember(activeShift?.baslangic, isBreak) {
+                    derivedStateOf {
+                        if (isBreak) ShiftDateTimeUtils.ShiftSeverity.NORMAL
+                        else ShiftDateTimeUtils.shiftSeverity(activeShift?.baslangic, now.longValue)
+                    }
+                }
+                val severityColor = when (shiftSeverity) {
+                    ShiftDateTimeUtils.ShiftSeverity.VERY_LONG -> StatusRedText
+                    ShiftDateTimeUtils.ShiftSeverity.LONG -> StatusAmber
+                    ShiftDateTimeUtils.ShiftSeverity.NORMAL -> null
+                }
 
                 // Tek satır: yüksek eylem butonları (Molaya Çık/Moladan Dön/Vardiyayı Bitir) yalnızca Vardiyam sekmesinde.
                 Card(
@@ -290,7 +313,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .testTag("shift_card_open"),
                     colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                    border = BorderStroke(1.dp, BorderColor),
+                    border = BorderStroke(if (severityColor != null) 2.dp else 1.dp, severityColor ?: BorderColor),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Row(
@@ -310,6 +333,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                             startedAt = if (isBreak) activeShift?.molaBaslangic else activeShift?.baslangic,
                             isBreak = isBreak,
                             now = now,
+                            severityColor = severityColor,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
@@ -361,12 +385,12 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "Çağrı yok",
+                        text = "Bekleyen çağrı yok",
                         color = TextSecondary,
                         style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Yeni çağrılar burada görünür.",
+                        text = "Masalardan gelen garson, hesap ve sipariş çağrıları anında burada belirir.",
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodyMedium)
                 }
@@ -545,13 +569,23 @@ private fun ShiftCardLabel(
     startedAt: com.google.firebase.Timestamp?,
     isBreak: Boolean,
     now: androidx.compose.runtime.LongState,
+    severityColor: Color?,
     modifier: Modifier = Modifier,
 ) {
     val cardLabel = ShiftDateTimeUtils.shiftCardLabel(startedAt, isBreak, now.longValue)
-    Text(
-        text = cardLabel.text,
-        color = if (cardLabel.warning) StatusAmber else TextPrimary,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = modifier
-    )
+    Column(modifier = modifier) {
+        Text(
+            text = cardLabel.text,
+            color = severityColor ?: if (cardLabel.warning) StatusAmber else TextPrimary,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        if (severityColor != null) {
+            Text(
+                text = ShiftDateTimeUtils.LONG_SHIFT_MESSAGE,
+                color = severityColor,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("shift_strip_long_warning")
+            )
+        }
+    }
 }

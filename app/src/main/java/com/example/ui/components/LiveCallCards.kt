@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -281,7 +280,6 @@ private fun HandledCallCard(call: Call) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(0.7f)
             .clearAndSetSemantics {
                 semanticsTestTag = "call_card_${call.id}"
                 contentDescription = description
@@ -304,7 +302,7 @@ private fun HandledCallCard(call: Call) {
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Neden: ${call.iptalNedeni}",
-                            color = StatusRed,
+                            color = StatusRedText,
                             style = MaterialTheme.typography.bodyMedium,
                             fontStyle = FontStyle.Italic
                         )
@@ -316,8 +314,8 @@ private fun HandledCallCard(call: Call) {
                     Text(
                         text = if (call.durum == CallStatus.ONAYLANDI) "✓ $who onayladı"
                         else "✓ ${CallStatus.label(call.durum)}",
-                        color = StatusGreen,
-                        style = MaterialTheme.typography.labelMedium,
+                        color = StatusGreenText,
+                        style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.testTag("approved_text_${call.id}")
                     )
                 } else {
@@ -325,9 +323,9 @@ private fun HandledCallCard(call: Call) {
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.testTag("cancelled_text_${call.id}")
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = null, tint = StatusRed, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Default.Close, contentDescription = null, tint = StatusRedText, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("İptal", color = StatusRed, style = MaterialTheme.typography.labelMedium)
+                        Text("İptal", color = StatusRedText, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
