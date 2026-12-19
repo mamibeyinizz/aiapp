@@ -322,6 +322,13 @@ object ShiftDateTimeUtils {
         }
     }
 
+    /** Rapor toplamı (personel özeti): saniyesiz; 0 → "0 dk", 1 dk altı → "1 dk'dan kısa". */
+    fun formatReportTotal(ms: Long): String = when {
+        ms <= 0L -> "0 dk"
+        ms < SHORT_BREAK_LABEL_MS -> SHORT_BREAK_LABEL
+        else -> formatMinutesShort(ms)
+    }
+
     /** Çağrılar ekranındaki tek satırlık vardiya/mola kartı metni; [warning] true ise uyarı rengiyle çizilir. */
     data class ShiftCardLabel(val text: String, val warning: Boolean = false)
 

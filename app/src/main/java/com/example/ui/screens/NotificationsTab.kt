@@ -405,13 +405,18 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 items(liveItems, key = { it.key }) { item ->
+                    // Çift dokunma koruması: aynı çağrı için onay isteği sürerken ikinci dokunuş yok sayılır.
+                    val approving = remember(item.key) { HashSet<String>() }
                     val onApprove: (Call) -> Unit = { c ->
-                        viewModel.approveCall(
-                            callId = c.id,
-                            onError = { errorMsg ->
-                                Toast.makeText(context, "Onay hatası: $errorMsg", Toast.LENGTH_LONG).show()
-                            }
-                        )
+                        if (approving.add(c.id)) {
+                            viewModel.approveCall(
+                                callId = c.id,
+                                onError = { errorMsg ->
+                                    approving.remove(c.id)
+                                    Toast.makeText(context, "Çağrı onaylanamadı: $errorMsg", Toast.LENGTH_LONG).show()
+                                }
+                            )
+                        }
                     }
                     val onCancel: (Call) -> Unit = { c ->
                         cancelCallId = c.id
@@ -478,7 +483,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Lütfen iptal nedenini giriniz.",
-                            color = StatusRed,
+                            color = StatusRedText,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }

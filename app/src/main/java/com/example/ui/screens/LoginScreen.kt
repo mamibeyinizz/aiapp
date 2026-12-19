@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -498,11 +499,12 @@ fun LoginScreen(
                         if (loginState is LoginState.Error) {
                             Text(
                                 text = (loginState as LoginState.Error).message,
-                                color = ErrorColor,
+                                color = StatusRedText,
                                 style = MaterialTheme.typography.bodyMedium,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .padding(top = 10.dp)
+                                    .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
                                     .testTag("login_error_text")
                             )
                         }
@@ -513,7 +515,7 @@ fun LoginScreen(
                 // Bottom Footer Branding Text
                 Text(
                     text = "QRMENUOFFICIAL",
-                    color = BrandTextMuted.copy(alpha = 0.60f),
+                    color = BrandTextMuted.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(bottom = 12.dp)

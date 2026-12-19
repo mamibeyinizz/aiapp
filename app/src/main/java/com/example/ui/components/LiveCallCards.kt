@@ -152,7 +152,7 @@ private fun PendingCallContent(
                 // İkincil eylem: iptal (neden soran onay diyaloğu NotificationsTab'da).
                 OutlinedButton(
                     onClick = { onCancel(call) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusRed),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusRedText),
                     border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.45f)),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),

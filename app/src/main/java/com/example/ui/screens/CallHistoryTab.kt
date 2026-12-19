@@ -170,7 +170,11 @@ fun CallHistoryTab(viewModel: AppViewModel) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        if (historyCalls.isEmpty() && !historyLoading) {
+        if (historyCalls.isEmpty() && historyLoading) {
+            Box(Modifier.fillMaxWidth().weight(1f).testTag("history_loading"), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = BrandGold)
+            }
+        } else if (historyCalls.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

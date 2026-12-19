@@ -163,7 +163,7 @@ fun DeliverTicketCard(ticket: Ticket, nowMs: Long, onDeliver: (Ticket) -> Unit) 
                     if (ticket.durum == TicketStatus.HAZIR) "$wait" + if (word.isNotEmpty()) " · $word" else ""
                     else TicketStatus.label(ticket.durum),
                     style = MaterialTheme.typography.labelMedium,
-                    color = when (level) { UrgencyLevel.URGENT -> StatusRed; UrgencyLevel.ATTENTION -> StatusAmber; else -> TextSecondary }
+                    color = when (level) { UrgencyLevel.URGENT -> StatusRedText; UrgencyLevel.ATTENTION -> StatusAmber; else -> TextSecondary }
                 )
             }
             if (ticket.musteriNotu.isNotBlank()) {
@@ -174,7 +174,7 @@ fun DeliverTicketCard(ticket: Ticket, nowMs: Long, onDeliver: (Ticket) -> Unit) 
                 Text(
                     (if (warn != null) "⚠ $warn: " else "") + TicketLineText.title(k) + if (k.not.isNotBlank()) " — ${k.not}" else "",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (warn != null) StatusRed else TextPrimary,
+                    color = if (warn != null) StatusRedText else TextPrimary,
                     modifier = if (warn != null) Modifier.semantics { contentDescription = QrTicket.warningDescription(k.ad, k.uyari) ?: "" } else Modifier
                 )
                 TicketLineText.extras(k.ekstraAdlar)?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = BrandGold) }

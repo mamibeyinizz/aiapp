@@ -43,9 +43,7 @@ fun AnnouncementCard(
     expandOnTap: Boolean = false,
 ) {
     val dateStr = remember(item.createdAt) {
-        item.createdAt?.toDate()?.let {
-            java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.forLanguageTag("tr")).format(it)
-        } ?: ""
+        item.createdAt?.toDate()?.let { com.example.utils.RelativeTime.format(it.time, System.currentTimeMillis()) } ?: ""
     }
     var expanded by remember(item.id) { mutableStateOf(false) }
     var overflows by remember(item.id) { mutableStateOf(false) }

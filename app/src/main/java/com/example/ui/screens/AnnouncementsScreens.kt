@@ -882,7 +882,7 @@ fun SendAnnouncementDialog(
                                     color = TextSecondary,
                                     style = MaterialTheme.typography.bodySmall)
                                 if (branches.isEmpty()) {
-                                    Text("Kayıtlı şube bulunamadı.", color = StatusRed, style = MaterialTheme.typography.bodySmall)
+                                    Text("Kayıtlı şube bulunamadı.", color = StatusRedText, style = MaterialTheme.typography.bodySmall)
                                 } else {
                                     Row(
                                         modifier = Modifier
@@ -973,7 +973,7 @@ fun SendAnnouncementDialog(
                                     color = TextSecondary,
                                     style = MaterialTheme.typography.bodySmall)
                                 if (candidateUsers.isEmpty()) {
-                                    Text("Bu kapsamda kayıtlı personel bulunamadı.", color = StatusRed, style = MaterialTheme.typography.bodySmall)
+                                    Text("Bu kapsamda kayıtlı personel bulunamadı.", color = StatusRedText, style = MaterialTheme.typography.bodySmall)
                                 } else {
                                     Column(
                                         modifier = Modifier
@@ -1118,6 +1118,7 @@ fun SendAnnouncementDialog(
                                     )
                                 },
                                 singleLine = true,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
                                 textStyle = MaterialTheme.typography.titleMedium.copy(color = BrandOffWhite),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = BrandGold,

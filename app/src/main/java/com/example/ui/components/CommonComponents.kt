@@ -128,6 +128,44 @@ fun LogoutConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     )
 }
 
+/**
+ * Geri alınması zor işlemler için ortak onay (silme, pasife alma, ödeme kapatma). [destructive] → kırmızı onay butonu.
+ * Dokunma alanları ≥48dp; etiketler eylemi adıyla söyler ("Sil", "Pasife al"), "Tamam" değil.
+ */
+@Composable
+fun ConfirmActionDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    destructive: Boolean = true,
+    tagPrefix: String = "confirm_action",
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DarkSurface,
+        title = { Text(title, color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+        text = { Text(message, color = TextSecondary, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (destructive) StatusRed else BrandGold,
+                    contentColor = if (destructive) BrandOffWhite else DarkBg
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("${tagPrefix}_confirm")
+            ) { Text(confirmLabel, style = MaterialTheme.typography.labelLarge) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp).testTag("${tagPrefix}_cancel")) {
+                Text("Vazgeç", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    )
+}
+
 @Composable
 fun ExitConfirmDialog(
     onDismiss: () -> Unit,
@@ -159,7 +197,7 @@ fun ExitConfirmDialog(
                     }
                 },
                 colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = StatusRed
+                    contentColor = StatusRedText
                 ),
                 border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.5f)),
                 shape = RoundedCornerShape(8.dp),

@@ -253,7 +253,7 @@ fun StationTicketCard(
                 Text(
                     (if (created != null) LiveCalls.formatWaitBadge(waitMs) else "—") + if (levelText.isNotEmpty()) " · $levelText" else "",
                     style = MaterialTheme.typography.labelMedium,
-                    color = when (level) { UrgencyLevel.URGENT -> StatusRed; UrgencyLevel.ATTENTION -> StatusAmber; else -> TextSecondary }
+                    color = when (level) { UrgencyLevel.URGENT -> StatusRedText; UrgencyLevel.ATTENTION -> StatusAmber; else -> TextSecondary }
                 )
             }
             if (ticket.musteriNotu.isNotBlank()) {

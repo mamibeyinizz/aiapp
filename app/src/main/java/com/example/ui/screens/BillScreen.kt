@@ -43,6 +43,7 @@ fun BillScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<List<BillApi.Warning>?>(null) }
+    var confirmPay by remember { mutableStateOf(false) }
     var yontem by rememberSaveable { mutableStateOf("nakit") }
     val closeId = rememberSaveable { BillApi.newCloseId() }
     BackHandler(enabled = !sending) { onBack() }
@@ -101,8 +102,9 @@ fun BillScreen(
             val b = bill
             when {
                 loading && b == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = BrandGold) }
-                b == null -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.TopCenter) {
-                    Text("Hesap alınamadı.", style = MaterialTheme.typography.bodyLarge, color = TextSecondary)
+                b == null -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Hesap alınamadı. Bağlantınızı kontrol edip tekrar deneyin.", style = MaterialTheme.typography.bodyLarge, color = TextSecondary)
+                    OutlinedButton(onClick = { load() }, modifier = Modifier.heightIn(min = 48.dp).testTag("bill_retry")) { Text("Tekrar dene", style = MaterialTheme.typography.labelLarge) }
                 }
                 b.siparisler.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.TopCenter) {
                     Text("Masada açık sipariş yok.", style = MaterialTheme.typography.bodyLarge, color = TextSecondary, modifier = Modifier.testTag("bill_empty"))
@@ -115,10 +117,21 @@ fun BillScreen(
                         if (b.uyarilar.isNotEmpty()) item { BillWarnings(b.uyarilar) }
                         items(b.siparisler, key = { it.orderId }) { o -> BillOrderCard(o) }
                     }
-                    BillFooter(b.toplamKurus, yontem, { yontem = it }, sending) { pay(false) }
+                    BillFooter(b.toplamKurus, yontem, { yontem = it }, sending) { confirmPay = true }
                 }
             }
         }
+    }
+
+    if (confirmPay) {
+        val b = bill
+        ConfirmActionDialog(
+            title = "Ödeme alındı mı?",
+            message = "$masaAd hesabı ${b?.let { Money.format(it.toplamKurus) } ?: ""} · ${BillApi.PAYMENT_METHODS.firstOrNull { it.first == yontem }?.second ?: yontem} olarak kapatılacak. Bu işlem geri alınamaz.",
+            confirmLabel = "Ödendi, kapat", destructive = false, tagPrefix = "bill_pay_confirm",
+            onConfirm = { confirmPay = false; pay(false) },
+            onDismiss = { confirmPay = false }
+        )
     }
 
     confirm?.let { ws ->
@@ -143,7 +156,9 @@ fun BillScreen(
 @Composable
 private fun BillStrip(text: String, bg: androidx.compose.ui.graphics.Color, tag: String) {
     Text(
-        text, style = MaterialTheme.typography.labelLarge, color = DarkBg,
+        text, style = MaterialTheme.typography.labelLarge,
+        // Kırmızı zeminde koyu metin AA altı (2.6:1); açık metin kullanılır.
+        color = if (bg == StatusRedText) BrandOffWhite else DarkBg,
         modifier = Modifier.fillMaxWidth().background(bg).padding(horizontal = 16.dp, vertical = 12.dp)
             .semantics { contentDescription = text }.testTag(tag)
     )

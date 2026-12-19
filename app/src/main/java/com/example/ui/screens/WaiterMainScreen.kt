@@ -442,7 +442,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                                 if (isApproved) {
                                     Text(
                                         text = "✓ ${CallStatus.label(call.durum)}",
-                                        color = StatusGreen,
+                                        color = StatusGreenText,
                                         style = MaterialTheme.typography.labelMedium)
                                 } else {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -450,7 +450,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = "İptal",
-                                            color = StatusRed,
+                                            color = StatusRedText,
                                             style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
@@ -461,7 +461,7 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
                             val actionTime = remember(call) {
                                 val t = call.onaylandiAt?.toDate() ?: call.iptalAt?.toDate() ?: call.createdAt?.toDate()
                                 if (t != null) {
-                                    java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.forLanguageTag("tr")).format(t)
+                                    com.example.utils.RelativeTime.format(t.time, System.currentTimeMillis())
                                 } else ""
                             }
 
@@ -714,7 +714,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         ) {
                             Text(
                                 text = if (isBreak) "MOLA" else "AKTİF",
-                                color = if (isBreak) StatusAmber else StatusGreen,
+                                color = if (isBreak) StatusAmber else StatusGreenText,
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
@@ -865,7 +865,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                                 .heightIn(min = 48.dp)
                                 .testTag("end_shift_button_tab"),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = StatusRed
+                                contentColor = StatusRedText
                             ),
                             border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.5f)),
                             shape = RoundedCornerShape(10.dp)
@@ -1086,7 +1086,7 @@ fun WaiterProfileTab(
                         ) {
                             Text(
                                 text = com.example.utils.Roles.label(userRole),
-                                color = StatusGreen,
+                                color = StatusGreenText,
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
@@ -1178,7 +1178,7 @@ fun WaiterProfileTab(
                     icon = Icons.AutoMirrored.Filled.ExitToApp,
                     title = "Çıkış Yap",
                     subtitle = "Hesaptan güvenli çıkış yapın",
-                    titleColor = StatusRed,
+                    titleColor = StatusRedText,
                     iconTint = StatusRed,
                     onClick = { showLogoutConfirmDialog = true },
                     testTag = "profile_logout_row"

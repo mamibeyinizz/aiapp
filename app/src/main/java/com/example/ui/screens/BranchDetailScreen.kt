@@ -80,6 +80,23 @@ fun BranchDetailScreen(
     var selectedUserForEdit by remember { mutableStateOf<User?>(null) }
     var selectedUserForPassword by remember { mutableStateOf<User?>(null) }
     var userToDelete by remember { mutableStateOf<User?>(null) }
+    // Geri alınması zor işlemler (pasife alma, duyuru silme) için ortak onay.
+    var pendingConfirm by remember { mutableStateOf<PendingConfirm?>(null) }
+    val setUserActive: (User, Boolean) -> Unit = { u, newStatus ->
+        val apply = {
+            viewModel.updateUserActiveStatus(
+                uid = u.uid,
+                aktif = newStatus,
+                onSuccess = { Toast.makeText(context, if (newStatus) "Kullanıcı aktif yapıldı" else "Kullanıcı pasife alındı", Toast.LENGTH_SHORT).show() },
+                onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+            )
+        }
+        if (newStatus) apply() else pendingConfirm = PendingConfirm(
+            "Kullanıcı pasife alınsın mı?",
+            "${u.ad.ifEmpty { u.kullaniciAdi }} artık giriş yapamaz ve çağrı almaz. İstediğiniz zaman tekrar aktif yapabilirsiniz.",
+            "Pasife al", "user_deactivate", apply
+        )
+    }
     var showSendAnnouncementDialog by remember { mutableStateOf(false) }
     var showEditBranchDialog by remember { mutableStateOf(false) }
     var showDeleteBranchDialog by remember { mutableStateOf(false) }
@@ -98,6 +115,7 @@ fun BranchDetailScreen(
     var userAd by remember { mutableStateOf("") }
     var userKullaniciAdi by remember { mutableStateOf("") }
     var userSifre by remember { mutableStateOf("") }
+    var userSifreVisible by remember { mutableStateOf(false) }
     var userRol by remember { mutableStateOf("mudur") }
 
     // Branch Settings states
@@ -368,7 +386,7 @@ fun BranchDetailScreen(
                                                         ) {
                                                             Text(
                                                                 text = if (u.aktif) "Aktif" else "Pasif",
-                                                                color = if (u.aktif) StatusGreen else TextSecondary,
+                                                                color = if (u.aktif) StatusGreenText else TextSecondary,
                                                                 style = MaterialTheme.typography.bodySmall)
                                                         }
                                                     }
@@ -408,29 +426,11 @@ fun BranchDetailScreen(
                                                         // Toggle Switch
                                                         Row(
                                                             verticalAlignment = Alignment.CenterVertically,
-                                                            modifier = Modifier.clickable {
-                                                                viewModel.updateUserActiveStatus(
-                                                                    uid = u.uid,
-                                                                    aktif = !u.aktif,
-                                                                    onSuccess = {
-                                                                        Toast.makeText(context, if (!u.aktif) "Kullanıcı aktif yapıldı" else "Kullanıcı pasife alındı", Toast.LENGTH_SHORT).show()
-                                                                    },
-                                                                    onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                                                                )
-                                                            }
+                                                            modifier = Modifier.clickable { setUserActive(u, !u.aktif) }
                                                         ) {
                                                             Switch(
                                                                 checked = u.aktif,
-                                                                onCheckedChange = { newStatus ->
-                                                                    viewModel.updateUserActiveStatus(
-                                                                        uid = u.uid,
-                                                                        aktif = newStatus,
-                                                                        onSuccess = {
-                                                                            Toast.makeText(context, if (newStatus) "Kullanıcı aktif yapıldı" else "Kullanıcı pasife alındı", Toast.LENGTH_SHORT).show()
-                                                                        },
-                                                                        onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                                                                    )
-                                                                },
+                                                                onCheckedChange = { newStatus -> setUserActive(u, newStatus) },
                                                                 colors = SwitchDefaults.colors(
                                                                     checkedThumbColor = BrandOffWhite,
                                                                     checkedTrackColor = StatusGreen,
@@ -456,7 +456,7 @@ fun BranchDetailScreen(
                                                                     },
                                                                     modifier = Modifier.testTag("user_password_btn_${u.uid}")
                                                                 ) {
-                                                                    Icon(Icons.Default.Key, contentDescription = "Şifre Yönetimi", tint = BrandGoldLight)
+                                                                    Icon(Icons.Default.Key, contentDescription = "${u.ad.ifEmpty { u.kullaniciAdi }} şifre yönetimi", tint = BrandGoldLight)
                                                                 }
                                                             }
 
@@ -467,7 +467,7 @@ fun BranchDetailScreen(
                                                                 },
                                                                 modifier = Modifier.testTag("edit_user_btn_${u.uid}")
                                                             ) {
-                                                                Icon(Icons.Default.Edit, contentDescription = "Düzenle", tint = TextSecondary)
+                                                                Icon(Icons.Default.Edit, contentDescription = "${u.ad.ifEmpty { u.kullaniciAdi }} bilgilerini düzenle", tint = TextSecondary)
                                                             }
 
                                                             // Delete User
@@ -477,7 +477,7 @@ fun BranchDetailScreen(
                                                                 },
                                                                 modifier = Modifier.testTag("delete_user_button_${u.uid}")
                                                             ) {
-                                                                Icon(Icons.Default.Delete, contentDescription = "Sil", tint = StatusRed.copy(alpha = 0.85f))
+                                                                Icon(Icons.Default.Delete, contentDescription = "${u.ad.ifEmpty { u.kullaniciAdi }} kullanıcısını sil", tint = StatusRedText)
                                                             }
                                                         }
                                                     }
@@ -631,7 +631,7 @@ fun BranchDetailScreen(
                                                                 Spacer(modifier = Modifier.width(4.dp))
                                                                 Text(
                                                                     text = if (isRead) "Okundu" else "Henüz Okunmadı",
-                                                                    color = if (isRead) StatusGreen else StatusAmber,
+                                                                    color = if (isRead) StatusGreenText else StatusAmber,
                                                                     style = MaterialTheme.typography.bodySmall
                                                                 )
                                                             } else {
@@ -653,21 +653,27 @@ fun BranchDetailScreen(
                                                         // Date & Delete action
                                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                                             val dateStr = a.createdAt?.toDate()?.let {
-                                                                java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(it)
+                                                                com.example.utils.RelativeTime.format(it.time, System.currentTimeMillis())
                                                             } ?: ""
                                                             Text(dateStr, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                                                             Spacer(modifier = Modifier.width(8.dp))
                                                             IconButton(
                                                                 onClick = {
-                                                                    viewModel.deleteAnnouncement(
-                                                                        announcementId = a.id,
-                                                                        onSuccess = { Toast.makeText(context, "Duyuru silindi.", Toast.LENGTH_SHORT).show() },
-                                                                        onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                                                                    )
+                                                                    pendingConfirm = PendingConfirm(
+                                                                        "Duyuru silinsin mi?",
+                                                                        "\"${a.title}\" duyurusu tüm personelden kaldırılır. Bu işlem geri alınamaz.",
+                                                                        "Sil", "announcement_delete"
+                                                                    ) {
+                                                                        viewModel.deleteAnnouncement(
+                                                                            announcementId = a.id,
+                                                                            onSuccess = { Toast.makeText(context, "Duyuru silindi.", Toast.LENGTH_SHORT).show() },
+                                                                            onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                                                        )
+                                                                    }
                                                                 },
-                                                                modifier = Modifier.size(28.dp)
+                                                                modifier = Modifier.minimumInteractiveComponentSize().testTag("announcement_delete_${a.id}")
                                                             ) {
-                                                                Icon(Icons.Default.Delete, contentDescription = "Sil", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                                                Icon(Icons.Default.Delete, contentDescription = "Duyuruyu sil", tint = TextSecondary, modifier = Modifier.size(20.dp))
                                                             }
                                                         }
                                                     }
@@ -1123,13 +1129,20 @@ fun BranchDetailScreen(
                                             Switch(
                                                 checked = branch.aktif,
                                                 onCheckedChange = { newStatus ->
-                                                    viewModel.updateBranchActiveStatus(
-                                                        branchId = branch.id,
-                                                        aktif = newStatus,
-                                                        onSuccess = {
-                                                            Toast.makeText(context, if (newStatus) "Şube aktif edildi" else "Şube pasife alındı", Toast.LENGTH_SHORT).show()
-                                                        },
-                                                        onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                                    val apply = {
+                                                        viewModel.updateBranchActiveStatus(
+                                                            branchId = branch.id,
+                                                            aktif = newStatus,
+                                                            onSuccess = {
+                                                                Toast.makeText(context, if (newStatus) "Şube aktif edildi" else "Şube pasife alındı", Toast.LENGTH_SHORT).show()
+                                                            },
+                                                            onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                                        )
+                                                    }
+                                                    if (newStatus) apply() else pendingConfirm = PendingConfirm(
+                                                        "Şube pasife alınsın mı?",
+                                                        "${branch.ad} pasife alınınca personel çağrı alamaz ve işlemler durur. Tekrar aktif yapana kadar böyle kalır.",
+                                                        "Pasife al", "branch_deactivate", apply
                                                     )
                                                 },
                                                 colors = SwitchDefaults.colors(
@@ -1155,7 +1168,7 @@ fun BranchDetailScreen(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.WarningAmber, contentDescription = null, tint = StatusRed, modifier = Modifier.size(20.dp))
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Tehlikeli Bölge", color = StatusRed, style = MaterialTheme.typography.titleMedium)
+                                            Text("Tehlikeli Bölge", color = StatusRedText, style = MaterialTheme.typography.titleMedium)
                                         }
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
@@ -1222,6 +1235,14 @@ fun BranchDetailScreen(
         )
     }
 
+    pendingConfirm?.let { pc ->
+        ConfirmActionDialog(
+            title = pc.title, message = pc.message, confirmLabel = pc.confirmLabel, tagPrefix = pc.tag,
+            onConfirm = { pendingConfirm = null; pc.action() },
+            onDismiss = { pendingConfirm = null }
+        )
+    }
+
     // Confirm Delete User Dialog
     userToDelete?.let { u ->
         ConfirmDeleteUserDialog(
@@ -1264,7 +1285,7 @@ fun BranchDetailScreen(
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 ) {
                     // Rol seçici: yeni roller yalnızca USE_CLOUD_USER_CREATE açıkken görünür (Roles.creatableRoles).
                     RolePicker(
@@ -1278,6 +1299,7 @@ fun BranchDetailScreen(
                         onValueChange = { userAd = it },
                         label = { Text("Ad Soyad") },
                         singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = BrandGold,
                             focusedLabelColor = BrandGoldLight,
@@ -1291,6 +1313,7 @@ fun BranchDetailScreen(
                         onValueChange = { userKullaniciAdi = it.lowercase().trim() },
                         label = { Text("Kullanıcı Adı") },
                         singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None, keyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = BrandGold,
                             focusedLabelColor = BrandGoldLight,
@@ -1304,6 +1327,18 @@ fun BranchDetailScreen(
                         onValueChange = { userSifre = it },
                         label = { Text("Şifre") },
                         singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                        visualTransformation = if (userSifreVisible) androidx.compose.ui.text.input.VisualTransformation.None
+                            else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { userSifreVisible = !userSifreVisible }, modifier = Modifier.testTag("dialog_user_password_toggle")) {
+                                Icon(
+                                    if (userSifreVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (userSifreVisible) "Şifreyi gizle" else "Şifreyi göster",
+                                    tint = TextSecondary
+                                )
+                            }
+                        },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = BrandGold,
                             focusedLabelColor = BrandGoldLight,
@@ -1748,3 +1783,9 @@ fun SetBranchLocationDialog(
         }
     )
 }
+
+
+/** [BranchDetailScreen] onay bekleyen eylem (pasife alma, duyuru silme). */
+private class PendingConfirm(
+    val title: String, val message: String, val confirmLabel: String, val tag: String, val action: () -> Unit
+)

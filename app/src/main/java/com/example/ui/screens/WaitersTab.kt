@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -45,6 +46,7 @@ fun WaitersTab(viewModel: AppViewModel) {
     ).filter { it != com.example.utils.Roles.MUDUR }
     var waiterUsername by remember { mutableStateOf("") }
     var waiterSifre by remember { mutableStateOf("") }
+    var waiterSifreVisible by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     Scaffold(
@@ -77,7 +79,12 @@ fun WaitersTab(viewModel: AppViewModel) {
                 .padding(paddingValues)
                 .background(DarkBg)
         ) {
-            if (waiters.isEmpty()) {
+            val rosterLoaded by viewModel.rosterLoaded.collectAsStateWithLifecycle()
+            if (waiters.isEmpty() && !rosterLoaded) {
+                Box(Modifier.fillMaxSize().testTag("waiters_loading"), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = BrandGold)
+                }
+            } else if (waiters.isEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.Center,
@@ -95,12 +102,19 @@ fun WaitersTab(viewModel: AppViewModel) {
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodyLarge
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Sağ alttaki + düğmesiyle ekleyin.",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(waiters, key = { it.uid }) { waiter ->
@@ -147,7 +161,7 @@ fun WaitersTab(viewModel: AppViewModel) {
                                     },
                                     modifier = Modifier.testTag("delete_waiter_button_${waiter.uid}")
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Sil", tint = StatusRed)
+                                    Icon(Icons.Default.Delete, contentDescription = "${waiter.ad.ifEmpty { waiter.kullaniciAdi }} kullanıcısını sil", tint = StatusRedText)
                                 }
                             }
                         }
@@ -196,7 +210,7 @@ fun WaitersTab(viewModel: AppViewModel) {
                         }
                     },
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = StatusRed
+                        contentColor = StatusRedText
                     ),
                     border = BorderStroke(1.dp, StatusRed),
                     shape = RoundedCornerShape(10.dp),
@@ -226,7 +240,10 @@ fun WaitersTab(viewModel: AppViewModel) {
             containerColor = DarkSurface,
             title = { Text("Garson Ekle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
+                ) {
                     if (creatableRoles.size > 1) {
                         RolePicker(roles = creatableRoles, selected = waiterRol, onSelect = { waiterRol = it })
                     }
@@ -235,6 +252,8 @@ fun WaitersTab(viewModel: AppViewModel) {
                         onValueChange = { waiterAd = it },
                         label = { Text("Garson Adı") },
                         singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = TealPrimary,
                             focusedLabelColor = TealPrimary,
@@ -247,6 +266,8 @@ fun WaitersTab(viewModel: AppViewModel) {
                         onValueChange = { waiterUsername = it.lowercase().trim() },
                         label = { Text("Kullanıcı Adı") },
                         singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None, keyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = TealPrimary,
                             focusedLabelColor = TealPrimary,
@@ -259,6 +280,19 @@ fun WaitersTab(viewModel: AppViewModel) {
                         onValueChange = { waiterSifre = it },
                         label = { Text("Şifre") },
                         singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                        visualTransformation = if (waiterSifreVisible) androidx.compose.ui.text.input.VisualTransformation.None
+                            else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { waiterSifreVisible = !waiterSifreVisible }, modifier = Modifier.testTag("dialog_waiter_password_toggle")) {
+                                Icon(
+                                    if (waiterSifreVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (waiterSifreVisible) "Şifreyi gizle" else "Şifreyi göster",
+                                    tint = TextSecondary
+                                )
+                            }
+                        },
+
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = TealPrimary,
                             focusedLabelColor = TealPrimary,
