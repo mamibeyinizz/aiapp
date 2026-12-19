@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Ticket
 import com.example.ui.theme.*
 import com.example.utils.HazirWindow
+import com.example.utils.QrTicket
 import com.example.utils.LiveCalls
 import com.example.utils.SoundSettingsManager
 import com.example.utils.StationAction
@@ -224,14 +225,39 @@ fun StationTicketCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(ticket.masaAd, style = MaterialTheme.typography.headlineSmall, color = TextPrimary, modifier = Modifier.weight(1f))
+                if (QrTicket.isQr(ticket.kaynak)) {
+                    Text(
+                        "QR", style = MaterialTheme.typography.labelMedium, color = DarkBg,
+                        modifier = Modifier.padding(end = 8.dp).background(BrandGold, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp).testTag("station_qr_${ticket.id}")
+                            .semantics { contentDescription = "QR menüden gelen sipariş" }
+                    )
+                }
                 Text(
                     (if (created != null) LiveCalls.formatWaitBadge(waitMs) else "—") + if (levelText.isNotEmpty()) " · $levelText" else "",
                     style = MaterialTheme.typography.labelMedium,
                     color = when (level) { UrgencyLevel.URGENT -> StatusRed; UrgencyLevel.ATTENTION -> StatusAmber; else -> TextSecondary }
                 )
             }
+            if (ticket.musteriNotu.isNotBlank()) {
+                Text(
+                    "Müşteri notu: ${ticket.musteriNotu}", style = MaterialTheme.typography.bodyLarge, color = BrandGoldLight,
+                    modifier = Modifier.fillMaxWidth().background(DarkSurfaceSecondary, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp).testTag("station_musteri_notu_${ticket.id}")
+                )
+            }
             ticket.kalemler.forEach { k ->
-                Text("${k.adet} × ${k.ad}", style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                val warn = QrTicket.warningLabel(k.uyari)
+                if (warn != null) {
+                    Text(
+                        "⚠ $warn: ${k.adet} × ${k.ad}", style = MaterialTheme.typography.bodyLarge, color = TextPrimary,
+                        modifier = Modifier.fillMaxWidth().background(StatusRed, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp).testTag("station_uyari_${ticket.id}_${k.itemId}")
+                            .semantics { contentDescription = QrTicket.warningDescription(k.ad, k.uyari) ?: "" }
+                    )
+                } else {
+                    Text("${k.adet} × ${k.ad}", style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                }
                 if (k.not.isNotBlank()) {
                     Text(
                         "Not: ${k.not}", style = MaterialTheme.typography.bodyLarge, color = BrandGoldLight,

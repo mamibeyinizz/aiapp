@@ -1,0 +1,207 @@
+import { createHash } from "node:crypto";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { HttpsError } from "firebase-functions/v2/https";
+import { consumeRateLimit, str, type RateLimit } from "./staffUser";
+import { verifySignature, type SyncResponse } from "./menu";
+import { deriveSiteKey, QR_KEY_PREFIX } from "./siteKey";
+import {
+  parseLines, resolveLines, ticketIds, UnroutableError, writeTickets, type Line, type ResolvedLine,
+} from "./order";
+
+// ═════════ createQrOrder (WP → Firestore, HMAC) + çağrı onayı tetikleyicisi ═════════
+
+export const QR_ORDER_NAME = "QR Menü";
+export const QR_CUSTOMER_NOTE_MAX = 300;
+export const WP_ORDER_ID_RE = /^[A-Za-z0-9-]{1,64}$/;
+export const QR_RATE: RateLimit = {
+  max: 60,
+  windowMs: 60 * 1000,
+  message: "Çok fazla QR sipariş denemesi. Lütfen bir dakika sonra tekrar deneyin.",
+};
+export const qrRateKey = (branchId: string) => `qr_${branchId}`;
+export const qrOrderId = (branchId: string, wpOrderId: string) => `qr_${branchId}_${wpOrderId}`;
+
+const fail = (status: number, hata: string, extra: Record<string, unknown> = {}): SyncResponse =>
+  ({ status, body: { ok: false, hata, ...extra } });
+
+const digestOf = (branchId: string, tableId: string, callId: string, lines: Line[], note: string) =>
+  createHash("sha256").update(JSON.stringify({
+    branchId, tableId, callId, lines: lines.map((l) => [l.itemId, l.adet, l.not]), note,
+  })).digest("hex");
+
+interface Warning { itemId: string; ad: string; neden: string }
+const warningsOf = (kalemler: ResolvedLine[]): Warning[] =>
+  kalemler.filter((k) => k.uyari).map((k) => ({ itemId: k.itemId, ad: k.ad, neden: k.uyari! }));
+
+/**
+ * createQrOrder çekirdeği. Sıra: yöntem → JSON → branchId → imza (şube anahtarıyla) → doğrulama → şube + bayrak
+ * → masa → (aynı orderId: aynı içerik → 200 tekrar, farklı → 409) → oran sınırı → TEK transaction
+ * (yeniden kontrol, menü çözümü "flag" modunda, orders yazımı). FİŞ YAZMAZ: sipariş `onay_bekliyor`
+ * durumunda beklenir; fişler garson çağrıyı onaylayınca `onCallUpdatedCore` ile oluşur.
+ */
+export async function createQrOrderCore(
+  db: Firestore, masterSecret: string, rawBody: string, signatureHeader: string | undefined, nowMs: number, method = "POST",
+): Promise<SyncResponse> {
+  if (method !== "POST") return fail(405, "Yalnızca POST.");
+  let payload: Record<string, unknown>;
+  try {
+    const p = JSON.parse(rawBody);
+    if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error("obj");
+    payload = p;
+  } catch {
+    return fail(400, "Gövde JSON nesnesi değil.");
+  }
+  const branchId = str(payload.branchId);
+  if (!branchId || !/^[A-Za-z0-9_-]{1,128}$/.test(branchId)) return fail(400, "branchId gerekli.");
+  const sigErr = masterSecret
+    ? verifySignature(deriveSiteKey(masterSecret, QR_KEY_PREFIX, branchId), rawBody, signatureHeader, nowMs)
+    : "Sunucu yapılandırılmamış.";
+  if (sigErr) return fail(401, sigErr);
+
+  const wpOrderId = str(payload.wpOrderId);
+  if (!WP_ORDER_ID_RE.test(wpOrderId)) return fail(400, "wpOrderId geçersiz (1-64 karakter; harf, rakam, tire).");
+  const callId = str(payload.callId);
+  if (!callId || callId.length > 128 || callId.includes("/")) return fail(400, "callId gerekli.");
+  let lines: Line[];
+  try {
+    lines = parseLines(payload.items);
+  } catch (e) {
+    return fail(400, e instanceof HttpsError ? e.message : "items geçersiz.");
+  }
+  const noteRaw = payload.musteriNotu;
+  if (noteRaw !== undefined && noteRaw !== null && typeof noteRaw !== "string") return fail(400, "musteriNotu metin olmalı.");
+  const musteriNotu = typeof noteRaw === "string" ? noteRaw.trim() : "";
+  if (musteriNotu.length > QR_CUSTOMER_NOTE_MAX) return fail(400, `musteriNotu en fazla ${QR_CUSTOMER_NOTE_MAX} karakter.`);
+
+  const branchSnap = await db.collection("branches").doc(branchId).get();
+  if (!branchSnap.exists) return fail(404, "Şube bulunamadı.");
+  if (branchSnap.data()?.siparisAkisi !== "uygulama") {
+    return fail(409, "Bu şubede sipariş akışı uygulamaya geçirilmemiş (siparisAkisi='uygulama' değil).", { kod: "akis-kapali" });
+  }
+
+  // Masa: tableId verilmişse o, yoksa masaNo ile (string sonra number) şubede tek eşleşme.
+  const tablesCol = db.collection("tables");
+  let tableId = str(payload.tableId);
+  let masaAd = "";
+  if (tableId) {
+    if (tableId.includes("/")) return fail(400, "tableId geçersiz.");
+    const t = await tablesCol.doc(tableId).get();
+    if (!t.exists || str(t.data()?.branchId) !== branchId) return fail(404, "Masa bulunamadı.");
+    masaAd = str(t.data()?.masaNo) || tableId;
+  } else {
+    const rawNo = payload.masaNo;
+    const masaNo = typeof rawNo === "number" ? String(rawNo) : str(rawNo);
+    if (!masaNo) return fail(400, "tableId veya masaNo gerekli.");
+    const found = new Map<string, FirebaseFirestore.DocumentData>();
+    const candidates: Array<string | number> = [masaNo];
+    if (/^\d+$/.test(masaNo)) candidates.push(Number(masaNo));
+    for (const c of candidates) {
+      const q = await tablesCol.where("branchId", "==", branchId).where("masaNo", "==", c).limit(3).get();
+      q.docs.forEach((d) => found.set(d.id, d.data()));
+    }
+    if (found.size !== 1) return fail(404, found.size === 0 ? "Masa bulunamadı." : "masaNo birden fazla masayla eşleşiyor; tableId gönderin.");
+    const [[id, data]] = [...found.entries()];
+    tableId = id;
+    masaAd = str(data.masaNo) || (typeof data.masaNo === "number" ? String(data.masaNo) : id);
+  }
+
+  const orderId = qrOrderId(branchId, wpOrderId);
+  const digest = digestOf(branchId, tableId, callId, lines, musteriNotu);
+  const orderRef = db.collection("orders").doc(orderId);
+  const existing = (d: FirebaseFirestore.DocumentData): SyncResponse => {
+    if (d.istekOzeti !== digest) {
+      return fail(409, "Bu wpOrderId daha önce farklı içerikle gönderilmiş.", { kod: "farkli-icerik" });
+    }
+    return {
+      status: 200,
+      body: {
+        ok: true, orderId, tekrar: true, durum: d.durum, araToplamKurus: d.araToplamKurus ?? 0,
+        uyarilar: warningsOf((d.kalemler ?? []) as ResolvedLine[]),
+      },
+    };
+  };
+  const pre = await orderRef.get();
+  if (pre.exists) return existing(pre.data()!);
+
+  try {
+    await consumeRateLimit(db, qrRateKey(branchId), nowMs, QR_RATE);
+  } catch (e) {
+    if (e instanceof HttpsError && e.code === "resource-exhausted") return fail(429, e.message);
+    throw e;
+  }
+
+  try {
+    return await db.runTransaction(async (tx) => {
+      const again = await tx.get(orderRef);
+      if (again.exists) return existing(again.data()!);
+      const { lines: kalemler, araToplamKurus } = await resolveLines(tx, db, branchId, lines, "flag");
+      const doc: Record<string, unknown> = {
+        branchId, tableId, masaAd, kaynak: "qr", olusturanUid: "", olusturanAd: QR_ORDER_NAME,
+        createdAt: FieldValue.serverTimestamp(), durum: "onay_bekliyor", araToplamKurus, fisler: [],
+        kalemler, callId, wpOrderId, istekOzeti: digest,
+      };
+      if (musteriNotu) doc.musteriNotu = musteriNotu;
+      tx.create(orderRef, doc);
+      return {
+        status: 200,
+        body: { ok: true, orderId, tekrar: false, durum: "onay_bekliyor", araToplamKurus, uyarilar: warningsOf(kalemler) },
+      };
+    });
+  } catch (e) {
+    if (e instanceof UnroutableError) {
+      return fail(422, "Menüde yönlendirilemeyen ürünler var.", {
+        kod: "yonlendirilemeyen-urun", itemIdler: e.problems.map((p) => p.id), ayrinti: e.problems.map((p) => p.mesaj),
+      });
+    }
+    throw e;
+  }
+}
+
+// ───────── çağrı onayı tetikleyicisi ─────────
+
+export type CallOutcome = "fis-olustu" | "iptal-edildi" | "islem-yok";
+
+const idOf = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+
+/**
+ * calls/{callId} güncellendiğinde (onDocumentUpdated): yalnızca tip=="siparis" ve bekliyor→onaylandi|iptal.
+ * Bağlı `onay_bekliyor` sipariş (orders where callId==, limit 1) varsa:
+ *   onaylandi → fişler orders.kalemler'den yazılır (olusturanUid/Ad = onaylayan garson), order durum "acik";
+ *   iptal → order durum "iptal", fiş yok.
+ * İdempotent: sipariş onay_bekliyor değilse hiçbir şey yapılmaz (tetikleyici tekrar çalışabilir). Bağlı sipariş yoksa
+ * sessizce geçer. `calls` belgesine YAZILMAZ.
+ */
+export async function onCallUpdatedCore(
+  db: Firestore, callId: string, before: Record<string, unknown> | undefined, after: Record<string, unknown> | undefined,
+): Promise<CallOutcome> {
+  if (!before || !after || after.tip !== "siparis" || before.durum !== "bekliyor") return "islem-yok";
+  const onay = after.durum === "onaylandi";
+  if (!onay && after.durum !== "iptal") return "islem-yok";
+
+  const q = await db.collection("orders").where("callId", "==", callId).limit(1).get();
+  if (q.empty) return "islem-yok";
+  const orderRef = q.docs[0].ref;
+
+  return db.runTransaction(async (tx): Promise<CallOutcome> => {
+    const snap = await tx.get(orderRef);
+    const o = snap.data();
+    if (!snap.exists || !o || o.durum !== "onay_bekliyor" || o.kaynak !== "qr") return "islem-yok";
+    const callBranch = str(after.branchId);
+    if (callBranch && callBranch !== o.branchId) return "islem-yok";
+    if (!onay) {
+      tx.update(orderRef, { durum: "iptal", iptalAt: FieldValue.serverTimestamp() });
+      return "iptal-edildi";
+    }
+    const kalemler = (o.kalemler ?? []) as ResolvedLine[];
+    const uid = idOf(after.onaylayanUid);
+    const ad = str(after.onaylayanAd) || "Garson";
+    writeTickets(tx, db, {
+      orderId: snap.id, branchId: o.branchId, tableId: o.tableId, masaAd: o.masaAd, kalemler,
+      olusturanUid: uid, olusturanAd: ad, kaynak: "qr", musteriNotu: typeof o.musteriNotu === "string" ? o.musteriNotu : undefined,
+    });
+    tx.update(orderRef, {
+      durum: "acik", fisler: ticketIds(snap.id, kalemler), olusturanUid: uid, olusturanAd: ad, onaylandiAt: FieldValue.serverTimestamp(),
+    });
+    return "fis-olustu";
+  });
+}

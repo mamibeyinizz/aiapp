@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { buildAuditDoc, consumeRateLimit, loadActor, str, type Deps, type RateLimit } from "./staffUser";
+import { deriveSiteKey, MENU_KEY_PREFIX } from "./siteKey";
 
 // ═════════ syncMenu (WP → Firestore, HMAC) ═════════
 
@@ -78,18 +79,19 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 /**
+ * İmza: `siteKey = HMAC-SHA256(MENU_SYNC_SECRET, "menu:" + branchId)`; WP yalnızca kendi şubesinin siteKey'ini bilir.
  * Tam eşitleme: listede olan eklenir/güncellenir, olmayan aktif=false yapılır (silme yok).
  * `tukendi`, `tukendiAt`, `tukendiUid` alanlarına DOKUNULMAZ (merge + yalnızca SYNC alanları).
  * Geçersiz ürün atlanır ve cevaba yazılır (WP müdüre uyarı gösterir); atlanan ürün listede yok sayılır.
  * Başarılı senkron audit_logs'a TEK kayıt yazar.
  */
 export async function syncMenuCore(
-  db: Firestore, secret: string, rawBody: string, signatureHeader: string | undefined, nowMs: number, method = "POST",
+  db: Firestore, masterSecret: string, rawBody: string, signatureHeader: string | undefined, nowMs: number, method = "POST",
 ): Promise<SyncResponse> {
   if (method !== "POST") return { status: 405, body: { ok: false, hata: "Yalnızca POST." } };
-  const sigErr = verifySignature(secret, rawBody, signatureHeader, nowMs);
-  if (sigErr) return { status: 401, body: { ok: false, hata: sigErr } };
 
+  // İmza anahtarı gövdedeki branchId'den türetilir (şube başına siteKey); bu yüzden önce branchId okunur.
+  // İmza doğrulanmadan hiçbir veri yazılmaz/okunmaz (şube okuması dahil).
   let payload: Record<string, unknown>;
   try {
     payload = JSON.parse(rawBody);
@@ -98,6 +100,10 @@ export async function syncMenuCore(
   }
   const branchId = typeof payload?.branchId === "string" ? payload.branchId.trim() : "";
   if (!branchId || branchId.includes("/")) return { status: 400, body: { ok: false, hata: "branchId gerekli." } };
+  const sigErr = masterSecret
+    ? verifySignature(deriveSiteKey(masterSecret, MENU_KEY_PREFIX, branchId), rawBody, signatureHeader, nowMs)
+    : "Sunucu yapılandırılmamış.";
+  if (sigErr) return { status: 401, body: { ok: false, hata: sigErr } };
   if (!Array.isArray(payload.items)) return { status: 400, body: { ok: false, hata: "items listesi gerekli." } };
   if (payload.items.length > MAX_ITEMS) return { status: 400, body: { ok: false, hata: `En fazla ${MAX_ITEMS} ürün.` } };
 

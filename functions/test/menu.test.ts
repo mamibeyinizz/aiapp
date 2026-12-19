@@ -6,12 +6,14 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { syncMenuCore, signBody, setItemSoldOutCore, menuRateKey, MENU_RATE } from "../src/menu";
 import type { Deps } from "../src/staffUser";
+import { deriveSiteKey, MENU_KEY_PREFIX } from "../src/siteKey";
 import { initEmulatorApp, clearEmulators, rejects, PROJECT } from "./helpers";
 
 before(initEmulatorApp);
 const db = () => getFirestore();
 const deps = (extra: Partial<Deps> = {}): Deps => ({ auth: getAuth(), db: db(), ...extra });
-const SECRET = "test-gizli-anahtar";
+const SECRET = "test-gizli-anahtar"; // ANA sır; WP'ye şube anahtarı (siteKey) verilir
+const siteKey = (b: string, master = SECRET) => deriveSiteKey(master, MENU_KEY_PREFIX, b);
 const NOW = 1_800_000_000_000;
 const menu = (b = "b1") => db().collection("branches").doc(b).collection("menu");
 
@@ -33,7 +35,8 @@ const item = (id: string, o: Record<string, unknown> = {}) => ({
 async function sync(payload: unknown, { t = NOW / 1000, secret = SECRET, header, now = NOW, method = "POST" }:
   { t?: number; secret?: string; header?: string | null; now?: number; method?: string } = {}) {
   const raw = JSON.stringify(payload);
-  const h = header === null ? undefined : header ?? signBody(secret, raw, t);
+  const b = (payload as { branchId?: string })?.branchId ?? "";
+  const h = header === null ? undefined : header ?? signBody(siteKey(b, secret), raw, t);
   return syncMenuCore(db(), SECRET, raw, h, now, method);
 }
 
@@ -47,9 +50,12 @@ test("imza yok / yanlış anahtar / değiştirilmiş gövde / biçimsiz / eski-i
   assert.equal((await sync(p, { t: NOW / 1000 - 301 })).status, 401);
   assert.equal((await sync(p, { t: NOW / 1000 + 301 })).status, 401);
   const raw = JSON.stringify(p);
-  const tampered = await syncMenuCore(db(), SECRET, raw.replace("1000", "1"), signBody(SECRET, raw, NOW / 1000), NOW);
+  const tampered = await syncMenuCore(db(), SECRET, raw.replace("1000", "1"), signBody(siteKey("b1"), raw, NOW / 1000), NOW);
   assert.equal(tampered.status, 401);
-  assert.equal((await syncMenuCore(db(), "", raw, signBody("", raw, NOW / 1000), NOW)).status, 401, "anahtar yapılandırılmamışsa reddet");
+  // ana sırla imza / başka şubenin anahtarı → 401 (şube başına anahtar)
+  assert.equal((await syncMenuCore(db(), SECRET, raw, signBody(SECRET, raw, NOW / 1000), NOW)).status, 401);
+  assert.equal((await syncMenuCore(db(), SECRET, raw, signBody(siteKey("b2"), raw, NOW / 1000), NOW)).status, 401);
+  assert.equal((await syncMenuCore(db(), "", raw, signBody(siteKey("b1", ""), raw, NOW / 1000), NOW)).status, 401, "anahtar yapılandırılmamışsa reddet");
   assert.equal((await sync(p, { method: "GET" })).status, 405);
   assert.equal((await menu().get()).size, 0);
   assert.equal((await db().collection("audit_logs").get()).size, 0);
@@ -59,7 +65,7 @@ test("imza yok / yanlış anahtar / değiştirilmiş gövde / biçimsiz / eski-i
 
 test("geçersiz gövde: JSON değil / branchId yok / items yok / şube yok", async () => {
   const raw = "{bozuk";
-  assert.equal((await syncMenuCore(db(), SECRET, raw, signBody(SECRET, raw, NOW / 1000), NOW)).status, 400);
+  assert.equal((await syncMenuCore(db(), SECRET, raw, undefined, NOW)).status, 400);
   assert.equal((await sync({ items: [] })).status, 400);
   assert.equal((await sync({ branchId: "b1" })).status, 400);
   assert.equal((await sync({ branchId: "yok", items: [] })).status, 404);

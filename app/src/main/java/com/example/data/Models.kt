@@ -172,7 +172,9 @@ data class TicketItem(
     val ad: String = "",
     val adet: Long = 1,
     val fiyatKurus: Long = 0,
-    val not: String = ""
+    val not: String = "",
+    /** QR siparişinde ürün sipariş anında "tukendi" | "pasif" idi (boş = uyarı yok). */
+    val uyari: String = ""
 )
 
 /** tickets/{orderId}_{istasyon} — createOrder yazar. */
@@ -190,6 +192,10 @@ data class Ticket(
     val olusturanAd: String = "",
     val hazirAt: Timestamp? = null,
     val hazirEdenUid: String = "",
+    /** "qr" | "garson" (boş = eski kayıt, garson sayılır). */
+    val kaynak: String = "",
+    /** Yalnızca QR: müşterinin siparişe yazdığı not. */
+    val musteriNotu: String = "",
     /** Yerel yazma sunucuya henüz gitmedi (çevrimdışı/bekleyen): kartta "gönderiliyor". */
     val hasPendingWrites: Boolean = false
 )

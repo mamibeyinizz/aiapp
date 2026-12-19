@@ -34,6 +34,7 @@ import com.example.data.Ticket
 import com.example.ui.theme.*
 import com.example.utils.Money
 import com.example.utils.OrderCart
+import com.example.utils.QrTicket
 import com.example.utils.TicketStatus
 import com.example.viewmodel.AppViewModel
 
@@ -115,11 +116,21 @@ fun TicketCard(ticket: Ticket, onCancel: () -> Unit) {
                         .semantics { contentDescription = "Durum: ${TicketStatus.label(ticket.durum)}" }
                 )
             }
+            if (QrTicket.isQr(ticket.kaynak)) {
+                Text("QR menüden · onayladığınız sipariş", style = MaterialTheme.typography.labelMedium, color = BrandGold,
+                    modifier = Modifier.testTag("ticket_qr_${ticket.id}"))
+            }
             ticket.kalemler.forEach { k ->
+                val warn = QrTicket.warningLabel(k.uyari)
                 Text(
-                    "${k.adet} × ${k.ad}" + if (k.not.isNotBlank()) " — ${k.not}" else "",
-                    style = MaterialTheme.typography.bodyMedium, color = TextSecondary
+                    (if (warn != null) "⚠ $warn: " else "") + "${k.adet} × ${k.ad}" + if (k.not.isNotBlank()) " — ${k.not}" else "",
+                    style = MaterialTheme.typography.bodyMedium, color = if (warn != null) StatusRed else TextSecondary,
+                    modifier = if (warn != null) Modifier.testTag("ticket_uyari_${ticket.id}_${k.itemId}")
+                        .semantics { contentDescription = QrTicket.warningDescription(k.ad, k.uyari) ?: "" } else Modifier
                 )
+            }
+            if (ticket.musteriNotu.isNotBlank()) {
+                Text("Müşteri notu: ${ticket.musteriNotu}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
             }
             if (TicketStatus.waiterCanCancel(ticket.durum)) {
                 OutlinedButton(

@@ -45,7 +45,7 @@ async function seedTicket(id, data) {
 async function seedOrder(id = 'o_seed_0001', data = {}) {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'orders', id), {
-      branchId: 'b1', masa: '5', kaynak: 'manuel', olusturanUid: 'g1', olusturanAd: 'Garson 1',
+      branchId: 'b1', masa: '5', kaynak: 'garson', olusturanUid: 'g1', olusturanAd: 'Garson 1',
       createdAt: T0, durum: 'acik', ...data,
     });
   });
@@ -97,7 +97,7 @@ test('hiçbir rol (admin dahil) istemciden sipariş + fiş oluşturamaz', async 
 test('tek başına sipariş veya tek başına fiş de oluşturulamaz', async () => {
   const db = as('g1');
   await assertFails(setDoc(doc(db, 'orders', 'o_bos_00001'), {
-    branchId: 'b1', masa: '5', kaynak: 'manuel', olusturanUid: 'g1', olusturanAd: 'G', createdAt: serverTimestamp(), durum: 'acik',
+    branchId: 'b1', masa: '5', kaynak: 'garson', olusturanUid: 'g1', olusturanAd: 'G', createdAt: serverTimestamp(), durum: 'acik',
   }));
   await assertFails(setDoc(doc(db, 'tickets', 'o_x_00001_mutfak'), {
     orderId: 'o_x_00001', branchId: 'b1', masa: '5', istasyon: 'mutfak', kalemler: [kalem()], durum: 'yeni',
@@ -275,6 +275,29 @@ test('KARAR 7: garson şubedeki başkasının yeni fişini de iptal eder (uid ka
   await assertSucceeds(adv('g1', 't1', toCancel('g1')));
   await seedTicket('t2', { branchId: 'b2' });
   await assertFails(adv('g1', 't2', toCancel('g1')));
+});
+
+test('F5a QR fişi (kaynak qr, müşteri notu, uyarılı kalem; olusturan = onaylayan garson): akış, iptal ve teslim kuralları değişmeden çalışır', async () => {
+  const qr = { kaynak: 'qr', musteriNotu: 'Acısız', olusturanUid: 'g1', olusturanAd: 'Garson 1', kalemler: [{ ...kalem(), uyari: 'tukendi' }] };
+  await seedTicket('q1', qr);
+  await assertSucceeds(adv('k1', 'q1', toPrep('k1')));
+  await assertSucceeds(adv('k1', 'q1', toReady('k1')));
+  await assertFails(adv('bar1', 'q1', toDone('bar1')));
+  await assertSucceeds(adv('g1', 'q1', toDone('g1')));              // garson teslim eder (onaylayan olmayan da)
+  await seedTicket('q2', qr);
+  await assertFails(adv('g2', 'q2', toCancel('g2')));               // başka şubenin garsonu hayır
+  await seedTicket('q3', { ...qr, olusturanUid: 'm1' });
+  await assertSucceeds(adv('g1', 'q3', toCancel('g1')));            // başka garson (onaylayan değil) yeni QR fişini iptal eder
+  await seedTicket('q4', { ...qr, durum: 'hazirlaniyor' });
+  await assertFails(adv('g1', 'q4', toCancel('g1')));               // hazirlaniyor: yalnızca müdür/admin
+  await assertSucceeds(adv('m1', 'q4', toCancel('m1')));
+  await seedTicket('q5', { ...qr, durum: 'hazir' });
+  await assertSucceeds(adv('komi1', 'q5', toDone('komi1')));
+  // istemci QR fişi/siparişi oluşturamaz
+  await assertFails(setDoc(doc(as('g1'), 'tickets', 'qx_mutfak'), { ...qr, orderId: 'qx', branchId: 'b1', istasyon: 'mutfak', durum: 'yeni', createdAt: serverTimestamp() }));
+  // mutfak kendi istasyonunun QR fişini sorgular
+  const q = query(collection(as('k1'), 'tickets'), where('branchId', '==', 'b1'), where('istasyon', '==', 'mutfak'));
+  await assertSucceeds(getDocs(q));
 });
 
 test('KARAR 10: garson şubenin tüm fişlerini okuyabilir (kendi fişleri sorgusu da); komi/müdür şubenin tamamını', async () => {

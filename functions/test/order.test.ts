@@ -127,7 +127,7 @@ test("kalemler istasyona ayrılır; boş istasyona fiş yazılmaz; sipariş alan
   assert.equal(r.araToplamKurus, 2 * 32000 + 3 * 3000 + 12050);
   const o = (await db().collection("orders").doc(r.orderId).get()).data()!;
   assert.equal(o.branchId, "b1"); assert.equal(o.tableId, "t1"); assert.equal(o.masaAd, "5");
-  assert.equal(o.kaynak, "manuel"); assert.equal(o.durum, "acik"); assert.equal(o.olusturanUid, "g1");
+  assert.equal(o.kaynak, "garson"); assert.equal(o.durum, "acik"); assert.equal(o.olusturanUid, "g1");
   assert.equal(o.olusturanAd, "Garson 1"); assert.equal(o.araToplamKurus, r.araToplamKurus);
   assert.ok(o.createdAt instanceof Timestamp);
   const mutfak = (await db().collection("tickets").doc(`${r.orderId}_mutfak`).get()).data()!;
