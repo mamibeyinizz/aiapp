@@ -60,7 +60,6 @@ fun StationBoardScreen(viewModel: AppViewModel, branchId: String, istasyon: Stri
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var banner by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // (metin, hata mı)
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     // Ekran açık kalır — yalnızca bu bileşen kompozisyondayken.
     DisposableEffect(view) {
@@ -84,8 +83,10 @@ fun StationBoardScreen(viewModel: AppViewModel, branchId: String, istasyon: Stri
         }
     }
 
-    // TEK zamanlayıcı (ekran başına): süre rozetleri + hazır penceresi süzgeci.
-    LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
+    val active = board?.active.orEmpty()
+    // TEK zamanlayıcı (ekran başına): ilk dakikada 1 sn, sonra 30 sn. `now` yalnızca kart düzeyinde okunur
+    // (ekran/liste gövdesinde okunmaz → liste her tikte yeniden çizilmez).
+    val now = rememberBoardClock(active.maxOfOrNull { it.createdAt?.toDate()?.time ?: 0L }?.takeIf { it > 0L })
     // Hazır sorgusu 15 dk'da bir yeni sınırla yeniden kurulur.
     LaunchedEffect(branchId, istasyon) { while (true) { delay(HazirWindow.REQUERY_MS); viewModel.restartReady(branchId, istasyon) } }
     // F8: bu ekran kompozisyondayken yeni fiş FCM bildirimi ön planda bastırılır (uygulama içi ses çalıyor).
@@ -114,9 +115,9 @@ fun StationBoardScreen(viewModel: AppViewModel, branchId: String, istasyon: Stri
         }
     }
 
-    val active = board?.active.orEmpty()
-    val ready = remember(board?.ready, now / 1000) {
-        board?.ready.orEmpty().filter { HazirWindow.visible(it.hazirAt?.toDate()?.time, now) }
+    // Hazır penceresi süzgeci: derivedStateOf → liste yalnızca bir fiş pencereden çıkınca/girince değişir.
+    val ready by remember(board?.ready) {
+        derivedStateOf { board?.ready.orEmpty().filter { HazirWindow.visible(it.hazirAt?.toDate()?.time, now.value) } }
     }
 
     // F6: "Fişler / Menü" (Menü: kendi istasyonunun ürünleri için tükendi anahtarı). Fiş dinleyicileri açık kalır.
@@ -180,7 +181,7 @@ private fun BannerStrip(text: String, isError: Boolean) {
 
 @Composable
 private fun BoardColumn(
-    title: String, tickets: List<Ticket>, istasyon: String, now: Long,
+    title: String, tickets: List<Ticket>, istasyon: String, now: State<Long>,
     onAction: (Ticket, StationAction) -> Unit, modifier: Modifier
 ) {
     Column(modifier.fillMaxHeight()) {
@@ -194,7 +195,7 @@ private fun BoardColumn(
 
 @Composable
 private fun TicketList(
-    tickets: List<Ticket>, readOnly: Boolean, istasyon: String, now: Long,
+    tickets: List<Ticket>, readOnly: Boolean, istasyon: String, now: State<Long>,
     onAction: (Ticket, StationAction) -> Unit, modifier: Modifier = Modifier
 ) {
     if (tickets.isEmpty()) {
@@ -214,11 +215,12 @@ private fun TicketList(
 
 @Composable
 fun StationTicketCard(
-    ticket: Ticket, istasyon: String, nowMs: Long, readOnly: Boolean,
+    ticket: Ticket, istasyon: String, now: State<Long>, readOnly: Boolean,
     onAction: (Ticket, StationAction) -> Unit,
     /** F4 panosu: salt okunur kartta da aciliyet rengi (hazır fiş için 5/10 dk teslim eşiği). */
     showUrgency: Boolean = !readOnly
 ) {
+    val nowMs = now.value // YALNIZCA bu kartta okunur
     val created = ticket.createdAt?.toDate()?.time
     val waitMs = if (created != null) (nowMs - created).coerceAtLeast(0L) else 0L
     val level = if (!showUrgency) UrgencyLevel.NORMAL else TicketUrgency.level(ticket, nowMs)

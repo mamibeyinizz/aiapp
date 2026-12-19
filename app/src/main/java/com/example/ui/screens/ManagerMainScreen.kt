@@ -164,71 +164,17 @@ fun ManagerMainScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg),
                 actions = {
-                    IconButton(
-                        onClick = {
-                            ErrorUtils.safeUiAction(context) {
-                                showAnnouncementsScreen = true
-                            }
-                        },
-                        modifier = Modifier.testTag("manager_announcement_button")
-                    ) {
-                        AnnouncementsBellIcon(
-                            unreadCount = unreadManagementCount,
-                            badgeColor = StatusAmber,
-                            badgeContentColor = DarkBg,
-                            badgeTag = "manager_announcements_badge"
-                        )
-                    }
-                    if (com.example.utils.FeatureFlags.ORDERS_ENABLED) {
-                        IconButton(
-                            onClick = { ErrorUtils.safeUiAction(context) { showBoardScreen = true } },
-                            modifier = Modifier.testTag("manager_board_button")
-                        ) {
-                            Icon(Icons.Default.Dashboard, contentDescription = "Pano", tint = TextSecondary)
-                        }
-                    }
-                    if (com.example.utils.FeatureFlags.ORDERS_ENABLED) {
-                        IconButton(
-                            onClick = { ErrorUtils.safeUiAction(context) { showStationsScreen = true } },
-                            modifier = Modifier.testTag("manager_stations_button")
-                        ) {
-                            Icon(Icons.Default.Kitchen, contentDescription = "İstasyonlar", tint = TextSecondary)
-                        }
-                    }
-                    if (com.example.utils.FeatureFlags.ORDERS_ENABLED) {
-                        IconButton(
-                            onClick = { ErrorUtils.safeUiAction(context) { showMenuScreen = true } },
-                            modifier = Modifier.testTag("manager_menu_button")
-                        ) {
-                            Icon(Icons.Default.RestaurantMenu, contentDescription = "Menü", tint = TextSecondary)
-                        }
-                    }
-                    IconButton(
-                        onClick = {
-                            ErrorUtils.safeUiAction(context) {
-                                showSettings = true
-                            }
-                        },
-                        modifier = Modifier.testTag("settings_button")
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = "Ayarlar", tint = TextSecondary)
-                    }
-                    IconButton(
-                        onClick = {
-                            ErrorUtils.safeUiAction(context) {
-                                showLocationDialog = true
-                            }
-                        },
-                        modifier = Modifier.testTag("manager_location_button")
-                    ) {
-                        Icon(Icons.Default.LocationOn, contentDescription = "Şube Konumu", tint = TextSecondary)
-                    }
-                    IconButton(
-                        onClick = { showLogoutDialog = true },
-                        modifier = Modifier.testTag("logout_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Çıkış Yap", tint = TextSecondary)
-                    }
+                    ManagerTopBarActions(
+                        ordersEnabled = com.example.utils.FeatureFlags.ORDERS_ENABLED,
+                        unreadCount = unreadManagementCount,
+                        onAnnouncements = { ErrorUtils.safeUiAction(context) { showAnnouncementsScreen = true } },
+                        onBoard = { ErrorUtils.safeUiAction(context) { showBoardScreen = true } },
+                        onStations = { showStationsScreen = true },
+                        onMenu = { showMenuScreen = true },
+                        onSettings = { showSettings = true },
+                        onLocation = { showLocationDialog = true },
+                        onLogout = { showLogoutDialog = true }
+                    )
                 }
             )
         },
@@ -368,6 +314,73 @@ fun ManagerMainScreen(
                     onDismiss = { viewModel.clearApprovedCallEvent() }
                 )
             }
+        }
+    }
+}
+
+
+/**
+ * Müdür üst çubuğu eylemleri: sabit Duyuru (+ yalnız [ordersEnabled] iken Pano) ve "⋮" taşma menüsü.
+ * Menü öğeleri 48dp, ikon + metin; Çıkış en altta, ayırıcının altında (onay çağıranda).
+ * Durumsuz: ViewModel gerektirmez, 1.3x yazı ölçeği testinde doğrudan çizilir.
+ */
+@Composable
+fun ManagerTopBarActions(
+    ordersEnabled: Boolean,
+    unreadCount: Int,
+    onAnnouncements: () -> Unit,
+    onBoard: () -> Unit,
+    onStations: () -> Unit,
+    onMenu: () -> Unit,
+    onSettings: () -> Unit,
+    onLocation: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    val context = LocalContext.current
+    IconButton(onClick = onAnnouncements, modifier = Modifier.testTag("manager_announcement_button")) {
+        AnnouncementsBellIcon(
+            unreadCount = unreadCount,
+            badgeColor = StatusAmber,
+            badgeContentColor = DarkBg,
+            badgeTag = "manager_announcements_badge"
+        )
+    }
+    if (ordersEnabled) {
+        IconButton(onClick = onBoard, modifier = Modifier.testTag("manager_board_button")) {
+            Icon(Icons.Default.Dashboard, contentDescription = "Pano", tint = TextSecondary)
+        }
+    }
+    var overflowOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { overflowOpen = true }, modifier = Modifier.testTag("manager_overflow_button")) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Diğer işlemler", tint = TextSecondary)
+        }
+        DropdownMenu(
+            expanded = overflowOpen,
+            onDismissRequest = { overflowOpen = false },
+            containerColor = DarkSurface
+        ) {
+            val item: @Composable (String, androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit) -> Unit = { label, icon, tag, action ->
+                DropdownMenuItem(
+                    text = { Text(label, style = MaterialTheme.typography.bodyLarge, color = TextPrimary) },
+                    leadingIcon = { Icon(icon, contentDescription = null, tint = TextSecondary) },
+                    onClick = { overflowOpen = false; ErrorUtils.safeUiAction(context) { action() } },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag(tag)
+                )
+            }
+            if (ordersEnabled) {
+                item("İstasyonlar", Icons.Default.Kitchen, "manager_stations_button", onStations)
+                item("Menü", Icons.Default.RestaurantMenu, "manager_menu_button", onMenu)
+            }
+            item("Ayarlar", Icons.Default.Settings, "settings_button", onSettings)
+            item("Şube Konumu", Icons.Default.LocationOn, "manager_location_button", onLocation)
+            HorizontalDivider(color = BorderColor)
+            DropdownMenuItem(
+                text = { Text("Çıkış Yap", style = MaterialTheme.typography.bodyLarge, color = StatusRedText) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = StatusRedText) },
+                onClick = { overflowOpen = false; onLogout() },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("logout_button")
+            )
         }
     }
 }

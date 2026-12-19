@@ -416,7 +416,7 @@ fun ManagerBoardScreen(viewModel: AppViewModel, branchId: String, onBack: () -> 
                     item { Text("Gecikmiş fiş yok", style = MaterialTheme.typography.bodyLarge, color = TextSecondary, modifier = Modifier.testTag("board_overdue_empty")) }
                 } else {
                     items(overdue, key = { "overdue_${it.id}" }) { t ->
-                        StationTicketCard(t, t.istasyon, now, readOnly = true, onAction = { _, _ -> }, showUrgency = true)
+                        StationTicketCard(t, t.istasyon, rememberUpdatedState(now), readOnly = true, onAction = { _, _ -> }, showUrgency = true)
                     }
                 }
                 item { Text("Onay bekleyen QR siparişleri (${board.pendingQr.size})", style = MaterialTheme.typography.titleMedium, color = TextPrimary) }

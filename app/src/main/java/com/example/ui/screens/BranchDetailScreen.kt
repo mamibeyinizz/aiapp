@@ -38,7 +38,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -116,6 +119,7 @@ fun BranchDetailScreen(
     var userKullaniciAdi by remember { mutableStateOf("") }
     var userSifre by remember { mutableStateOf("") }
     var userSifreVisible by remember { mutableStateOf(false) }
+    var userSaving by remember { mutableStateOf(false) }
     var userRol by remember { mutableStateOf("mudur") }
 
     // Branch Settings states
@@ -170,26 +174,11 @@ fun BranchDetailScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg),
                 actions = {
-                    if (showMenuButton) {
-                        TextButton(
-                            onClick = { ErrorUtils.safeUiAction(context) { showStationsScreen = true } },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("branch_stations_button")
-                        ) {
-                            Icon(Icons.Default.Kitchen, contentDescription = null, tint = BrandGold)
-                            Spacer(Modifier.width(6.dp))
-                            Text("İstasyonlar", color = BrandGold, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    if (showMenuButton) {
-                        TextButton(
-                            onClick = { ErrorUtils.safeUiAction(context) { showMenuScreen = true } },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("branch_menu_button")
-                        ) {
-                            Icon(Icons.Default.RestaurantMenu, contentDescription = null, tint = BrandGold)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Menü", color = BrandGold, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
+                    BranchDetailTopBarActions(
+                        showMenuButton = showMenuButton,
+                        onStations = { ErrorUtils.safeUiAction(context) { showStationsScreen = true } },
+                        onMenu = { ErrorUtils.safeUiAction(context) { showMenuScreen = true } }
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = {
@@ -322,12 +311,17 @@ fun BranchDetailScreen(
                                                 modifier = Modifier.size(48.dp)
                                             )
                                             Spacer(modifier = Modifier.height(8.dp))
-                                            Text("Bu filtreye uygun kullanıcı bulunamadı.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                                            Text(
+                                                if (branchUsers.isEmpty()) "Bu şubede henüz kullanıcı yok. Eklemek için + düğmesine dokunun."
+                                                else "Bu filtreye uygun kullanıcı bulunamadı.",
+                                                color = TextSecondary, style = MaterialTheme.typography.bodyMedium
+                                            )
                                         }
                                     }
                                 } else {
                                     LazyColumn(
                                         modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(bottom = 88.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         items(filteredUsers, key = { it.uid }) { u ->
@@ -393,7 +387,7 @@ fun BranchDetailScreen(
 
                                                     Spacer(modifier = Modifier.height(4.dp))
 
-                                                    // Second Row: @kullaniciadi • branch
+                                                    // Second Row: @kullaniciadi
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         modifier = Modifier.fillMaxWidth()
@@ -402,14 +396,6 @@ fun BranchDetailScreen(
                                                             text = "@${u.kullaniciAdi}",
                                                             color = TextSecondary,
                                                             style = MaterialTheme.typography.bodyMedium
-                                                        )
-                                                        Spacer(modifier = Modifier.width(8.dp))
-                                                        Text("•", color = TextSecondary.copy(alpha = 0.5f), style = MaterialTheme.typography.bodySmall)
-                                                        Spacer(modifier = Modifier.width(8.dp))
-                                                        Text(
-                                                            text = branch.ad,
-                                                            color = TextSecondary.copy(alpha = 0.8f),
-                                                            style = MaterialTheme.typography.bodySmall
                                                         )
                                                     }
 
@@ -426,18 +412,21 @@ fun BranchDetailScreen(
                                                         // Toggle Switch
                                                         Row(
                                                             verticalAlignment = Alignment.CenterVertically,
-                                                            modifier = Modifier.clickable { setUserActive(u, !u.aktif) }
+                                                            modifier = Modifier
+                                                                .heightIn(min = 48.dp)
+                                                                .toggleable(value = u.aktif, role = Role.Switch, onValueChange = { setUserActive(u, it) })
+                                                                .semantics { contentDescription = "${u.ad.ifEmpty { u.kullaniciAdi }} hesabı aktif" }
+                                                                .testTag("user_active_switch_${u.uid}")
                                                         ) {
                                                             Switch(
                                                                 checked = u.aktif,
-                                                                onCheckedChange = { newStatus -> setUserActive(u, newStatus) },
+                                                                onCheckedChange = null,
                                                                 colors = SwitchDefaults.colors(
                                                                     checkedThumbColor = BrandOffWhite,
                                                                     checkedTrackColor = StatusGreen,
                                                                     uncheckedThumbColor = TextSecondary,
                                                                     uncheckedTrackColor = DarkSurfaceSecondary
                                                                 ),
-                                                                modifier = Modifier.testTag("user_active_switch_${u.uid}")
                                                             )
                                                             Spacer(modifier = Modifier.width(4.dp))
                                                             Text(
@@ -564,6 +553,7 @@ fun BranchDetailScreen(
                                 } else {
                                     LazyColumn(
                                         modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(bottom = 88.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         items(branchAnnouncements, key = { it.id }) { a ->
@@ -711,7 +701,7 @@ fun BranchDetailScreen(
                                                 Text("Şube adı ve web slug bağlantısı", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                                             }
                                             IconButton(onClick = { showEditBranchDialog = true }) {
-                                                Icon(Icons.Default.Edit, contentDescription = "Düzenle", tint = BrandGoldLight)
+                                                Icon(Icons.Default.Edit, contentDescription = "Şube bilgilerini düzenle", tint = BrandGoldLight)
                                             }
                                         }
                                         Spacer(modifier = Modifier.height(10.dp))
@@ -761,7 +751,21 @@ fun BranchDetailScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .toggleable(
+                                                    value = branch.locationCheckEnabled, enabled = canEditLocation, role = Role.Switch,
+                                                    onValueChange = { newValue ->
+                                                        viewModel.updateBranchLocationCheck(
+                                                            branchId = branch.id,
+                                                            enabled = newValue,
+                                                            onSuccess = { Toast.makeText(context, if (newValue) "GPS kontrolü açıldı" else "GPS kontrolü kapatıldı", Toast.LENGTH_SHORT).show() },
+                                                            onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                                        )
+                                                    }
+                                                )
+                                                .semantics { contentDescription = "${branch.ad} GPS kısıtı" }
+                                                .testTag("detail_branch_location_switch")
                                                 .background(DarkBg.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                                .heightIn(min = 48.dp)
                                                 .padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
@@ -777,23 +781,13 @@ fun BranchDetailScreen(
                                             Switch(
                                                 checked = branch.locationCheckEnabled,
                                                 enabled = canEditLocation,
-                                                onCheckedChange = { newValue ->
-                                                    if (canEditLocation) {
-                                                        viewModel.updateBranchLocationCheck(
-                                                            branchId = branch.id,
-                                                            enabled = newValue,
-                                                            onSuccess = { Toast.makeText(context, if (newValue) "GPS kontrolü açıldı" else "GPS kontrolü kapatıldı", Toast.LENGTH_SHORT).show() },
-                                                            onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                                                        )
-                                                    }
-                                                },
+                                                onCheckedChange = null,
                                                 colors = SwitchDefaults.colors(
                                                     checkedThumbColor = BrandOffWhite,
                                                     checkedTrackColor = StatusGreen,
                                                     uncheckedThumbColor = TextSecondary,
                                                     uncheckedTrackColor = DarkSurfaceSecondary
                                                 ),
-                                                modifier = Modifier.testTag("detail_branch_location_switch")
                                             )
                                         }
 
@@ -908,6 +902,7 @@ fun BranchDetailScreen(
                                                             }
                                                         }
                                                     },
+                                                    enabled = !isLocatingGpsBranch,
                                                     colors = ButtonDefaults.outlinedButtonColors(containerColor = DarkSurfaceSecondary.copy(alpha = 0.35f)),
                                                     border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.4f)),
                                                     shape = RoundedCornerShape(10.dp),
@@ -938,7 +933,9 @@ fun BranchDetailScreen(
                                                     onValueChange = { radiusInput = it.filter { ch -> ch.isDigit() } },
                                                     label = { Text("Vardiya İzin Yarıçapı (m)") },
                                                     singleLine = true,
-                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                                                    isError = radiusProblem(radiusInput) != null,
+                                                    supportingText = radiusProblem(radiusInput)?.let { msg -> { Text(msg) } },
                                                     colors = OutlinedTextFieldDefaults.colors(
                                                         focusedBorderColor = BrandGold,
                                                         focusedLabelColor = BrandGoldLight,
@@ -949,7 +946,10 @@ fun BranchDetailScreen(
                                                 Button(
                                                     onClick = {
                                                         val rVal = radiusInput.toDoubleOrNull() ?: (branch.radius ?: 150.0)
-                                                        if (branch.lat != null && branch.lng != null) {
+                                                        val radiusMsg = radiusProblem(radiusInput)
+                                                        if (radiusMsg != null) {
+                                                            Toast.makeText(context, radiusMsg, Toast.LENGTH_SHORT).show()
+                                                        } else if (branch.lat != null && branch.lng != null) {
                                                             viewModel.updateBranchLocation(
                                                                 branchId = branch.id,
                                                                 lat = branch.lat,
@@ -1112,12 +1112,34 @@ fun BranchDetailScreen(
                                     border = BorderStroke(0.5.dp, BorderColor.copy(alpha = 0.35f))
                                 ) {
                                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                                        val setBranchActive: (Boolean) -> Unit = { newStatus ->
+                                            val apply = {
+                                                viewModel.updateBranchActiveStatus(
+                                                    branchId = branch.id,
+                                                    aktif = newStatus,
+                                                    onSuccess = {
+                                                        Toast.makeText(context, if (newStatus) "Şube aktif edildi" else "Şube pasife alındı", Toast.LENGTH_SHORT).show()
+                                                    },
+                                                    onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                                )
+                                            }
+                                            if (newStatus) apply() else pendingConfirm = PendingConfirm(
+                                                "Şube pasife alınsın mı?",
+                                                "${branch.ad} pasife alınınca personel çağrı alamaz ve işlemler durur. Tekrar aktif yapana kadar böyle kalır.",
+                                                "Pasife al", "branch_deactivate", apply
+                                            )
+                                        }
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .toggleable(value = branch.aktif, role = Role.Switch, onValueChange = setBranchActive)
+                                                .semantics { contentDescription = "${branch.ad} şubesi aktif" }
+                                                .testTag("branch_active_switch"),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f)) {
                                                 Text("Şube Durumu", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                                                 Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
@@ -1128,30 +1150,13 @@ fun BranchDetailScreen(
                                             }
                                             Switch(
                                                 checked = branch.aktif,
-                                                onCheckedChange = { newStatus ->
-                                                    val apply = {
-                                                        viewModel.updateBranchActiveStatus(
-                                                            branchId = branch.id,
-                                                            aktif = newStatus,
-                                                            onSuccess = {
-                                                                Toast.makeText(context, if (newStatus) "Şube aktif edildi" else "Şube pasife alındı", Toast.LENGTH_SHORT).show()
-                                                            },
-                                                            onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                                                        )
-                                                    }
-                                                    if (newStatus) apply() else pendingConfirm = PendingConfirm(
-                                                        "Şube pasife alınsın mı?",
-                                                        "${branch.ad} pasife alınınca personel çağrı alamaz ve işlemler durur. Tekrar aktif yapana kadar böyle kalır.",
-                                                        "Pasife al", "branch_deactivate", apply
-                                                    )
-                                                },
+                                                onCheckedChange = null,
                                                 colors = SwitchDefaults.colors(
                                                     checkedThumbColor = BrandOffWhite,
                                                     checkedTrackColor = StatusGreen,
                                                     uncheckedThumbColor = TextSecondary,
                                                     uncheckedTrackColor = DarkSurfaceSecondary
                                                 ),
-                                                modifier = Modifier.testTag("branch_active_switch")
                                             )
                                         }
                                     }
@@ -1359,6 +1364,8 @@ fun BranchDetailScreen(
                                 Toast.makeText(context, "Lütfen tüm alanları doldurun.", Toast.LENGTH_SHORT).show()
                                 return@safeUiAction
                             }
+                            if (userSaving) return@safeUiAction
+                            userSaving = true
                             viewModel.addUser(
                                 branchId = branchId,
                                 ad = name,
@@ -1366,19 +1373,22 @@ fun BranchDetailScreen(
                                 sifre = password,
                                 rol = effectiveRol,
                                 onSuccess = {
+                                    userSaving = false
                                     showAddUserDialog = false
                                     Toast.makeText(context, "Kullanıcı başarıyla oluşturuldu.", Toast.LENGTH_SHORT).show()
                                 },
                                 onError = {
+                                    userSaving = false
                                     Toast.makeText(context, it, Toast.LENGTH_LONG).show()
                                 }
                             )
                         }
                     },
+                    enabled = !userSaving,
                     colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
                     border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
                 ) {
-                    Text("Oluştur", style = MaterialTheme.typography.labelLarge)
+                    Text(if (userSaving) "Oluşturuluyor…" else "Oluştur", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {
@@ -1642,7 +1652,9 @@ fun SetBranchLocationDialog(
                         onValueChange = { radiusInput = it.filter { char -> char.isDigit() } },
                         label = { Text("Vardiya İzin Yarıçapı (Metre)") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                        isError = radiusProblem(radiusInput) != null,
+                        supportingText = radiusProblem(radiusInput)?.let { msg -> { Text(msg) } },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = BrandGold,
                             focusedLabelColor = BrandGoldLight,
@@ -1716,6 +1728,7 @@ fun SetBranchLocationDialog(
                                 }
                             }
                         },
+                        enabled = !isLocatingGpsManager,
                         colors = ButtonDefaults.outlinedButtonColors(containerColor = DarkSurfaceSecondary.copy(alpha = 0.35f)),
                         border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.4f)),
                         shape = RoundedCornerShape(8.dp),
@@ -1789,3 +1802,31 @@ fun SetBranchLocationDialog(
 private class PendingConfirm(
     val title: String, val message: String, val confirmLabel: String, val tag: String, val action: () -> Unit
 )
+
+
+/**
+ * Vardiya izin yarıçapı girdisi için kullanıcıya gösterilecek sorun; geçerliyse null.
+ * Boş / 0 / aşırı küçük (<20 m) değer GPS kısıtını fiilen kullanılamaz kılar, aşırı büyük (>5000 m) değer kısıtı anlamsızlaştırır.
+ */
+internal fun radiusProblem(input: String): String? {
+    val v = input.toIntOrNull() ?: return "Yarıçap girin (metre)."
+    return when {
+        v < 20 -> "En az 20 m olmalı."
+        v > 5000 -> "En fazla 5000 m olabilir."
+        else -> null
+    }
+}
+
+
+/** Şube detayı üst çubuğu eylemleri: yalnız simge (başlığı sıkıştırmaz), her biri 48dp ve contentDescription'lı. */
+@Composable
+fun BranchDetailTopBarActions(showMenuButton: Boolean, onStations: () -> Unit, onMenu: () -> Unit) {
+    if (showMenuButton) {
+        IconButton(onClick = onStations, modifier = Modifier.size(48.dp).testTag("branch_stations_button")) {
+            Icon(Icons.Default.Kitchen, contentDescription = "İstasyonlar", tint = BrandGold)
+        }
+        IconButton(onClick = onMenu, modifier = Modifier.size(48.dp).testTag("branch_menu_button")) {
+            Icon(Icons.Default.RestaurantMenu, contentDescription = "Menü", tint = BrandGold)
+        }
+    }
+}

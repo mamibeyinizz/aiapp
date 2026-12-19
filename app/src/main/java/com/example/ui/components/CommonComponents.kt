@@ -401,7 +401,7 @@ fun ProfileMenuRow(
         Box(
             modifier = Modifier
                 .size(38.dp)
-                .background(if (titleColor == StatusRed) StatusRed.copy(alpha = 0.12f) else BrandGreenHover, RoundedCornerShape(10.dp)),
+                .background(if (titleColor == StatusRedText) StatusRed.copy(alpha = 0.12f) else BrandGreenHover, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))

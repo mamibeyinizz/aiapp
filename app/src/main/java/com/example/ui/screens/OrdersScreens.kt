@@ -535,9 +535,15 @@ fun MenuScreen(viewModel: AppViewModel, branchId: String, onBack: () -> Unit, mo
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             error?.let { InlineError(it) }
-            menu.error?.takeIf { menu.branchId == branchId }?.let { InlineError(it) }
+            val menuError = menu.error?.takeIf { menu.branchId == branchId }
+            menuError?.let { InlineError(it) }
             when {
                 menu.loading && items.isEmpty() -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(color = BrandGold) }
+                // Hata varken "menü boş" denmez (yanlış bilgi): yalnızca hata + tekrar dene.
+                items.isEmpty() && menuError != null -> TextButton(
+                    onClick = { viewModel.loadMenu(branchId, force = true) },
+                    modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp).testTag("menu_retry")
+                ) { Text("Tekrar dene") }
                 items.isEmpty() -> EmptyState(MENU_EMPTY_MESSAGE)
                 else -> LazyColumn(
                     contentPadding = PaddingValues(16.dp),
@@ -580,9 +586,14 @@ fun StationMenuPanel(viewModel: AppViewModel, branchId: String, istasyon: String
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("station_menu_search")
         )
         error?.let { InlineError(it) }
-        menu.error?.takeIf { menu.branchId == branchId }?.let { InlineError(it) }
+        val panelError = menu.error?.takeIf { menu.branchId == branchId }
+        panelError?.let { InlineError(it) }
         when {
             menu.loading && all.isEmpty() -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(color = BrandGold) }
+            items.isEmpty() && all.isEmpty() && panelError != null -> TextButton(
+                onClick = { viewModel.loadMenu(branchId, force = true) },
+                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp).testTag("station_menu_retry")
+            ) { Text("Tekrar dene") }
             items.isEmpty() -> EmptyState(if (all.isEmpty()) MENU_EMPTY_MESSAGE else "Eşleşen ürün yok.")
             else -> LazyColumn(
                 contentPadding = PaddingValues(16.dp),
