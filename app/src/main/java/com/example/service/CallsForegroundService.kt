@@ -23,6 +23,8 @@ class CallsForegroundService : Service() {
     private var directAnnouncementListenerRegistration: ListenerRegistration? = null
     private val serviceStartTime = System.currentTimeMillis()
     private val activeNotifications = mutableSetOf<String>()
+    /** Bekleyen çağrı kimlikleri (yeni olsun olmasın): hiç kalmayınca çalan çağrı sesi durdurulur. */
+    private val pendingCallIds = mutableSetOf<String>()
 
     override fun onCreate() {
         super.onCreate()
@@ -111,6 +113,9 @@ class CallsForegroundService : Service() {
                         false
                     }
 
+                    if (dc.type != DocumentChange.Type.REMOVED && CallStatus.isPending(durum)) pendingCallIds.add(callId)
+                    else pendingCallIds.remove(callId)
+
                     when (dc.type) {
                         DocumentChange.Type.ADDED -> {
                             if (CallStatus.isPending(durum) && isNew) {
@@ -132,6 +137,8 @@ class CallsForegroundService : Service() {
                         }
                     }
                 }
+                // Çağrı onaylandı/iptal edildi (bu cihazdan veya başka cihazdan): bekleyen kalmadıysa ses dursun.
+                SoundSettingsManager.onPendingCallsChanged(pendingCallIds.size)
             }
 
         // Listen for announcements in real-time
@@ -277,6 +284,11 @@ class CallsForegroundService : Service() {
             .setSound(null)
             .setVibrate(longArrayOf(0L))
             .setAutoCancel(true)
+            // Bildirim kaydırılıp kapatılınca çalan çağrı sesi de susar.
+            .setDeleteIntent(PendingIntent.getBroadcast(
+                this, callId.hashCode(), Intent(this, CallSoundStopReceiver::class.java).setPackage(packageName),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            ))
             .build()
 
         notificationManager.notify(callId.hashCode(), notification)
@@ -370,6 +382,7 @@ class CallsForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        SoundSettingsManager.stopActiveSound()
         listenerRegistration?.remove()
         announcementListenerRegistration?.remove()
         directAnnouncementListenerRegistration?.remove()

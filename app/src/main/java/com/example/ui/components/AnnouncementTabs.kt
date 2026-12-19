@@ -72,7 +72,7 @@ fun AnnouncementSourceTabs(
                     Text(
                         text = tab.title,
                         color = if (selected) BrandOffWhite else TextSecondary,
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelLarge
                     )
                 }
             }

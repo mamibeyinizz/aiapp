@@ -216,17 +216,6 @@ fun WaiterMainScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    if (isSelected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(16.dp)
-                                                .height(2.dp)
-                                                .background(BrandGold, RoundedCornerShape(1.dp))
-                                        )
-                                    } else {
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                    }
-
                                     // Okunmamış sayısı burada gösterilmez (yalnızca üst megafon + Profilim > Duyurular).
                                     Icon(icon, contentDescription = label)
                                 }
@@ -236,7 +225,7 @@ fun WaiterMainScreen(
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = BrandOffWhite,
                                 selectedTextColor = BrandOffWhite,
-                                indicatorColor = Color.Transparent,
+                                indicatorColor = BrandGold.copy(alpha = 0.28f),
                                 unselectedIconColor = TextSecondary,
                                 unselectedTextColor = TextSecondary
                             ),
@@ -658,6 +647,15 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
         )
     }
 
+    // Uzun vardiya: >=12 sa amber, >=16 sa kırmızı (mola sırasında yalnızca mola rengi kalır).
+    val shiftSeverity = if (isShiftOpen && !isBreak) ShiftDateTimeUtils.shiftSeverity(activeShift?.baslangic, currentTime)
+        else ShiftDateTimeUtils.ShiftSeverity.NORMAL
+    val severityColor = when (shiftSeverity) {
+        ShiftDateTimeUtils.ShiftSeverity.VERY_LONG -> StatusRedText
+        ShiftDateTimeUtils.ShiftSeverity.LONG -> StatusAmber
+        ShiftDateTimeUtils.ShiftSeverity.NORMAL -> null
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -669,7 +667,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
         Card(
             modifier = Modifier.fillMaxWidth().testTag("waiter_shift_hero_card"),
             colors = CardDefaults.cardColors(containerColor = DarkSurface),
-            border = BorderStroke(1.dp, if (isShiftOpen) (if (isBreak) StatusAmber.copy(alpha = 0.4f) else StatusGreen.copy(alpha = 0.4f)) else BorderColor),
+            border = BorderStroke(1.dp, severityColor?.copy(alpha = 0.7f) ?: if (isShiftOpen) (if (isBreak) StatusAmber.copy(alpha = 0.4f) else StatusGreen.copy(alpha = 0.4f)) else BorderColor),
             shape = RoundedCornerShape(14.dp)
         ) {
             Column(
@@ -747,7 +745,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("Geçen Süre", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                            Text(elapsedStr.ifEmpty { "0 saniye" }, color = BrandGoldLight, style = MaterialTheme.typography.titleLarge)
+                            Text(elapsedStr.ifEmpty { "0 saniye" }, color = severityColor ?: BrandGoldLight, style = MaterialTheme.typography.titleLarge)
                         }
                     }
                     when (val d = liveDuration) {
@@ -759,7 +757,14 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(d.message, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
                         }
-                        is ShiftDateTimeUtils.LiveShiftDuration.Duration -> Unit
+                        is ShiftDateTimeUtils.LiveShiftDuration.Duration -> if (severityColor != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                ShiftDateTimeUtils.LONG_SHIFT_MESSAGE, color = severityColor,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.testTag("shift_long_warning")
+                            )
+                        }
                     }
                 } else {
                     Text(
@@ -893,7 +898,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             color = TextPrimary,
                             style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "${activeShiftBreaks.size} mola",
+                            text = ShiftDateTimeUtils.breakCountLabel(activeShiftBreaks.map { it.baslangic to it.bitis }),
                             color = TextSecondary,
                             style = MaterialTheme.typography.bodyMedium
                         )

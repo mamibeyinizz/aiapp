@@ -55,6 +55,10 @@
         </service>
 
         <receiver
+            android:name="com.example.service.CallSoundStopReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="com.example.service.BootReceiver"
             android:exported="false">
             <intent-filter>

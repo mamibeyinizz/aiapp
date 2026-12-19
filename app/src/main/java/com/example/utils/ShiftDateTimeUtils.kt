@@ -245,12 +245,58 @@ object ShiftDateTimeUtils {
         val startStr = fmt.format(start.toDate())
         if (end != null) {
             val endStr = fmt.format(end.toDate())
-            return BreakRowText("$startStr – $endStr (${formatDurationDetailed(end.toDate().time - start.toDate().time)})")
+            val ms = end.toDate().time - start.toDate().time
+            // 60 sn'den kısa mola (yanlışlıkla dokunma): "5 saniye" yerine "1 dk'dan kısa".
+            val dur = if (ms in 0 until SHORT_BREAK_LABEL_MS) SHORT_BREAK_LABEL else formatDurationDetailed(ms)
+            return BreakRowText("$startStr – $endStr ($dur)")
         }
         val live = (nowMs - start.toDate().time).coerceAtLeast(0L)
         val base = "$startStr – Devam ediyor (${formatDurationDetailed(live)})"
         // Süren mola eşiği aştıysa aynı uyarı (tamamlanmış molalar uyarı almaz).
         return if (isLongBreak(live)) BreakRowText("$base · uzun mola", warning = true) else BreakRowText(base)
+    }
+
+    /** Mola Geçmişi: bundan kısa tamamlanmış mola "anlamlı" sayılmaz (sayıya girmez, satırda "1 dk'dan kısa"). */
+    const val SHORT_BREAK_LABEL_MS = 60_000L
+    const val SHORT_BREAK_LABEL = "1 dk'dan kısa"
+
+    /** Devam eden mola her zaman anlamlıdır; tamamlanmışsa süre >= 60 sn. Başlangıç yoksa sayılmaz. */
+    fun isMeaningfulBreak(start: Timestamp?, end: Timestamp?): Boolean {
+        if (start == null) return false
+        if (end == null) return true
+        return end.toDate().time - start.toDate().time >= SHORT_BREAK_LABEL_MS
+    }
+
+    /** Liste başlığındaki sayı: yalnızca anlamlı molalar ("2 mola" yerine). Hiç anlamlı yoksa "mola yok". */
+    fun breakCountLabel(breaks: List<Pair<Timestamp?, Timestamp?>>): String {
+        val n = breaks.count { isMeaningfulBreak(it.first, it.second) }
+        return if (n == 0) "mola yok" else "$n mola"
+    }
+
+    // ---- Uzun vardiya uyarısı ----
+    const val LONG_SHIFT_MS = 12 * 3600 * 1000L
+    const val VERY_LONG_SHIFT_MS = 16 * 3600 * 1000L
+    const val LONG_SHIFT_MESSAGE = "Vardiya 12 saatten uzun süredir açık — kapatmayı unuttunuz mu?"
+
+    /** NORMAL < 12 sa; LONG >= 12 sa (amber); VERY_LONG >= 16 sa (kırmızı). Başlangıç yok/ileride → NORMAL. */
+    enum class ShiftSeverity { NORMAL, LONG, VERY_LONG }
+
+    fun shiftSeverity(start: Timestamp?, nowMs: Long): ShiftSeverity {
+        val diff = nowMs - (start?.toDate()?.time ?: return ShiftSeverity.NORMAL)
+        return when {
+            diff >= VERY_LONG_SHIFT_MS -> ShiftSeverity.VERY_LONG
+            diff >= LONG_SHIFT_MS -> ShiftSeverity.LONG
+            else -> ShiftSeverity.NORMAL
+        }
+    }
+
+    /**
+     * Başlıktaki geçen süre: saniyesiz ("21 sa 23 dk", "1 sa", "5 dk"); saniye yalnızca ilk 1 dakikada ("23 saniye").
+     */
+    fun formatElapsedHeader(ms: Long): String {
+        val t = ms.coerceAtLeast(0L)
+        if (t < 60_000L) return "${t / 1000L} saniye"
+        return formatMinutesShort(t)
     }
 
     /** "Veri eksik" yerine iki ayrı durum: çok uzun açık vardiya / okunamayan başlangıç. */
@@ -260,7 +306,7 @@ object ShiftDateTimeUtils {
         return when {
             diffMs < 0 -> LiveShiftDuration.Unreadable()
             diffMs > MAX_VALID_SHIFT_DURATION_MS -> LiveShiftDuration.TooLong()
-            else -> LiveShiftDuration.Duration(formatDurationDetailed(diffMs))
+            else -> LiveShiftDuration.Duration(formatElapsedHeader(diffMs))
         }
     }
 
@@ -287,7 +333,10 @@ object ShiftDateTimeUtils {
                 val long = if (isBreak) longBreakLabel(start, currentMs) else null
                 // Çağrılar satırında süre dakika çözünürlüğünde ("4 dk", "1 sa 12 dk"); saniye yok.
                 if (long != null) ShiftCardLabel(long, warning = true)
-                else ShiftCardLabel("$prefix · ${formatMinutesShort(currentMs - start!!.toDate().time)}")
+                else ShiftCardLabel(
+                    "$prefix · ${formatMinutesShort(currentMs - start!!.toDate().time)}",
+                    warning = !isBreak && shiftSeverity(start, currentMs) != ShiftSeverity.NORMAL
+                )
             }
             is LiveShiftDuration.TooLong ->
                 if (isBreak) ShiftCardLabel(prefix) else ShiftCardLabel("$prefix · 30+ saat, bitirin", warning = true)

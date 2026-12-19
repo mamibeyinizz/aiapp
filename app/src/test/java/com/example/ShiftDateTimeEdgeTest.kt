@@ -101,7 +101,7 @@ class ShiftDateTimeEdgeTest {
     }
 
     @Test fun canliSure_29Saat_sureGosterir() {
-        assertEquals(ShiftDateTimeUtils.LiveShiftDuration.Duration("29 saat"), live(29.0))
+        assertEquals(ShiftDateTimeUtils.LiveShiftDuration.Duration("29 sa"), live(29.0))
     }
 
     @Test fun canliSure_31Saat_uyariMetni() {

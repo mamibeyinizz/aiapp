@@ -478,6 +478,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun logout() {
         if (logoutJob?.isActive == true) return
+        com.example.utils.SoundSettingsManager.stopActiveSound()
         stopForegroundService()
         shiftListenerRegistration?.remove()
         shiftListenerRegistration = null
@@ -553,6 +554,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopForegroundService() {
+        com.example.utils.SoundSettingsManager.stopActiveSound()
         try {
             val serviceIntent = Intent(context, CallsForegroundService::class.java)
             context.stopService(serviceIntent)
@@ -736,6 +738,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     .sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
 
                 _calls.value = list
+                // Başka cihazdan onay/iptal dahil: bekleyen çağrı kalmadıysa çalan çağrı sesi durur.
+                com.example.utils.SoundSettingsManager.onPendingCallsChanged(list.count { CallStatus.isPending(it.durum) })
 
                 // Check for state transitions (bekliyor -> onaylandi)
                 for (dc in snapshots.documentChanges) {
@@ -2470,6 +2474,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // Call approval operations (Manager & Waiter)
+    /** Onay/iptal sonrası: işlenen çağrı dışında bekleyen kalmadıysa çalan çağrı sesi durdurulur. */
+    private fun stopCallSoundIfNonePending(handledCallId: String) {
+        com.example.utils.SoundSettingsManager.onPendingCallsChanged(
+            _calls.value.count { it.id != handledCallId && CallStatus.isPending(it.durum) }
+        )
+    }
+
     fun approveCall(callId: String, onSuccess: () -> Unit = {}, onError: (String) -> Unit = {}) {
         val uid = auth.currentUser?.uid ?: ""
         val ad = _userAd.value
@@ -2483,6 +2494,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
         db.collection("calls").document(callId).update(updateData)
             .addOnSuccessListener {
+                stopCallSoundIfNonePending(callId)
                 onSuccess()
             }
             .addOnFailureListener { e ->
@@ -2504,6 +2516,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
         db.collection("calls").document(callId).update(updateData)
             .addOnSuccessListener {
+                stopCallSoundIfNonePending(callId)
                 onSuccess()
             }
             .addOnFailureListener { e ->

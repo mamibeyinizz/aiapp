@@ -635,7 +635,7 @@ fun FilterTabButton(
         SelectedCheck(isSelected, gap = 6.dp)
         Text(
             text = title,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

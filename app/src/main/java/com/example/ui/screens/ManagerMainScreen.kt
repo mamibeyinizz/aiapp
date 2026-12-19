@@ -277,7 +277,7 @@ fun ManagerMainScreen(
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = BrandOffWhite,
                                 selectedTextColor = BrandOffWhite,
-                                indicatorColor = Color.Transparent,
+                                indicatorColor = BrandGold.copy(alpha = 0.28f),
                                 unselectedIconColor = TextSecondary,
                                 unselectedTextColor = TextSecondary
                             ),

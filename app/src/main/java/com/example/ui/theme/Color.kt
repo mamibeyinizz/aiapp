@@ -35,6 +35,10 @@ val StatusGreen = Color(0xFF349B64) // Calm organic sage-emerald for success / a
 val StatusRed = Color(0xFFB84A4A) // Restrained terracotta-crimson for destructive actions only
 val StatusAmber = Color(0xFFC8923C) // Warm muted amber for break/mola state
 
+// Metin için AA (>=4.5:1, DarkSurface/DarkBg üzerinde) okunur tonlar; dolgu/kenarlık için StatusGreen/StatusRed kalır.
+val StatusGreenText = Color(0xFF4FBF80)
+val StatusRedText = Color(0xFFE57F7F)
+
 val ErrorColor = StatusRed
 val BrandBorderSubtle = Color(0xFF243D32) // Low-contrast deep forest border (organic & calm)
 val BorderColor = BrandBorderSubtle

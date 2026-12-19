@@ -2,6 +2,7 @@ package com.example.ui
 
 import com.example.utils.CallStatus
 import com.example.utils.FormatUtils
+import com.example.utils.RelativeTime
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -191,7 +192,14 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                 }
             }
         } else {
-            val dateTimeFormat = remember { java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.forLanguageTag("tr")) }
+            // Göreli zaman: dakikada bir yenilenir (liste yeniden çizimini gereksiz tetiklemez).
+            var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    kotlinx.coroutines.delay(60_000L)
+                    nowMs = System.currentTimeMillis()
+                }
+            }
 
             LazyColumn(
                 state = historyListState,
@@ -211,7 +219,7 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                     } else {
                         call.onaylandiAt?.toDate() ?: call.createdAt?.toDate()
                     }
-                    val tarihSaatStr = if (islemTarihi != null) dateTimeFormat.format(islemTarihi) else "-"
+                    val tarihSaatStr = if (islemTarihi != null) RelativeTime.format(islemTarihi.time, nowMs) else "-"
                     val personName = if (isCancelled) {
                         call.iptalEdenAd.ifEmpty { "Personel" }
                     } else {
@@ -219,26 +227,18 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                     }
 
                     val iconVector = when {
-                        isCancelled -> Icons.Default.Cancel
                         isSiparis -> Icons.Default.Restaurant
                         isHesap -> Icons.AutoMirrored.Filled.ReceiptLong
                         else -> Icons.Default.Notifications
                     }
-
-                    val iconBg = when {
-                        isCancelled -> StatusRed.copy(alpha = 0.15f)
-                        isSiparis -> StatusGreen.copy(alpha = 0.15f)
-                        else -> StatusTeal.copy(alpha = 0.15f)
+                    val typeColor = when {
+                        isSiparis -> StatusGreenText
+                        isHesap -> StatusAmber
+                        else -> BrandGoldLight
                     }
-
-                    val iconTint = when {
-                        isCancelled -> StatusRed
-                        isSiparis -> StatusGreen
-                        else -> StatusTeal
-                    }
-
+                    val iconBg = typeColor.copy(alpha = 0.15f)
+                    val iconTint = typeColor
                     val tipStr = when {
-                        isCancelled -> "İptal"
                         isSiparis -> "Sipariş (${call.items.size} ürün)"
                         isHesap -> "Hesap"
                         else -> "Garson"
@@ -287,28 +287,34 @@ fun CallHistoryTab(viewModel: AppViewModel) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = FormatUtils.formatMasaTitle(call.masaNo),
-                                            color = TextPrimary,
+                                            text = tipStr,
+                                            color = typeColor,
                                             style = MaterialTheme.typography.titleMedium)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .background(iconBg, RoundedCornerShape(4.dp))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = tipStr,
-                                                color = iconTint,
-                                                style = MaterialTheme.typography.labelMedium)
+                                        if (isCancelled) {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .background(StatusRed.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = "İptal",
+                                                    color = StatusRedText,
+                                                    style = MaterialTheme.typography.labelMedium)
+                                            }
                                         }
                                     }
+                                    Text(
+                                        text = FormatUtils.formatMasaTitle(call.masaNo),
+                                        color = TextPrimary,
+                                        style = MaterialTheme.typography.bodyMedium)
 
                                     Spacer(modifier = Modifier.height(4.dp))
 
                                     if (isCancelled) {
                                         Text(
                                             text = "$personName iptal etti — $tarihSaatStr",
-                                            color = StatusRed,
+                                            color = StatusRedText,
                                             style = MaterialTheme.typography.bodySmall)
                                         if (call.iptalNedeni.isNotEmpty()) {
                                             Spacer(modifier = Modifier.height(2.dp))
