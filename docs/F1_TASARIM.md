@@ -37,17 +37,7 @@ Etiketler: **[Kesin]** kodla/emülatörle doğrulandı · **[Muhtemel]** güçl�
 
 **Sipariş** ek alanlar: `masaId` (tables doc id), `masaAd` (gösterim; `tables.masaNo` kopyası). Önceki `masa` alanının yerini alır.
 
-**F7 — kapanış alanları (yalnızca tasarım; kural ve kod YOK):**
-
-| Alan | Tip | Not |
-|---|---|---|
-| durum | string | `acik` → `kapandi` (F7'de kural eklenecek; şimdilik `acik → iptal` var) |
-| odendiAt | timestamp | `request.time` |
-| odemeAlanUid / odemeAlanAd | string | "hesap ödendi" diyen garson (yalnızca garson; müdür/admin de olabilir mi → F7 sorusu) |
-| odemeYontemi | string? | `nakit` \| `kart` \| ... (çağrılardaki `odemeYontemi` ile aynı küme) |
-| toplam | int (kuruş) | `createOrder`/kapanış fonksiyonu fişlerdeki `adet × fiyat` toplamından hesaplar; istemci yazmaz |
-
-F7'de kapanışın da fonksiyonla (`closeOrder`) yapılması önerilir (toplam sunucuda hesaplanır, tüm fişler `teslim`/`iptal` değilse uyarı).
+**F7 — kapanış alanları:** bu ilk taslak (`odemeYontemi` tek alanı, `closeOrder`) GEÇERSİZ. Uygulanan biçim için aşağıdaki "F6 + F7" bölümüne bakın: `closeTable` callable, `odemeler: [{yontem, tutarKurus}]` dizisi (tek alan `odemeYontemi` yazılmaz), `toplamKurus`, `odendiAt`, `odemeAlanUid/Ad`.
 
 ### K.2 `createOrder` (F2) fonksiyon sözleşmesi — **ESKİ, F2.2 geçerlidir**
 
