@@ -49,6 +49,7 @@ fun ManagerMainScreen(
     var showAnnouncementsScreen by remember { mutableStateOf(false) }
     var showMenuScreen by remember { mutableStateOf(false) }
     var showStationsScreen by remember { mutableStateOf(false) }
+    var showBoardScreen by remember { mutableStateOf(false) }
     val approvedCallInfo by viewModel.approvedCallEvent.collectAsStateWithLifecycle()
     val userBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
@@ -75,6 +76,17 @@ fun ManagerMainScreen(
             showSettings = false
         }
         SettingsScreen(onBackClick = { showSettings = false }, modifier = modifier)
+        return
+    }
+
+    // F4: müdür panosu (sayaçlar, gecikmiş fişler, onay bekleyen QR, masalar); istasyonlara geçiş içinden.
+    if (showBoardScreen && com.example.utils.FeatureFlags.ORDERS_ENABLED) {
+        ManagerBoardScreen(
+            viewModel = viewModel, branchId = userBranchId,
+            onBack = { showBoardScreen = false },
+            onOpenStations = { showBoardScreen = false; showStationsScreen = true },
+            modifier = modifier
+        )
         return
     }
 
@@ -166,6 +178,14 @@ fun ManagerMainScreen(
                             badgeContentColor = DarkBg,
                             badgeTag = "manager_announcements_badge"
                         )
+                    }
+                    if (com.example.utils.FeatureFlags.ORDERS_ENABLED) {
+                        IconButton(
+                            onClick = { ErrorUtils.safeUiAction(context) { showBoardScreen = true } },
+                            modifier = Modifier.testTag("manager_board_button")
+                        ) {
+                            Icon(Icons.Default.Dashboard, contentDescription = "Pano", tint = TextSecondary)
+                        }
                     }
                     if (com.example.utils.FeatureFlags.ORDERS_ENABLED) {
                         IconButton(

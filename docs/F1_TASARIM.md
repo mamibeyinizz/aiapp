@@ -795,3 +795,35 @@ Masa bazlı garson görünümü (masadaki tüm fişler/QR dahil) F4'te; F5a yaln
 - Çağrıda `onaylayanUid` WP kullanıcı kimliği tipinde olabilir; metne çevrilir. Boşsa fiş `olusturanUid` boş kalır ve garsonun listesinde görünmez, istasyonda görünür.
 - Emülatör testleri tetikleyici çekirdeğini doğrudan çağırır; gerçek `onDocumentUpdated` dağıtımı doğrulanamadı.
 - `firestore.rules` (gerçek) hâlâ F1 kuralları değil; QR akışı F1 taslağının dağıtımına bağlı.
+
+---
+
+## F4 — Komi ekranı, teslim, masa görünümü, müdür panosu (uygulandı; deploy YOK; `ORDERS_ENABLED` arkasında)
+
+### Okuma yolu: şube geneli TEK fiş dinleyicisi
+`tickets where branchId==b, durum in [yeni, hazirlaniyor, hazir], createdAt >= şimdi−12 sa, orderBy createdAt desc, limit 200`. Komi, masa görünümü ve pano aynı akışı kullanır (`AppViewModel.openBranchTickets`); ekran yalnızca ön plandayken açık (ON_START/ON_STOP), 15 dk'da bir pencere sınırı yenilenir. Liste 200'e ulaşırsa ekranda "Liste kısaldı" uyarısı çıkar. **`olusturanUid`'e bakılmaz**: WP panelinden onaylanan QR fişleri (olusturanUid = WP numarası) masa görünümünde ve komide görünür. İndeks: `tickets (branchId, durum, createdAt desc)`.
+
+### A) Komi ("Ekranım")
+Şubenin `hazir` fişleri (iki istasyon), `hazirAt` artan (en eski üstte), masa büyük, QR rozeti, müşteri notu, uyarılı kalem. **"Teslim edildi"** (≥56dp): `{durum:'teslim', teslimAt, teslimEdenUid, teslimEdenAd}` — taslak kural alanlarıyla birebir (kural F1'de vardı; F4'te yalnız test eklendi). Yeni hazır fişte tek ses + "N fiş hazır": `ReadyTicketDetector`, kalıcı taban `lastSeenHazirAt_{şube}_komi_{uid}` (garsonun tabanıyla çakışmaz). Garson ve müdür de masa görünümünden teslim edebilir.
+
+### Teslimi geri al (karar)
+Kural: `teslim → hazir`, yalnızca `resource.teslimEdenUid == auth.uid`, `request.time < teslimAt + 60 sn`, `changedKeys ⊂ [durum, teslimGeriAlmaAt, teslimGeriAlanUid]`, `teslimGeriAlmaAt == request.time`, `teslimGeriAlanUid == auth.uid`. Başkasının teslimini müdür/admin de geri alamaz. Arayüz: teslimden sonra 5 sn "Geri al" snackbar'ı. Geri alınan fiş `hazir`'a eski `hazirAt` ile döner (komi sırası ve 5/10 dk sayacı özgün hazır zamanından sürer; ses tabanı geçildiği için yeniden ses çalmaz).
+
+### B) Masa görünümü (garson "Siparişler → Masalar", müdür panosu)
+Masa başına açık fişler: yeni/hazırlanıyor/hazır sayıları, en eski bekleme, QR rozeti; masa açılınca fişler ve hazırda "Teslim edildi". Sıra: hazır fişi olan masalar, sonra en uzun bekleyen. Dinleyici yalnızca bölüm görünürken.
+
+### C) Müdür panosu (üst çubukta "Pano")
+İki istasyon sayaçları + "Gecikti" sayısı; dikkat/gecikmiş fişler (mevcut `StationTicketCard`, salt okunur + aciliyet rengi); **onay bekleyen QR siparişleri** (yalnızca gösterim: `orders where branchId==b, durum=='onay_bekliyor', createdAt >= şimdi−12 sa, limit 50`; müdür bunu kurallarda okuyabilir, iptal/onay yapamaz; onay garson çağrısındadır); masa özeti. İndeks: `orders (branchId, durum, createdAt desc)`. İstasyon seçiciye geçiş korunur.
+
+### Eşikler
+Yeni/hazırlanıyor: F3 (mutfak 10/20 dk, bar 3/6 dk, oluşturulmadan beri). **Hazır (teslim bekleme): 5 dk dikkat, 10 dk acil**, `hazirAt`'tan beri (`StationUrgency.HAZIR_*`). "Dikkat/gecikmiş" listesi dikkat eşiği ve üstünü içerir.
+
+### Okuma maliyeti (tahmin; konsoldan ölçülmedi)
+Dinleyici açılışı ≈ aktif fiş sayısı (tipik 20–60). Her durum geçişi, dinleyen cihaz başına 1 okuma; sonuç kümesinden çıkan (teslim/iptal) fiş için ek okuma varsayılmıyor. Örnek: 150 fiş/gün × 3 geçiş × 8 dinleyen cihaz ≈ 3.600 okuma/gün + ön plana dönüşlerde yeniden kurulumlar (açılış başına ≈ aktif fiş sayısı). Pano ek olarak onay bekleyen QR sorgusunu (genelde 0–5 belge) açar. 15 dk'lık pencere yenilemesi her ekranda açılış maliyetini bir kez daha öder (≈ 4 × aktif fiş/sa).
+
+### Bilinen sınırlar
+- WP numaralı `olusturanUid`'li fişlerde garsonun "Siparişlerim" hazır sesi çalmaz (o dinleyici `olusturanUid == uid`); bu fişlerin sesi komi ekranında, görünürlüğü masa görünümünde.
+- 12 saatten eski takılı (teslim/iptal edilmemiş) fişler masa/komi/pano listesinden düşer; temizlik F7 (sipariş kapatma).
+- Onay bekleyen QR siparişi 12 saatten eskiyse panoda görünmez (yalnız gösterim; otomatik temizlik yok).
+- Teslimi geri alma yalnızca 60 sn ve yalnızca teslim eden içindir; çevrimdışı/gecikmeli yazmada sunucu saati penceresi aşılırsa reddedilir (yarış mesajı gösterilir).
+- Gerçek `firestore.rules` F1 kurallarını içermiyor; F4 taslağın dağıtımına bağlı (deploy yasak, yapılmadı). Cihazda davranış (ses, snackbar, kaydırma) doğrulanamadı.

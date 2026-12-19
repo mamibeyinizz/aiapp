@@ -11,6 +11,16 @@ object StationUrgency {
         "bar" to (3 * MIN to 6 * MIN),
     )
 
+    /** F4: "hazır" fişin teslim bekleme eşikleri (dikkat 5 dk, acil 10 dk); iki istasyon için aynı. */
+    const val HAZIR_ATTENTION_MS = 5 * MIN
+    const val HAZIR_URGENT_MS = 10 * MIN
+
+    fun hazirLevel(waitMs: Long): UrgencyLevel = when {
+        waitMs >= HAZIR_URGENT_MS -> UrgencyLevel.URGENT
+        waitMs >= HAZIR_ATTENTION_MS -> UrgencyLevel.ATTENTION
+        else -> UrgencyLevel.NORMAL
+    }
+
     fun thresholds(istasyon: String): Pair<Long, Long> = THRESHOLDS[istasyon] ?: THRESHOLDS.getValue("mutfak")
 
     fun level(istasyon: String, waitMs: Long): UrgencyLevel {
@@ -61,6 +71,16 @@ object StationActions {
 
     fun geriAlFields(ts: Any, uid: String): Map<String, Any> = mapOf(
         "durum" to TicketStatus.HAZIRLANIYOR, "geriAlmaAt" to ts, "geriAlanUid" to uid
+    )
+
+    /** F4: hazir → teslim (kural alanlarıyla BİREBİR). */
+    fun teslimFields(ts: Any, uid: String, ad: String): Map<String, Any> = mapOf(
+        "durum" to TicketStatus.TESLIM, "teslimAt" to ts, "teslimEdenUid" to uid, "teslimEdenAd" to ad
+    )
+
+    /** F4: teslim → hazir (teslim eden, 60 sn). */
+    fun teslimGeriAlFields(ts: Any, uid: String): Map<String, Any> = mapOf(
+        "durum" to TicketStatus.HAZIR, "teslimGeriAlmaAt" to ts, "teslimGeriAlanUid" to uid
     )
 
     const val UNDO_VISIBLE_MS = 5_000L

@@ -395,7 +395,7 @@ service cloud.firestore {
     // ticketId = orderId + '_' + istasyon (createOrder üretir). İstemci OLUŞTURAMAZ (KARAR 1).
     // Durum: yeni → hazirlaniyor → hazir → teslim; bar'da yeni → hazir doğrudan geçer (KARAR 6),
     // mutfakta hazirlaniyor zorunlu. iptal: yeni'de garson/müdür/admin, hazirlaniyor/hazir'da
-    // yalnızca müdür/admin. Geri geçiş YOK, tek istisna: "hazır" diyenin 60 sn içindeki GERİ AL'ı (F3). Her geçişte işlemi yapanın uid'si kaydedilir.
+    // yalnızca müdür/admin. Geri geçiş YOK, iki istisna: "hazır" diyenin 60 sn içindeki GERİ AL'ı (F3) ve teslim edenin 60 sn içindeki TESLİMİ GERİ AL'ı (F4). Her geçişte işlemi yapanın uid'si kaydedilir.
     // İstasyon geçişini istasyon rolü, ayrıca müdür (kendi şubesi) ve admin onun adına yapabilir (KARAR 5).
     function isStationOf(ist) {
       return isAdmin() || isManager() ||
@@ -457,6 +457,16 @@ service cloud.firestore {
           changedKeys().hasOnly(['durum', 'teslimAt', 'teslimEdenUid', 'teslimEdenAd']) &&
           request.resource.data.teslimAt == request.time &&
           actorOk('teslimEdenUid', 'teslimEdenAd')) ||
+        // teslim → hazir (TESLİMİ GERİ AL, F4): yalnızca teslim eden, 60 sn içinde. teslimAt/teslimEden* eski değerinde
+        // kalır; bir sonraki teslim üzerine yazar. Başka kimse (müdür/admin dahil) başkasının teslimini geri alamaz.
+        (resource.data.durum == 'teslim' && request.resource.data.durum == 'hazir' &&
+          (isRunner() || isWaiter() || isManager() || isAdmin()) &&
+          resource.data.get('teslimEdenUid', '') == request.auth.uid &&
+          resource.data.get('teslimAt', null) is timestamp &&
+          request.time < resource.data.teslimAt + duration.value(60, 's') &&
+          changedKeys().hasOnly(['durum', 'teslimGeriAlmaAt', 'teslimGeriAlanUid']) &&
+          request.resource.data.get('teslimGeriAlmaAt', null) == request.time &&
+          request.resource.data.get('teslimGeriAlanUid', '') == request.auth.uid) ||
         // iptal
         (request.resource.data.durum == 'iptal' &&
           ((resource.data.durum == 'yeni' && (isWaiter() || isManager() || isAdmin())) ||

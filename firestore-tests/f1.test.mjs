@@ -2,6 +2,7 @@
 // Çalıştırma: cd firestore-tests && npm run test:f1
 import { readFileSync } from 'node:fs';
 import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, writeBatch, serverTimestamp, Timestamp, deleteDoc,
@@ -472,4 +473,86 @@ test('F3 istasyon dinleyicileri: kendi istasyonu + şube filtresiyle izinli; ba�
   await assertFails(q('k1', where('branchId', '==', 'b1'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
   await assertFails(q('k1', where('branchId', '==', 'b2'), where('istasyon', '==', 'mutfak'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
   await assertFails(q('m1', where('branchId', '==', 'b2'), where('istasyon', '==', 'bar'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
+});
+
+// ───────── F4: teslim, TESLİMİ GERİ AL, şube dinleyicisi, onay bekleyen QR ─────────
+const undoDone = (uid) => ({ durum: 'hazir', teslimGeriAlmaAt: serverTimestamp(), teslimGeriAlanUid: uid });
+const doneAt = (ms = 5000) => Timestamp.fromMillis(Date.now() - ms);
+const WP_UID = '4821'; // WP panelinden onaylanan QR fişinin olusturanUid'i (Firebase uid değil)
+
+test('F4 teslim: komi/garson/müdür/admin teslim eder; WP numaralı QR fişi de; istasyon rolleri, sahte uid, fazla alan, çift teslim hayır', async () => {
+  for (const [i, uid] of ['komi1', 'g1', 'm1', 'admin'].entries()) {
+    await seedTicket(`d${i}`, { durum: 'hazir', kaynak: 'qr', olusturanUid: WP_UID, olusturanAd: 'WP' });
+    await assertSucceeds(adv(uid, `d${i}`, toDone(uid)));
+  }
+  await seedTicket('x1', { durum: 'hazir' });
+  await assertFails(adv('k1', 'x1', toDone('k1')));
+  await assertFails(adv('bar1', 'x1', toDone('bar1')));
+  await assertFails(adv('komi1', 'x1', toDone('g1')));                                   // başkası adına
+  await assertFails(adv('komi1', 'x1', { ...toDone('komi1'), teslimAt: T0 }));            // istemci saati
+  await assertFails(adv('komi1', 'x1', { ...toDone('komi1'), hazirAt: serverTimestamp() })); // fazla alan
+  await assertFails(adv('g2', 'x1', toDone('g2')));                                      // başka şube
+  await assertSucceeds(adv('komi1', 'x1', toDone('komi1')));
+  await assertFails(adv('g1', 'x1', toDone('g1')));                                      // zaten teslim
+  await seedTicket('x2', { durum: 'yeni' });
+  await assertFails(adv('komi1', 'x2', toDone('komi1')));                                // hazır olmayan fiş
+});
+
+test('F4 teslimi geri al: aynı uid 60 sn içinde alır; sonra yeniden teslim edilebilir', async () => {
+  await seedTicket('t1', { durum: 'teslim', teslimAt: doneAt(), teslimEdenUid: 'komi1', teslimEdenAd: 'Ad', hazirAt: T0 });
+  await assertSucceeds(adv('komi1', 't1', undoDone('komi1')));
+  await assertSucceeds(adv('g1', 't1', toDone('g1')));
+});
+
+test('F4 teslimi geri al: garson ve müdür kendi teslimini alır; müdür/admin başkasınınkini alamaz', async () => {
+  await seedTicket('t1', { durum: 'teslim', teslimAt: doneAt(), teslimEdenUid: 'g1', teslimEdenAd: 'Ad' });
+  await assertFails(adv('m1', 't1', undoDone('m1')));
+  await assertFails(adv('admin', 't1', undoDone('admin')));
+  await assertSucceeds(adv('g1', 't1', undoDone('g1')));
+  await seedTicket('t2', { durum: 'teslim', teslimAt: doneAt(), teslimEdenUid: 'm1', teslimEdenAd: 'Müdür' });
+  await assertSucceeds(adv('m1', 't2', undoDone('m1')));
+});
+
+test('F4 teslimi geri al: başka uid, 60 sn sonrası, fazladan alan, sahte uid, istemci saati, yanlış durum reddedilir', async () => {
+  await seedTicket('t1', { durum: 'teslim', teslimAt: doneAt(), teslimEdenUid: 'komi1', teslimEdenAd: 'Ad' });
+  await assertFails(adv('g1', 't1', undoDone('g1')));                                       // başka uid
+  await assertFails(adv('komi1', 't1', { ...undoDone('komi1'), teslimGeriAlanUid: 'baskasi' })); // sahte uid
+  await assertFails(adv('komi1', 't1', { ...undoDone('komi1'), hazirAt: serverTimestamp() }));    // fazladan alan
+  await assertFails(adv('komi1', 't1', { ...undoDone('komi1'), teslimGeriAlmaAt: T0 }));           // sunucu zamanı değil
+  await assertFails(adv('komi1', 't1', { durum: 'hazir' }));                                       // zaman/uid yok
+  await assertFails(adv('komi1', 't1', { ...undoDone('komi1'), durum: 'hazirlaniyor' }));          // hazir dışına dönüş yok
+  await assertFails(adv('komi1', 't1', { ...undoDone('komi1'), durum: 'yeni' }));
+  await assertFails(adv('g2', 't1', undoDone('g2')));                                       // başka şube
+  await assertFails(adv('k1', 't1', undoDone('k1')));                                       // istasyon rolü
+  await seedTicket('t2', { durum: 'teslim', teslimAt: Timestamp.fromMillis(Date.now() - 90_000), teslimEdenUid: 'komi1', teslimEdenAd: 'Ad' });
+  await assertFails(adv('komi1', 't2', undoDone('komi1')));                                  // 90 sn
+  await seedTicket('t3', { durum: 'teslim', teslimEdenUid: 'komi1', teslimEdenAd: 'Ad' });
+  await assertFails(adv('komi1', 't3', undoDone('komi1')));                                  // teslimAt yok
+  await seedTicket('t4', { durum: 'hazir' });
+  await assertFails(adv('komi1', 't4', undoDone('komi1')));                                  // teslim değil
+});
+
+test('F4 şube dinleyicisi: komi/garson/müdür aktif fişleri şube süzgeciyle okur; mutfak/bar/başka şube/süzgeçsiz hayır', async () => {
+  const { orderBy, limit } = await import('firebase/firestore');
+  const q = (uid, b = 'b1') => getDocs(query(collection(as(uid), 'tickets'), where('branchId', '==', b),
+    where('durum', 'in', ['yeni', 'hazirlaniyor', 'hazir']), where('createdAt', '>=', T0), orderBy('createdAt', 'desc'), limit(200)));
+  for (const uid of ['komi1', 'g1', 'm1']) await assertSucceeds(q(uid));
+  await assertSucceeds(q('admin', 'b2'));
+  for (const uid of ['k1', 'bar1']) await assertFails(q(uid));
+  await assertFails(q('g2'));
+  await assertFails(q('pasif'));
+  await assertFails(getDocs(query(collection(as('komi1'), 'tickets'), where('durum', '==', 'hazir')))); // şube süzgeci yok
+});
+
+test('F4 onay bekleyen QR siparişleri: müdür/garson/admin kendi şubesinde okur; komi, mutfak, bar, başka şube hayır', async () => {
+  const { orderBy, limit } = await import('firebase/firestore');
+  await seedOrder('qr_b1_1001', { kaynak: 'qr', durum: 'onay_bekliyor', callId: 'callSip01', olusturanUid: '', olusturanAd: 'QR Menü', createdAt: justNow() });
+  const q = (uid, b = 'b1') => getDocs(query(collection(as(uid), 'orders'), where('branchId', '==', b), where('durum', '==', 'onay_bekliyor'),
+    where('createdAt', '>=', T0), orderBy('createdAt', 'desc'), limit(50)));
+  for (const uid of ['m1', 'g1']) assert.equal((await assertSucceeds(q(uid))).size, 1);
+  await assertSucceeds(q('admin', 'b1'));
+  for (const uid of ['komi1', 'k1', 'bar1', 'g2']) await assertFails(q(uid));
+  // müdür onay_bekliyor siparişi iptal edemez (yalnızca acik→iptal); istemci durumu da değiştiremez
+  await assertFails(updateDoc(doc(as('m1'), 'orders', 'qr_b1_1001'), { durum: 'iptal', iptalAt: serverTimestamp(), iptalEdenUid: 'm1', iptalNedeni: 'x' }));
+  await assertFails(updateDoc(doc(as('g1'), 'orders', 'qr_b1_1001'), { durum: 'acik' }));
 });
