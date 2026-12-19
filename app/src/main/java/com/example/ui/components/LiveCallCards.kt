@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTag as semanticsTestTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.Call
 import com.example.ui.theme.*
@@ -211,8 +210,7 @@ private fun CallTypeLine(call: Call, emphasized: Boolean = false) {
         Text(
             text = text,
             color = color,
-            style = if (emphasized) MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-            else MaterialTheme.typography.bodyMedium
+            style = if (emphasized) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium
         )
     }
 }
