@@ -67,11 +67,11 @@ test("syncMenu: alan gönderilmezse silinir (tam eşitleme); aynı içerik deği
   assert.equal(d.tukendi, true);
 });
 
-test("syncMenu: geçersiz porsiyon/ekstra satırı ürünü atlar (tekrar eden ad harf duyarsız, negatif fiyat, 9 porsiyon, ad yok)", async () => {
+test("syncMenu: geçersiz porsiyon/ekstra satırı ürünü atlar (tekrar eden ad harf duyarsız, negatif fiyat, 11 porsiyon, ad yok)", async () => {
   const bad = [
     item("a", { porsiyonlar: [{ ad: "Duble", fiyatKurus: 1 }, { ad: " duble ", fiyatKurus: 2 }] }),
     item("b", { ekstralar: [{ ad: "X", fiyatKurus: -1 }] }),
-    item("c", { porsiyonlar: Array.from({ length: 9 }, (_, i) => ({ ad: `P${i}`, fiyatKurus: 1 })) }),
+    item("c", { porsiyonlar: Array.from({ length: 11 }, (_, i) => ({ ad: `P${i}`, fiyatKurus: 1 })) }),
     item("d", { ekstralar: [{ fiyatKurus: 1 }] }),
     item("e", { ekstralar: [{ ad: "X", fiyatKurus: 1 }], ekstraMaks: -1 }),
     item("f", { wpTukendi: "evet" }),

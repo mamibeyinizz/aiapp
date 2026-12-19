@@ -4,6 +4,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { consumeRateLimit, str, type RateLimit } from "./staffUser";
 import { verifySignature, type SyncResponse } from "./menu";
+import { TABLE_SLUG_RE, isTableActive, tableDisplayName, tableDocId } from "./tables";
 import { deriveSiteKey, QR_KEY_PREFIX } from "./siteKey";
 import {
   canonLine, parseLines, resolveLines, ticketIds, UnroutableError, writeTickets, type Line, type ResolvedLine,
@@ -78,30 +79,46 @@ export async function createQrOrderCore(
     return fail(409, "Bu şubede sipariş akışı uygulamaya geçirilmemiş (siparisAkisi='uygulama' değil).", { kod: "akis-kapali" });
   }
 
-  // Masa: tableId verilmişse o, yoksa masaNo ile (string sonra number) şubede tek eşleşme.
+  // Masa: tableId verilmişse o; yoksa masaNo (WP slug'ı) için önce belge kimliği `${branchId}__${masaNo}` (tek okuma),
+  // bulunamazsa eski sorgu yolu (elle eklenmiş masalar): string sonra number, şubede tek eşleşme.
   const tablesCol = db.collection("tables");
   let tableId = str(payload.tableId);
   let masaAd = "";
+  // Pasif masa yeni siparişi reddeder; ama aynı siparişin tekrarı (idempotent) 200 dönebilsin diye hata, tekrar kontrolünden sonra verilir.
+  let masaPasif = false;
   if (tableId) {
     if (tableId.includes("/")) return fail(400, "tableId geçersiz.");
     const t = await tablesCol.doc(tableId).get();
     if (!t.exists || str(t.data()?.branchId) !== branchId) return fail(404, "Masa bulunamadı.");
-    masaAd = str(t.data()?.masaNo) || tableId;
+    if (!isTableActive(t.data())) masaPasif = true;
+    masaAd = tableDisplayName(t.data(), tableId);
   } else {
     const rawNo = payload.masaNo;
     const masaNo = typeof rawNo === "number" ? String(rawNo) : str(rawNo);
     if (!masaNo) return fail(400, "tableId veya masaNo gerekli.");
-    const found = new Map<string, FirebaseFirestore.DocumentData>();
-    const candidates: Array<string | number> = [masaNo];
-    if (/^\d+$/.test(masaNo)) candidates.push(Number(masaNo));
-    for (const c of candidates) {
-      const q = await tablesCol.where("branchId", "==", branchId).where("masaNo", "==", c).limit(3).get();
-      q.docs.forEach((d) => found.set(d.id, d.data()));
+    let byId: FirebaseFirestore.DocumentSnapshot | null = null;
+    if (TABLE_SLUG_RE.test(masaNo)) {
+      const s1 = await tablesCol.doc(tableDocId(branchId, masaNo)).get();
+      if (s1.exists && str(s1.data()?.branchId) === branchId) byId = s1;
     }
-    if (found.size !== 1) return fail(404, found.size === 0 ? "Masa bulunamadı." : "masaNo birden fazla masayla eşleşiyor; tableId gönderin.");
-    const [[id, data]] = [...found.entries()];
-    tableId = id;
-    masaAd = str(data.masaNo) || (typeof data.masaNo === "number" ? String(data.masaNo) : id);
+    if (byId) {
+      if (!isTableActive(byId.data())) masaPasif = true;
+      tableId = byId.id;
+      masaAd = tableDisplayName(byId.data(), byId.id);
+    } else {
+      const found = new Map<string, FirebaseFirestore.DocumentData>();
+      const candidates: Array<string | number> = [masaNo];
+      if (/^\d+$/.test(masaNo)) candidates.push(Number(masaNo));
+      for (const c of candidates) {
+        const q = await tablesCol.where("branchId", "==", branchId).where("masaNo", "==", c).limit(3).get();
+        q.docs.forEach((d) => found.set(d.id, d.data()));
+      }
+      if (found.size !== 1) return fail(404, found.size === 0 ? "Masa bulunamadı." : "masaNo birden fazla masayla eşleşiyor; tableId gönderin.");
+      const [[id, data]] = [...found.entries()];
+      if (!isTableActive(data)) masaPasif = true;
+      tableId = id;
+      masaAd = tableDisplayName(data, id);
+    }
   }
 
   const orderId = qrOrderId(branchId, wpOrderId);
@@ -121,6 +138,7 @@ export async function createQrOrderCore(
   };
   const pre = await orderRef.get();
   if (pre.exists) return existing(pre.data()!);
+  if (masaPasif) return fail(404, "Masa pasif (WP listesinde yok).");
 
   try {
     await consumeRateLimit(db, qrRateKey(branchId), nowMs, QR_RATE);

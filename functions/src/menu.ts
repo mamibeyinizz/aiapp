@@ -3,6 +3,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { buildAuditDoc, consumeRateLimit, loadActor, str, type Deps, type RateLimit } from "./staffUser";
 import { deriveSiteKey, MENU_KEY_PREFIX } from "./siteKey";
+import { MAX_TABLES, TABLE_SOURCE_WP, isTableActive, parseTables, tableDocId } from "./tables";
 import { effectiveSoldOut, parseOptions, MAX_EKSTRA, MAX_PORSIYON, type MenuOption } from "./menuOptions";
 
 // ═════════ syncMenu (WP → Firestore, HMAC) ═════════
@@ -135,6 +136,14 @@ export async function syncMenuCore(
   if (!Array.isArray(payload.items)) return { status: 400, body: { ok: false, hata: "items listesi gerekli." } };
   if (payload.items.length > MAX_ITEMS) return { status: 400, body: { ok: false, hata: `En fazla ${MAX_ITEMS} ürün.` } };
 
+  // Masalar opsiyonel: alan yoksa masalara hiç dokunulmaz (null da "yok" sayılmaz: yanlış tip → 400).
+  if (payload.masalar !== undefined && !Array.isArray(payload.masalar)) {
+    return { status: 400, body: { ok: false, hata: "masalar liste olmalı." } };
+  }
+  if (Array.isArray(payload.masalar) && payload.masalar.length > MAX_TABLES) {
+    return { status: 400, body: { ok: false, hata: `En fazla ${MAX_TABLES} masa.` } };
+  }
+
   const branchRef = db.collection("branches").doc(branchId);
   if (!(await branchRef.get()).exists) return { status: 404, body: { ok: false, hata: "Şube bulunamadı." } };
 
@@ -187,6 +196,44 @@ export async function syncMenuCore(
     counts.eklenen++;
   }
 
+  // Masa tam eşitlemesi (yalnızca `masalar` gönderildiyse). Silme yok: listede olmayan kaynak:"wp" masa aktif=false.
+  // kaynak'ı olmayan (elle eklenmiş) masalara dokunulmaz.
+  let masalarSonuc: Record<string, unknown> | undefined;
+  if (Array.isArray(payload.masalar)) {
+    const parsed = parseTables(payload.masalar);
+    const tc: SyncCounts = { eklenen: 0, guncellenen: 0, pasiflesen: 0, degismeyen: 0 };
+    const tatlanan: Array<{ sira: number; slug: string; neden: string }> = [...parsed.atlanan];
+    const stamp = Timestamp.fromMillis(nowMs);
+    const tablesCol = db.collection("tables");
+    const curTables = new Map<string, FirebaseFirestore.DocumentData>();
+    (await tablesCol.where("branchId", "==", branchId).get()).docs.forEach((d) => curTables.set(d.id, d.data()));
+    const wanted = new Set<string>();
+    for (const row of parsed.rows.values()) {
+      const id = tableDocId(branchId, row.slug);
+      wanted.add(id);
+      const cur = curTables.get(id);
+      const ref = tablesCol.doc(id);
+      if (!cur) {
+        // Kimlik branchId önekli ve slug'da "_" olamaz → başka şubenin belgesiyle çakışma imkânsız.
+        writes.push({ ref, data: { branchId, masaNo: row.slug, ad: row.ad, aktif: true, kaynak: TABLE_SOURCE_WP, wpUpdatedAt: stamp, createdAt: stamp } });
+        tc.eklenen++;
+      } else if (cur.kaynak !== TABLE_SOURCE_WP) {
+        tatlanan.push({ sira: -1, slug: row.slug, neden: "aynı kimlikli elle eklenmiş masa var; dokunulmadı" });
+      } else if (cur.ad !== row.ad || cur.masaNo !== row.slug || cur.aktif !== true) {
+        writes.push({ ref, data: { masaNo: row.slug, ad: row.ad, aktif: true, wpUpdatedAt: stamp } });
+        tc.guncellenen++;
+      } else tc.degismeyen++;
+    }
+    for (const [id, cur] of curTables) {
+      if (wanted.has(id) || cur.kaynak !== TABLE_SOURCE_WP) continue;
+      if (isTableActive(cur)) {
+        writes.push({ ref: tablesCol.doc(id), data: { aktif: false, wpUpdatedAt: stamp } });
+        tc.pasiflesen++;
+      } else tc.degismeyen++;
+    }
+    masalarSonuc = { ...tc, atlanan: tatlanan };
+  }
+
   // 500 yazma sınırı: parçalı batch. (Tam atomik değil; yarıda kalırsa WP'nin yeniden göndermesi aynı sonuca ulaşır: idempotent.)
   for (let i = 0; i < writes.length; i += BATCH_LIMIT) {
     const batch = db.batch();
@@ -203,10 +250,11 @@ export async function syncMenuCore(
     actorName: "WP Menü Senkronu",
     action: "Menü Senkronlandı",
     details: `eklenen: ${counts.eklenen}, güncellenen: ${counts.guncellenen}, pasifleşen: ${counts.pasiflesen}` +
-      (atlanan.length ? `, atlanan: ${atlanan.length}` : ""),
+      (atlanan.length ? `, atlanan: ${atlanan.length}` : "") +
+      (masalarSonuc ? `; masalar eklenen: ${masalarSonuc.eklenen}, güncellenen: ${masalarSonuc.guncellenen}, pasifleşen: ${masalarSonuc.pasiflesen}` : ""),
   }));
 
-  return { status: 200, body: { ok: true, branchId, ...counts, atlanan, menuSurum: status.surum } };
+  return { status: 200, body: { ok: true, branchId, ...counts, atlanan, menuSurum: status.surum, ...(masalarSonuc ? { masalar: masalarSonuc } : {}) } };
 }
 
 // ═════════ setItemSoldOut (callable) ═════════

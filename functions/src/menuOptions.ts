@@ -3,7 +3,7 @@
 
 export interface MenuOption { id: string; ad: string; fiyatKurus: number }
 
-export const MAX_PORSIYON = 8;
+export const MAX_PORSIYON = 10;
 export const MAX_EKSTRA = 30;
 export const MAX_OPTION_TEXT = 60;
 export const MAX_PRICE = 10_000_000;

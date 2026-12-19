@@ -832,7 +832,7 @@ Dinleyici açılışı ≈ aktif fiş sayısı (tipik 20–60). Her durum geçi�
 
 ## F5c — Porsiyon/ekstra ve tükendi bilgisinin WP'ye ulaşması (uygulandı; deploy YOK)
 
-WP kaynağı (qr-menu-suite main 1c199c7, kullanıcı incelemesi): porsiyon `RMA_Porsiyon` / `_rma_porsiyonlar` `{ad, fark}` (fark taban fiyata eklenen TL, negatif olabilir, kimlik yok, en çok 8); ekstra `RMA_Ekstra` yeniden kullanılan listeler `{ad, fiyat}` (kimlik yok), azami seçim site geneli `RMA_Ekstra::AZAMI_SECIM`; WP sipariş anında birim fiyatı kendisi hesaplar (`qmo_siparis_kalem_unit_price`: kampanya + kombin taban + porsiyon farkı + ekstralar); WP'nin kendi tükendisi `_rma_tukendi`.
+WP kaynağı (qr-menu-suite main 1c199c7, kullanıcı incelemesi): porsiyon `RMA_Porsiyon` / `_rma_porsiyonlar` `{ad, fark}` (fark taban fiyata eklenen TL, negatif olabilir, kimlik yok, en çok 10); ekstra `RMA_Ekstra` yeniden kullanılan listeler `{ad, fiyat}` (kimlik yok), azami seçim site geneli `RMA_Ekstra::AZAMI_SECIM`; WP sipariş anında birim fiyatı kendisi hesaplar (`qmo_siparis_kalem_unit_price`: kampanya + kombin taban + porsiyon farkı + ekstralar); WP'nin kendi tükendisi `_rma_tukendi`.
 
 ### syncMenu — ürün satırına eklenen alanlar (hepsi isteğe bağlı; yoksa bugünkü davranış)
 ```json
@@ -846,7 +846,7 @@ WP kaynağı (qr-menu-suite main 1c199c7, kullanıcı incelemesi): porsiyon `RMA
 ```
 - **WP porsiyonda FARK DEĞİL MUTLAK fiyat gönderir**: `fiyatKurus = (taban + fark) × 100`. Fark negatifse sonuç yine ≥ 0 olmalı.
 - Kimlik = ad (WP'de kimlik yok). `id` gönderilmezse `ad` kullanılır. Metin, ≤60 karakter, ürün içinde benzersiz; karşılaştırma **büyük/küçük harf duyarsız + trim** (Türkçe yerel ayar).
-- `porsiyonlar` 1–8, `ekstralar` 1–30, fiyat 0–10.000.000 kuruş tam sayı. Porsiyon varsa **seçim zorunlu**, taban fiyat kullanılmaz.
+- `porsiyonlar` 1–10 (boş liste = porsiyonsuz ürün), `ekstralar` 1–30, fiyat 0–10.000.000 kuruş tam sayı. Porsiyon varsa **seçim zorunlu**, taban fiyat kullanılmaz.
 - `ekstraMaks`: WP her ürüne `AZAMI_SECIM`'i yazar; sunucu üründeki ekstra sayısıyla sınırlar (yoksa = ekstra sayısı).
 - `wpTukendi`: `_rma_tukendi`. Uygulamanın `tukendi` alanına DOKUNULMAZ.
 - Tam eşitleme: alan gönderilmezse veya boşsa belgeden silinir. **Geçersiz porsiyon/ekstra satırı → ürün atlanır** (`atlanan` içinde neden).
@@ -901,3 +901,47 @@ Hatalar: 400 branchId, 401 imza/saat, 404 şube yok, 405 GET değil, 429 oran s�
 - QR fiyatı WP'ye güvenir; %50+ sapma yalnızca işaretlenir (pano/rapor gösterimi sonraki aşamada).
 - Pasif (aktif=false) ürünün `porsiyonlar` alanı son başarılı senkronda kalır; QR'da "pasif" uyarısıyla kabul edilir (fiyat WP'den geldiği için tutar etkilenmez).
 - Bir ekstradaki geçersiz veri (ör. tekrarlanan ad) ürünün tamamını atlatır ve pasifleştirir.
+
+## F5d — Masaların WP'den senkronu (uygulandı; deploy YOK)
+
+Canlıda `tables` koleksiyonu boştur [Kesin, okuma]; WP çağrılarında `masaNo` WP slug'ıdır ("bahce-6", "masa-2", "31"). Masa kaynağı WP olur; uygulamada elle masa eklenmez.
+
+### syncMenu — opsiyonel `masalar`
+```json
+{ "branchId": "b1", "items": [ ... ],
+  "masalar": [ {"slug": "bahce-6", "ad": "Bahçe 6"}, {"slug": "31", "ad": "Masa 31"} ] }
+```
+- `slug`: `^[a-z0-9-]{1,64}$` (alt çizgi yok). `ad`: ≤60 karakter, kırpılır; yoksa/boşsa slug. En çok **300** masa; fazlası, `masalar` liste değilse (null dahil) → **400** ve hiçbir şey yazılmaz (ürünler dahil).
+- Belge: `tables/{branchId}__{slug}` — `branchId`, `masaNo = slug`, `ad`, `aktif`, `kaynak: "wp"`, `wpUpdatedAt` (senkron zamanı; yalnızca değişimde yazılır), `createdAt` (ilk yazım).
+- **Tam eşitleme:** listede olan eklenir/güncellenir (`aktif: true`); listede **olmayan `kaynak:"wp"` masa silinmez, `aktif: false` olur**; geri gelince tekrar `aktif: true`. **`kaynak`'ı olmayan (elle eklenmiş) masalara dokunulmaz.** Elle eklenmiş belgenin kimliği WP kimliğiyle çakışırsa o satır atlanır ve bildirilir.
+- **`masalar` alanı hiç gönderilmezse masalara dokunulmaz** (eski WP sürümleri etkilenmez). `"masalar": []` gönderilirse o şubenin tüm WP masaları pasifleşir — WP boş listeyi yalnızca gerçekten masa kalmadığında göndermelidir.
+- Geçersiz satır (slug deseni, ad tipi/uzunluğu, tekrarlanan slug) atlanır; listede yok sayıldığı için o masa pasifleşir. Cevap: `"masalar": {"eklenen":2,"guncellenen":0,"pasiflesen":1,"degismeyen":5,"atlanan":[{"sira":3,"slug":"…","neden":"…"}]}` (yalnızca `masalar` gönderildiyse). Audit kaydı aynı tek satıra masa sayılarını ekler.
+- Aynı gövde ikinci kez gönderilirse hiçbir masa yazılmaz (idempotent; `degismeyen`).
+
+### createQrOrder — masa çözümü
+1. `tableId` verilmişse o belge (şube eşleşmeli).
+2. Yoksa `masaNo` **önce belge kimliğiyle**: `tables/{branchId}__{masaNo}` (tek okuma; `masaNo` sayı gelirse metne çevrilir; yalnızca slug desenine uyuyorsa denenir). Bulunursa sorgu yapılmaz — aynı `masaNo`'lu elle masalar belirsizlik yaratmaz.
+3. Bulunamazsa eski sorgu yolu (elle eklenmiş masalar): `branchId` + `masaNo` (metin, sonra sayı), şubede tek eşleşme; 0 → 404, 2+ → 404 "tableId gönderin".
+- `masaAd` = `ad` (yoksa `masaNo`); fişte/sipariş kaydında bu görünür.
+- **Pasif masa** (`aktif == false`): yeni sipariş **404 "Masa pasif"**; aynı siparişin (aynı `wpOrderId` + içerik) tekrarı yine 200 `tekrar:true` döner (WP yeniden deneme güvenli).
+
+### createOrder (garson)
+Pasif masa → `failed-precondition` "Masa pasif". `masaAd` = `ad` (yoksa `masaNo`).
+
+### Uygulama
+- Garson masa seçicisi yalnızca **aktif** masaları gösterir (`aktif` alanı olmayan elle masa aktiftir), etiket = `ad` (yoksa "Masa <masaNo>"), doğal sıralı ("Masa 2" < "Masa 10").
+- `FeatureFlags.ORDERS_ENABLED` açıkken elle masa ekleme/silme kapalı (uygulamada zaten düğme yoktur; ViewModel işlevleri de reddeder).
+- **Masa görünümü** (garson "Masalar", müdür panosu) açık **fişlerden** kurulur ve fişteki `masaAd` anlık görüntüsünü gösterir (artık `ad`). Pasif bir masanın açık fişi **gizlenmez**: yarım kalan sipariş görünmez olursa mutfakta çıkan yemek teslim edilmez.
+
+### Porsiyon sınırı
+`porsiyonlar` 1–**10** (F5c'deki 8 yükseltildi; boş liste = porsiyonsuz ürün). 11 satır ürünü atlatır.
+
+### Kurallar taslağı (`firestore.rules.f1-taslak`) — öneri uygulandı, gerçek `firestore.rules`'a dokunulmadı
+Mevcut kural: admin/müdür (kendi şubesi) masa **ekleyebilir ve silebilir**, güncelleme kapalı. Sipariş dünyasında masa kaynağı WP olduğundan taslak şöyle sıkılaştırıldı: `kaynak` alanıyla **oluşturma yok** (sahte `kaynak:"wp"` yazılamaz), `kaynak == "wp"` belge **silinemez** (admin dahil), güncelleme yine herkese kapalı (`aktif` yalnızca senkronla değişir). `kaynak`'sız elle masa: eskisi gibi. Alternatif (daha katı): istemci masa yazımını tümden kapatmak (`create, delete: if false`); uygulamada masa yazan hiçbir ekran olmadığından zararı yok, ama elle masayı yalnızca Admin SDK/konsolla eklenebilir kılar — karar sizde.
+Deploy sırası: taslak kurallar ORDERS_ENABLED ile birlikte yayınlanır; öncesinde gerçek kurallar eski davranışta kalır.
+
+### Bilinen sınırlar
+- Slug yeniden adlandırılırsa (WP'de masa slug'ı değişirse) eski masa pasifleşir, yenisi eklenir; eski slug'lı basılı QR kodlar "Masa pasif" ile reddedilir.
+- Garson seçicisinde arama yok; 300 masalı şubede liste uzundur.
+- Garson seçicisi `loadTablesOnce` ile tek seferlik okur: seçici açıkken pasifleşen masa sunucuda "Masa pasif" ile reddedilir.
+- Deploy sonrası her şube için syncMenu'yü `masalar` ile bir kez çalıştırmak gerekir (aksi halde `tables` boş kalır ve QR siparişi 404 döner).

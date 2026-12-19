@@ -37,6 +37,7 @@ import com.example.data.Ticket
 import com.example.ui.theme.*
 import com.example.utils.Money
 import com.example.utils.OrderCart
+import com.example.utils.TableLabels
 import com.example.utils.QrTicket
 import com.example.utils.MenuOptions
 import com.example.utils.TicketLineText
@@ -233,7 +234,7 @@ private fun NewOrderFlow(viewModel: AppViewModel, onSent: () -> Unit) {
 
 @Composable
 private fun TablePicker(tables: List<Table>, onPick: (Table) -> Unit) {
-    val sorted = remember(tables) { tables.sortedWith(compareBy({ it.masaNo.toIntOrNull() ?: Int.MAX_VALUE }, { it.masaNo })) }
+    val sorted = remember(tables) { TableLabels.sorted(TableLabels.active(tables)) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Text("Masa seçin", style = MaterialTheme.typography.titleMedium, color = TextPrimary,
             modifier = Modifier.padding(vertical = 8.dp).semantics { heading() })
@@ -249,7 +250,7 @@ private fun TablePicker(tables: List<Table>, onPick: (Table) -> Unit) {
                     border = BorderStroke(1.dp, BorderColor),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("order_table_${t.id}")
-                ) { Text("Masa ${t.masaNo}", style = MaterialTheme.typography.labelLarge) }
+                ) { Text(TableLabels.label(t), style = MaterialTheme.typography.labelLarge) }
             }
         }
     }
@@ -288,7 +289,7 @@ private fun MenuPicker(
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Masa ${table.masaNo}", style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
+            Text(TableLabels.label(table), style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
             TextButton(onClick = onChangeTable, modifier = Modifier.heightIn(min = 48.dp).testTag("order_change_table")) {
                 Text("Masayı değiştir", style = MaterialTheme.typography.labelLarge)
             }
@@ -433,7 +434,7 @@ private fun OrderSummary(
             IconButton(onClick = onBack, enabled = !sending, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Menüye dön", tint = TextPrimary)
             }
-            Text("Sepet · Masa ${table.masaNo}", style = MaterialTheme.typography.titleMedium, color = TextPrimary,
+            Text("Sepet · ${TableLabels.label(table)}", style = MaterialTheme.typography.titleMedium, color = TextPrimary,
                 modifier = Modifier.semantics { heading() })
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
