@@ -615,7 +615,7 @@ Girdi: `{orderId, branchId, tableId, items: [{itemId, adet, not?}]}`.
 | Oran sınırı | `rate_limits/ord_{uid}`, dakikada 30 (idempotent tekrar sayaç tüketmez) |
 | Audit | YOK |
 
-`orders/{orderId}`: `{branchId, tableId, masaAd, kaynak: "manuel", olusturanUid, olusturanAd, createdAt, durum: "acik", araToplamKurus, fisler: [ticketId], istekOzeti}`.
+`orders/{orderId}`: `{branchId, tableId, masaAd, kaynak: "garson", olusturanUid, olusturanAd, createdAt, durum: "acik", araToplamKurus, fisler: [ticketId], istekOzeti}`.
 `tickets/{id}`: `{orderId, branchId, tableId, masaAd, istasyon, kalemler: [{itemId, ad, adet, fiyatKurus, not?}], durum: "yeni", createdAt, olusturanUid, olusturanAd}`.
 Yanıt: `{success, orderId, tekrar, fisler, araToplamKurus}`.
 
@@ -709,3 +709,89 @@ Aynı `StationBoardScreen` bileşeni; `branchId` ve `istasyon` açıkça verilir
 | **Toplam** | | **~700–1.200** (istasyon başına; müdür panosu açıkken ek aynı miktar) |
 
 Zayıf nokta: yeniden kurulan dinleyicinin değişmemiş dokümanları yeniden faturalandırıp faturalandırmadığı (önbellek/resume token) ölçülmedi; kötü durum "her kurulumda tüm sonuç" ≈ +%50.
+
+---
+
+## F5a — QR siparişleri onay-bağlı fişe dönüşür (sunucu; uygulandı; deploy YOK)
+
+### Bugünkü giriş yolu (doğrulanamadı)
+WP, `calls/siparis` belgesini yazar (muhtemelen Firestore REST + servis hesabı JWT; `docs/FCM_PLAN.md`: `QMO_Firestore`). WP kodu bu depoda yok → **bilinmiyor/doğrulanamadı**. Çağrı kalemleri `[{urunAdi, adet, notOrijinal, notTr}]`; `itemId` yok, yalnızca `masaNo`. Garson çağrıyı uygulamada onaylar (`onaylayanUid`, `onaylayanAd`, `onaylandiAt`, `durum:"onaylandi"`).
+
+### Akış (onay açığı kapalı)
+1. WP önce `calls/siparis` yazar, dönen belge kimliğini (`callId`) alır.
+2. WP `createQrOrder`'ı çağırır. Sunucu doğrular, `orders/qr_{branchId}_{wpOrderId}` yazar: `durum:"onay_bekliyor"`, `kaynak:"qr"`, `callId`, `kalemler` (menüden çözülmüş anlık görüntü), `olusturanAd:"QR Menü"`. **FİŞ YAZMAZ.** `calls`'a dokunmaz.
+3. Garson çağrıyı onaylar → `onQrCallUpdated` (Firestore tetikleyici, europe-west1) `bekliyor→onaylandi` görür, bağlı `onay_bekliyor` siparişi bulur (`orders where callId==`), **tek transaction'da** fişleri yazar (mutfak/bar; `olusturanUid/Ad` = onaylayan garson; `kaynak:"qr"`, `musteriNotu`, uyarılı kalemler), sipariş `durum:"acik"`.
+4. Çağrı iptal → `bekliyor→iptal`: sipariş `durum:"iptal"`, fiş yok.
+5. Tetikleyici idempotent (sipariş `onay_bekliyor` değilse işlem yok). Bağlı sipariş yoksa (eski WP / `createQrOrder` başarısız) sessiz geçer; bugünkü davranış sürer. Yalnızca `tip=="siparis"` ve `bekliyor→onaylandi|iptal`; diğer geçişler/tipler işlem yok.
+
+Garsonun mevcut Siparişlerim + hazır sesi QR siparişlerini de kapsar (fiş `olusturanUid` = onaylayan). Menü anlık görüntüsü **sipariş anındadır** (onay anında yeniden okunmaz): ürün müşteri sipariş verirken tükendiyse uyarı onayda da korunur.
+
+### WP sözleşmesi
+`POST https://europe-west1-<proje>.cloudfunctions.net/createQrOrder`, `Content-Type: application/json`, başlık `X-QRS-Signature`.
+
+```json
+{
+  "branchId": "b1",
+  "tableId": "abc123",
+  "masaNo": "5",
+  "wpOrderId": "10452",
+  "callId": "<calls/siparis belge kimliği>",
+  "items": [ {"itemId": "201", "adet": 2, "not": "az pişmiş"}, {"itemId": "305", "adet": 1} ],
+  "musteriNotu": "Acısız lütfen"
+}
+```
+- `tableId` **veya** `masaNo` (tableId öncelikli; masaNo şubede tek masayla eşleşmeli, metin/sayı denenir).
+- `wpOrderId`: 1-64, yalnızca harf/rakam/tire (**alt çizgi yok**). Sipariş kimliği = `qr_{branchId}_{wpOrderId}`.
+- `callId` zorunlu. `items` 1-40, `adet` 1-50, `not` ≤140. `musteriNotu` ≤300. İstemci fiyat/ad/istasyonu yok sayılır.
+- Şubede `siparisAkisi == 'uygulama'` değilse 409.
+
+**Başarı (200):** `{"ok":true,"orderId":"qr_b1_10452","tekrar":false,"durum":"onay_bekliyor","araToplamKurus":67000,"uyarilar":[{"itemId":"305","ad":"Sufle","neden":"tukendi"}]}` — `neden`: `tukendi` | `pasif`. Bu ürünler reddedilmez; fiş/Siparişlerim kartında kırmızı "TÜKENDİ/PASİF" satırı olarak görünür.
+
+### İmza (şube başına anahtar)
+`siteKey = HMAC-SHA256(QR_ORDER_SECRET, "qr:" + branchId)` (hex). Her WP sitesi yalnızca KENDİ şubesinin `siteKey`'ini alır; ana sır WP'ye verilmez, eşleme tablosu yoktur. Sunucu anahtarı gövdedeki `branchId`'den türetir. syncMenu aynı şemayı `"menu:" + branchId` ve `MENU_SYNC_SECRET` ile kullanır (**BU DEĞİŞİKLİK syncMenu'yü kıran bir değişikliktir: deploy'da WP sitelerine yeni siteKey'ler verilmeden açılmamalı**).
+
+Başlık: `X-QRS-Signature: t=<unix saniye>,v1=<hex HMAC-SHA256(siteKey, "<t>.<ham gövde>")>`, saat ±5 dk.
+
+```php
+$raw  = wp_json_encode($payload);          // GÖNDERİLEN ham dizgi ile imzalanan AYNI olmalı
+$t    = time();
+$sig  = hash_hmac('sha256', $t . '.' . $raw, $site_key);   // $site_key: bu şubenin siteKey'i
+$resp = wp_remote_post($url, [
+  'headers' => ['Content-Type' => 'application/json', 'X-QRS-Signature' => "t=$t,v1=$sig"],
+  'body'    => $raw,                        // yeniden kodlama yok
+  'timeout' => 15,
+]);
+```
+Anahtar üretimi (tek seferlik, ekrana yazar, dosya yazmaz, sır argüman değil ortam değişkeni):
+`read -rs QR_ORDER_SECRET && export QR_ORDER_SECRET; node scripts/derive-site-key/derive-site-key.mjs qr <branchId>` (menü için `menu` ve `MENU_SYNC_SECRET`).
+
+### Hata kodları ve yeniden deneme kuralı
+| HTTP | Durum | WP |
+|---|---|---|
+| 200 | oluştu / `tekrar:true` | tamam |
+| 400 | gövde/alan geçersiz | **yeniden deneme yok**; düzelt |
+| 401 | imza/saat/anahtar | yeniden deneme yok; anahtarı ve saati kontrol et |
+| 404 | şube veya masa yok / masaNo belirsiz | yeniden deneme yok |
+| 405 | POST değil | — |
+| 409 | `kod: akis-kapali` (şube bayrağı) veya `kod: farkli-icerik` (aynı wpOrderId, farklı içerik) | yeniden deneme yok |
+| 422 | `kod: yonlendirilemeyen-urun`, `itemIdler`: menüde belge yok / istasyon-fiyat bozuk | yeniden deneme yok; menü senkronunu kontrol et |
+| 429 | şube başına 60/dk | **dk sonra yeniden dene** (aynı wpOrderId) |
+| 5xx / ağ hatası | sunucu | **aynı `wpOrderId` ile yeniden dene** (idempotent) |
+
+Kural: yalnızca 5xx, ağ hatası ve 429'da, **aynı `wpOrderId` ve aynı içerikle** yeniden denenir; 4xx (429 hariç) denenmez. Yinelenen çağrı yeni sipariş üretmez.
+
+### Kurallar (`firestore.rules.f1-taslak`)
+Değişiklik gerekmedi: geçişler `olusturanUid`'e bağlı değil. `f1.test.mjs` yeni test: QR fişi (kaynak/musteriNotu/uyarılı kalem) mutfak akışı, garson teslim/yeni iptal, hazirlaniyor iptali yalnız müdür, istemci QR fişi oluşturamaz. Gerçek `firestore.rules` DEĞİŞMEDİ.
+
+### Uygulama
+İstasyon kartında "QR" rozeti, müşteri notu vurgusu, uyarılı kalem kırmızı zeminde "⚠ TÜKENDİ/PASİF" metniyle (yalnız renk değil) + TalkBack açıklaması. Siparişlerim kartında aynı uyarı ve QR etiketi.
+
+### F4 notu
+Masa bazlı garson görünümü (masadaki tüm fişler/QR dahil) F4'te; F5a yalnız "benim onayladığım fişler" listesini besler.
+
+### Bilinen sınırlar
+- WP kodu doğrulanamadı: çağrı → `createQrOrder` sırası WP tarafında uygulanmalı; `createQrOrder` yazılmadan çağrı onaylanırsa o sipariş fişsiz kalır (bugünkü davranış).
+- Tetikleyici at-least-once; idempotency sipariş durumuyla sağlanır. Tetikleyici gecikmesi fişin birkaç saniye geç düşmesine yol açabilir (cihazda ölçülmedi).
+- Çağrıda `onaylayanUid` WP kullanıcı kimliği tipinde olabilir; metne çevrilir. Boşsa fiş `olusturanUid` boş kalır ve garsonun listesinde görünmez, istasyonda görünür.
+- Emülatör testleri tetikleyici çekirdeğini doğrudan çağırır; gerçek `onDocumentUpdated` dağıtımı doğrulanamadı.
+- `firestore.rules` (gerçek) hâlâ F1 kuralları değil; QR akışı F1 taslağının dağıtımına bağlı.

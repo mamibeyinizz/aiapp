@@ -1859,7 +1859,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     ad = m["ad"] as? String ?: "",
                     adet = (m["adet"] as? Number)?.toLong() ?: 1L,
                     fiyatKurus = (m["fiyatKurus"] as? Number)?.toLong() ?: 0L,
-                    not = m["not"] as? String ?: ""
+                    not = m["not"] as? String ?: "",
+                    uyari = m["uyari"] as? String ?: ""
                 )
             },
             durum = doc.getString("durum") ?: "",
@@ -1869,6 +1870,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // Bekleyen yerel yazmada sunucu zamanı henüz null: tahmini değerle göster.
             hazirAt = doc.getTimestamp("hazirAt", com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
             hazirEdenUid = doc.getString("hazirEdenUid") ?: "",
+            kaynak = doc.getString("kaynak") ?: "",
+            musteriNotu = doc.getString("musteriNotu") ?: "",
             hasPendingWrites = doc.metadata.hasPendingWrites()
         )
     }

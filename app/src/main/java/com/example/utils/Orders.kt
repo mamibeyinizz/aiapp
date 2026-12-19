@@ -13,6 +13,27 @@ object Money {
     }
 }
 
+/** QR fişi ve uyarılı satır etiketleri (F5a). */
+object QrTicket {
+    const val KAYNAK_QR = "qr"
+
+    fun isQr(kaynak: String): Boolean = kaynak == KAYNAK_QR
+
+    /** Uyarılı satır etiketi; uyarı yoksa null. Renk tek başına anlam taşımaz: metin her zaman yazılır. */
+    fun warningLabel(uyari: String): String? = when (uyari) {
+        "tukendi" -> "TÜKENDİ"
+        "pasif" -> "PASİF"
+        else -> null
+    }
+
+    /** Erişilebilirlik metni (TalkBack). */
+    fun warningDescription(ad: String, uyari: String): String? = when (uyari) {
+        "tukendi" -> "$ad: ürün tükendi, müşteri yine de sipariş verdi"
+        "pasif" -> "$ad: ürün menüde pasif, müşteri yine de sipariş verdi"
+        else -> null
+    }
+}
+
 /** Fiş durum etiketleri (tickets.durum). */
 object TicketStatus {
     const val YENI = "yeni"

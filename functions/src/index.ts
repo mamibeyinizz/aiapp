@@ -2,10 +2,12 @@ import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { onCall, onRequest } from "firebase-functions/v2/https";
+import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { defineSecret } from "firebase-functions/params";
 import { createStaffUserCore, type CreateStaffUserInput } from "./staffUser";
 import { createOrderCore, type CreateOrderInput } from "./order";
 import { syncMenuCore, setItemSoldOutCore, SIGNATURE_HEADER, type SetItemSoldOutInput } from "./menu";
+import { createQrOrderCore, onCallUpdatedCore } from "./qrOrder";
 import { updateStaffPasswordCore, type UpdateStaffPasswordInput } from "./staffPassword";
 
 initializeApp();
@@ -57,4 +59,18 @@ export const syncMenu = onRequest({ ...OPTS, timeoutSeconds: 120, secrets: [MENU
   const raw = req.rawBody ? req.rawBody.toString("utf8") : "";
   const r = await syncMenuCore(getFirestore(), MENU_SYNC_SECRET.value(), raw, req.get(SIGNATURE_HEADER), Date.now(), req.method);
   res.status(r.status).json(r.body);
+});
+
+const QR_ORDER_SECRET = defineSecret("QR_ORDER_SECRET");
+
+/** createQrOrder (HTTPS): WP, çağrıyı yazdıktan SONRA siparişi gönderir (şube başına türetilmiş anahtarla HMAC). Fiş YAZMAZ. */
+export const createQrOrder = onRequest({ ...OPTS, secrets: [QR_ORDER_SECRET] }, async (req, res) => {
+  const raw = req.rawBody ? req.rawBody.toString("utf8") : "";
+  const r = await createQrOrderCore(getFirestore(), QR_ORDER_SECRET.value(), raw, req.get(SIGNATURE_HEADER), Date.now(), req.method);
+  res.status(r.status).json(r.body);
+});
+
+/** calls/{id} bekliyor→onaylandi|iptal: bağlı QR siparişinin fişlerini oluşturur / siparişi iptal eder. */
+export const onQrCallUpdated = onDocumentUpdated({ document: "calls/{callId}", region: "europe-west1", maxInstances: 5 }, async (event) => {
+  await onCallUpdatedCore(getFirestore(), event.params.callId, event.data?.before.data(), event.data?.after.data());
 });
