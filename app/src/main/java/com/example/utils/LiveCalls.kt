@@ -38,10 +38,13 @@ fun urgencyLevel(waitMs: Long): UrgencyLevel = when {
  */
 object LiveCalls {
 
-    /** Bekleme süresi rozeti: 0:45 · 3 dk · 12 dk · 1 sa 5 dk · 2 gün. */
+    /** Rozette saniye gösterilmez; tüm süreler dakika çözünürlüğünde (vardiya şeridiyle aynı dil). */
+    const val WAIT_UNDER_MINUTE = "<1 dk"
+
+    /** Bekleme süresi rozeti: <1 dk · 3 dk · 12 dk · 1 sa 5 dk · 2 gün. */
     fun formatWaitBadge(waitMs: Long): String {
         val sec = waitMs.coerceAtLeast(0L) / 1000
-        if (sec < 60) return "0:%02d".format(java.util.Locale.ROOT, sec)
+        if (sec < 60) return WAIT_UNDER_MINUTE
         val min = sec / 60
         if (min < 60) return "$min dk"
         val hours = min / 60
@@ -140,6 +143,10 @@ object LiveCalls {
     }
 
     /** Erişilebilirlik: "Acil, 4 dakikadır bekliyor" / "Dikkat, 2 dakikadır bekliyor" / "1 dakikadan az süredir bekliyor". */
+    /** Masa kartındaki "Tümünü onayla": bekleyen, sipariş OLMAYAN çağrılar (sipariş onayı fiş üretir). */
+    fun bulkApprovable(calls: List<Call>): List<Call> =
+        calls.filter { it.tip != "siparis" && !CallStatus.isHandled(it.durum) }
+
     fun waitDescription(waitMs: Long): String {
         val prefix = when (urgencyLevel(waitMs)) {
             UrgencyLevel.URGENT -> "Acil, "

@@ -706,28 +706,16 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                             style = MaterialTheme.typography.titleMedium)
                     }
 
-                    if (isShiftOpen) {
-                        Surface(
-                            color = if (isBreak) StatusAmber.copy(alpha = 0.15f) else StatusGreen.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, if (isBreak) StatusAmber.copy(alpha = 0.35f) else StatusGreen.copy(alpha = 0.35f))
-                        ) {
-                            Text(
-                                text = if (isBreak) "MOLA" else "AKTİF",
-                                color = if (isBreak) StatusAmber else StatusGreenText,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
+                    // Durum başlıkta yazılı (nokta + metin); ayrı AKTİF/MOLA rozeti tekrar olduğu için yok.
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 if (isShiftOpen) {
-                    val startStr = remember(activeShift?.baslangic) {
+                    // Gün değişince "dün 21:34" olur; dakika çözünürlüğü yeterli (saniyelik tikte yeniden hesaplanmaz).
+                    val startStr = remember(activeShift?.baslangic, currentTime / 60_000L) {
                         activeShift?.baslangic?.toDate()?.let {
-                            java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(it)
+                            ShiftDateTimeUtils.formatShiftStart(it.time, currentTime)
                         } ?: ""
                     }
                     val liveDuration = remember(activeShift?.baslangic, currentTime) {
@@ -745,7 +733,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("Geçen Süre", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                            Text(elapsedStr.ifEmpty { "0 saniye" }, color = severityColor ?: BrandGoldLight, style = MaterialTheme.typography.titleLarge)
+                            Text(elapsedStr.ifEmpty { ShiftDateTimeUtils.SHORT_BREAK_LABEL }, color = severityColor ?: BrandGoldLight, style = MaterialTheme.typography.titleLarge)
                         }
                     }
                     when (val d = liveDuration) {

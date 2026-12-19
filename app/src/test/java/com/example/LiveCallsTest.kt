@@ -14,10 +14,11 @@ import org.junit.Test
 
 class LiveCallsTest {
     @Test fun rozetSuresiBicimi() {
-        assertEquals("0:00", LiveCalls.formatWaitBadge(-5_000))
-        assertEquals("0:00", LiveCalls.formatWaitBadge(0))
-        assertEquals("0:45", LiveCalls.formatWaitBadge(45_000))
-        assertEquals("0:59", LiveCalls.formatWaitBadge(59_999))
+        // Saniye yok: aynı kartta "0:30" ile "1 dk" yan yana görünmez.
+        assertEquals("<1 dk", LiveCalls.formatWaitBadge(-5_000))
+        assertEquals("<1 dk", LiveCalls.formatWaitBadge(0))
+        assertEquals("<1 dk", LiveCalls.formatWaitBadge(45_000))
+        assertEquals("<1 dk", LiveCalls.formatWaitBadge(59_999))
         assertEquals("1 dk", LiveCalls.formatWaitBadge(60_000))
         assertEquals("3 dk", LiveCalls.formatWaitBadge(3 * 60_000L + 20_000))
         assertEquals("12 dk", LiveCalls.formatWaitBadge(12 * 60_000L))
@@ -139,5 +140,14 @@ class LiveCallsTest {
         assertEquals("Masa 5, sipariş, 3 ürün, 1 dakikadır bekliyor, dikkat", LiveCalls.cardDescription("Masa 5", siparis, 60_000))
         assertEquals("Masa 5, hesap isteği, onaylandı", LiveCalls.handledDescription("Masa 5", hesap.copy(durum = "onaylandi")))
         assertEquals("Masa 5, hesap isteği, iptal edildi", LiveCalls.handledDescription("Masa 5", hesap.copy(durum = "iptal")))
+    }
+
+    @Test fun `toplu onay siparisi ve islenmisi disarida birakir`() {
+        val garson = Call(id = "g", masaNo = "2", tip = "garson", durum = "bekliyor")
+        val hesap = Call(id = "h", masaNo = "2", tip = "hesap", durum = "bekliyor")
+        val siparis = Call(id = "s", masaNo = "2", tip = "siparis", durum = "bekliyor")
+        val onayli = Call(id = "o", masaNo = "2", tip = "garson", durum = "onaylandi")
+        assertEquals(listOf("g", "h"), LiveCalls.bulkApprovable(listOf(garson, siparis, hesap, onayli)).map { it.id })
+        assertEquals(emptyList<String>(), LiveCalls.bulkApprovable(listOf(siparis)).map { it.id })
     }
 }

@@ -267,10 +267,40 @@ object ShiftDateTimeUtils {
         return end.toDate().time - start.toDate().time >= SHORT_BREAK_LABEL_MS
     }
 
-    /** Liste başlığındaki sayı: yalnızca anlamlı molalar ("2 mola" yerine). Hiç anlamlı yoksa "mola yok". */
+    /** Tamamlanmış ve 60 sn'den kısa (yanlışlıkla dokunma) mola; satırda "1 dk'dan kısa" görünür. */
+    fun isShortBreak(start: Timestamp?, end: Timestamp?): Boolean {
+        if (start == null || end == null) return false
+        return end.toDate().time - start.toDate().time in 0 until SHORT_BREAK_LABEL_MS
+    }
+
+    /**
+     * Liste başlığı listedeki satırlarla çelişmez: anlamlı molalar "N mola", kısalar ayrıca "N kısa".
+     * Hiç gösterilebilir mola yoksa "mola yok".
+     */
     fun breakCountLabel(breaks: List<Pair<Timestamp?, Timestamp?>>): String {
         val n = breaks.count { isMeaningfulBreak(it.first, it.second) }
-        return if (n == 0) "mola yok" else "$n mola"
+        val short = breaks.count { isShortBreak(it.first, it.second) }
+        return when {
+            n == 0 && short == 0 -> "mola yok"
+            n == 0 -> "$short kısa mola"
+            short == 0 -> "$n mola"
+            else -> "$n mola · $short kısa"
+        }
+    }
+
+    /** Vardiya başlangıcı: bugünse "HH:mm", dünse "dün HH:mm", daha eskiyse "dd.MM HH:mm". */
+    fun formatShiftStart(startMs: Long, nowMs: Long, tz: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
+        val start = java.util.Calendar.getInstance(tz).apply { timeInMillis = startMs }
+        val now = java.util.Calendar.getInstance(tz).apply { timeInMillis = nowMs }
+        val hm = "%02d:%02d".format(java.util.Locale.ROOT, start.get(java.util.Calendar.HOUR_OF_DAY), start.get(java.util.Calendar.MINUTE))
+        val sameDay = start.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR) &&
+            start.get(java.util.Calendar.DAY_OF_YEAR) == now.get(java.util.Calendar.DAY_OF_YEAR)
+        if (sameDay || startMs > nowMs) return hm
+        val yesterday = (now.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+        val isYesterday = start.get(java.util.Calendar.YEAR) == yesterday.get(java.util.Calendar.YEAR) &&
+            start.get(java.util.Calendar.DAY_OF_YEAR) == yesterday.get(java.util.Calendar.DAY_OF_YEAR)
+        if (isYesterday) return "dün $hm"
+        return "%02d.%02d %s".format(java.util.Locale.ROOT, start.get(java.util.Calendar.DAY_OF_MONTH), start.get(java.util.Calendar.MONTH) + 1, hm)
     }
 
     // ---- Uzun vardiya uyarısı ----
@@ -291,11 +321,11 @@ object ShiftDateTimeUtils {
     }
 
     /**
-     * Başlıktaki geçen süre: saniyesiz ("21 sa 23 dk", "1 sa", "5 dk"); saniye yalnızca ilk 1 dakikada ("23 saniye").
+     * Başlıktaki geçen süre: saniyesiz ("21 sa 23 dk", "1 sa", "5 dk"); ilk 1 dakika "1 dk'dan kısa".
      */
     fun formatElapsedHeader(ms: Long): String {
         val t = ms.coerceAtLeast(0L)
-        if (t < 60_000L) return "${t / 1000L} saniye"
+        if (t < 60_000L) return SHORT_BREAK_LABEL
         return formatMinutesShort(t)
     }
 
