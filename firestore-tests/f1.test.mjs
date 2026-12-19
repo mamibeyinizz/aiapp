@@ -556,3 +556,38 @@ test('F4 onay bekleyen QR siparişleri: müdür/garson/admin kendi şubesinde ok
   await assertFails(updateDoc(doc(as('m1'), 'orders', 'qr_b1_1001'), { durum: 'iptal', iptalAt: serverTimestamp(), iptalEdenUid: 'm1', iptalNedeni: 'x' }));
   await assertFails(updateDoc(doc(as('g1'), 'orders', 'qr_b1_1001'), { durum: 'acik' }));
 });
+
+// ───────── F5d: masalar (WP kaynaklı belgeler istemciden yazılamaz) ─────────
+test('F5d tables: wp kaynaklı masayı istemci oluşturamaz/silemez/güncelleyemez; elle masa eskisi gibi; okuma şube süzgeciyle', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'tables', 'b1__bahce-6'), { branchId: 'b1', masaNo: 'bahce-6', ad: 'Bahçe 6', aktif: true, kaynak: 'wp', wpUpdatedAt: T0 });
+    await setDoc(doc(db, 'tables', 'b2__a'), { branchId: 'b2', masaNo: 'a', ad: 'A', aktif: true, kaynak: 'wp', wpUpdatedAt: T0 });
+    await setDoc(doc(db, 'tables', 'elle1'), { branchId: 'b1', masaNo: '99' });
+  });
+  const wpDoc = { branchId: 'b1', masaNo: 'x', ad: 'X', aktif: true, kaynak: 'wp' };
+  // oluşturma: kaynak alanı hiç yazılamaz (müdür/admin dahil)
+  await assertFails(setDoc(doc(as('m1'), 'tables', 'b1__x'), wpDoc));
+  await assertFails(setDoc(doc(as('admin'), 'tables', 'b1__x'), wpDoc));
+  await assertFails(setDoc(doc(as('m1'), 'tables', 'yeni'), { branchId: 'b1', masaNo: '1', kaynak: 'elle' }));
+  // elle masa: müdür kendi şubesine ekler, başka şubeye hayır; garson/komi hayır
+  await assertSucceeds(setDoc(doc(as('m1'), 'tables', 'yeni'), { branchId: 'b1', masaNo: '1' }));
+  await assertFails(setDoc(doc(as('m1'), 'tables', 'yeni2'), { branchId: 'b2', masaNo: '1' }));
+  await assertFails(setDoc(doc(as('g1'), 'tables', 'yeni3'), { branchId: 'b1', masaNo: '1' }));
+  await assertSucceeds(setDoc(doc(as('admin'), 'tables', 'yeni4'), { branchId: 'b2', masaNo: '1' }));
+  // silme: wp masası kimse silemez (admin dahil); elle masa müdür (kendi şubesi) / admin siler
+  await assertFails(deleteDoc(doc(as('m1'), 'tables', 'b1__bahce-6')));
+  await assertFails(deleteDoc(doc(as('admin'), 'tables', 'b1__bahce-6')));
+  await assertFails(deleteDoc(doc(as('g1'), 'tables', 'elle1')));
+  await assertSucceeds(deleteDoc(doc(as('m1'), 'tables', 'elle1')));
+  // güncelleme: hiç kimse (aktif=false'u istemci veremez)
+  await assertFails(updateDoc(doc(as('m1'), 'tables', 'b1__bahce-6'), { aktif: false }));
+  await assertFails(updateDoc(doc(as('admin'), 'tables', 'b1__bahce-6'), { ad: 'Y' }));
+  // okuma: şube süzgeciyle kendi şubesi (komi/garson/müdür), başka şube ve süzgeçsiz hayır
+  for (const uid of ['g1', 'm1', 'komi1']) {
+    const snap = await assertSucceeds(getDocs(query(collection(as(uid), 'tables'), where('branchId', '==', 'b1'))));
+    assert.ok(snap.docs.some((d) => d.id === 'b1__bahce-6'));
+  }
+  await assertFails(getDocs(query(collection(as('g1'), 'tables'), where('branchId', '==', 'b2'))));
+  await assertFails(getDocs(collection(as('g1'), 'tables')));
+});

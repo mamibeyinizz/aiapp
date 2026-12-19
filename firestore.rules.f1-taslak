@@ -196,13 +196,16 @@ service cloud.firestore {
     }
 
     // ───────── tables ─────────
+    // F5d: `kaynak == 'wp'` masalar WP senkronunun (syncMenu, Admin SDK) malıdır: kimlik `${branchId}__${slug}`, WP listesinde
+    // olmayan masa silinmez, `aktif=false` olur. İstemci bu belgeleri OLUŞTURAMAZ (sahte kaynak yazamaz), SİLEMEZ ve
+    // GÜNCELLEYEMEZ. Elle eklenmiş masalar (kaynak alanı yok) eskisi gibi: admin/müdür ekler ve siler.
     match /tables/{tableId} {
       allow read: if isAdmin() || (isAnyStaff() && resource.data.branchId == myBranch());
-      allow create: if isAdmin() ||
-        (isManager() && request.resource.data.branchId == myBranch());
+      allow create: if !('kaynak' in request.resource.data) &&
+        (isAdmin() || (isManager() && request.resource.data.branchId == myBranch()));
       allow update: if false;
-      allow delete: if isAdmin() ||
-        (isManager() && resource.data.branchId == myBranch());
+      allow delete: if resource.data.get('kaynak', '') != 'wp' &&
+        (isAdmin() || (isManager() && resource.data.branchId == myBranch()));
     }
 
     // ───────── calls ─────────

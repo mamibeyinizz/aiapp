@@ -648,15 +648,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     if (error != null) { reportListenerError("role", error, { setupListenersForRole(role, branchId) }); return@addSnapshotListener }
                     if (snapshots == null) return@addSnapshotListener
                     clearListenerError("role")
-                    val list = snapshots.documents.map { doc ->
-                        Table(
-                            id = doc.id,
-                            branchId = doc.getString("branchId") ?: "",
-                            masaNo = doc.getString("masaNo") ?: "",
-                            createdAt = doc.getTimestamp("createdAt")
-                        )
-                    }
-                    _tables.value = list
+                    _tables.value = snapshots.documents.map { tableFrom(it) }
                 }
             activeListeners.add(tablesListener)
 
@@ -1795,19 +1787,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
+    /** F5d: masa belgesi → model. `masaNo` eski belgelerde sayı olabilir (safeString), `aktif` yoksa true. */
+    private fun tableFrom(doc: com.google.firebase.firestore.DocumentSnapshot) = Table(
+        id = doc.id,
+        branchId = doc.getString("branchId") ?: "",
+        masaNo = doc.safeString("masaNo") ?: "",
+        ad = doc.getString("ad") ?: "",
+        aktif = doc.getBoolean("aktif") != false,
+        kaynak = doc.getString("kaynak") ?: "",
+        createdAt = doc.getTimestamp("createdAt")
+    )
+
     /** Garson/admin için masalar tek seferlik (müdürde zaten dinleyici var). */
     fun loadTablesOnce(branchId: String) {
         if (branchId.isBlank() || _userRole.value == Roles.MUDUR) return
         db.collection("tables").whereEqualTo("branchId", branchId).get()
             .addOnSuccessListener { snap ->
-                _tables.value = snap.documents.map { doc ->
-                    Table(
-                        id = doc.id,
-                        branchId = doc.getString("branchId") ?: "",
-                        masaNo = doc.safeString("masaNo") ?: "",
-                        createdAt = doc.getTimestamp("createdAt")
-                    )
-                }
+                _tables.value = snap.documents.map { tableFrom(it) }
             }
             .addOnFailureListener { e ->
                 Toast.makeText(context, ErrorUtils.parseError(e, "Masalar yüklenemedi."), Toast.LENGTH_LONG).show()
@@ -2356,6 +2352,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // Tables management (Manager)
     fun addTable(masaNo: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        // F5d: sipariş dünyasında masalar WP'den senkronlanır; elle ekleme kapalı (arayüzde düğme de yok).
+        if (com.example.utils.FeatureFlags.ORDERS_ENABLED) { onError(com.example.utils.TableLabels.MANUAL_DISABLED); return }
         val branchId = _userBranchId.value
         if (masaNo.isBlank()) {
             onError("Masa numarası boş bırakılamaz.")
@@ -2374,6 +2372,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteTable(tableId: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        if (com.example.utils.FeatureFlags.ORDERS_ENABLED) { onError(com.example.utils.TableLabels.MANUAL_DISABLED); return }
         db.collection("tables").document(tableId).delete()
             .addOnSuccessListener { onSuccess() }
             .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Masa silinemedi.")) }

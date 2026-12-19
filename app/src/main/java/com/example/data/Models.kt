@@ -32,6 +32,11 @@ data class Table(
     val id: String = "",
     val branchId: String = "",
     val masaNo: String = "",
+    /** F5d: WP'den gelen gösterim adı ("Bahçe 6"); elle eklenmiş masalarda boş. */
+    val ad: String = "",
+    /** F5d: WP listesinde olmayan masa false olur (silinmez). Alan yoksa (elle eklenmiş) aktif. */
+    val aktif: Boolean = true,
+    val kaynak: String = "",
     val createdAt: Timestamp? = null
 )
 

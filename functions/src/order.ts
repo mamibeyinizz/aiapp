@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue } from "firebase-admin/firestore";
 import { consumeRateLimit, loadActor, str, type Deps, type RateLimit } from "./staffUser";
+import { isTableActive, tableDisplayName } from "./tables";
 import {
   effectiveSoldOut, findOption, normKey, readOptions, MAX_OPTION_TEXT, MAX_PRICE, type MenuOption,
 } from "./menuOptions";
@@ -315,7 +316,8 @@ export async function createOrderCore(
     if (!tableSnap.exists || str(tableSnap.data()?.branchId) !== branchId) {
       throw new HttpsError("failed-precondition", "Masa bulunamadı.");
     }
-    const masaAd = str(tableSnap.data()?.masaNo) || tableId;
+    if (!isTableActive(tableSnap.data())) throw new HttpsError("failed-precondition", "Masa pasif (WP listesinde yok).");
+    const masaAd = tableDisplayName(tableSnap.data(), tableId);
 
     const { lines: resolved, araToplamKurus: total } = await resolveLines(tx, db, branchId, lines, "strict");
     const fisler = ticketIds(orderId, resolved);
