@@ -37,17 +37,7 @@ Etiketler: **[Kesin]** kodla/emülatörle doğrulandı · **[Muhtemel]** güçl�
 
 **Sipariş** ek alanlar: `masaId` (tables doc id), `masaAd` (gösterim; `tables.masaNo` kopyası). Önceki `masa` alanının yerini alır.
 
-**F7 — kapanış alanları (yalnızca tasarım; kural ve kod YOK):**
-
-| Alan | Tip | Not |
-|---|---|---|
-| durum | string | `acik` → `kapandi` (F7'de kural eklenecek; şimdilik `acik → iptal` var) |
-| odendiAt | timestamp | `request.time` |
-| odemeAlanUid / odemeAlanAd | string | "hesap ödendi" diyen garson (yalnızca garson; müdür/admin de olabilir mi → F7 sorusu) |
-| odemeYontemi | string? | `nakit` \| `kart` \| ... (çağrılardaki `odemeYontemi` ile aynı küme) |
-| toplam | int (kuruş) | `createOrder`/kapanış fonksiyonu fişlerdeki `adet × fiyat` toplamından hesaplar; istemci yazmaz |
-
-F7'de kapanışın da fonksiyonla (`closeOrder`) yapılması önerilir (toplam sunucuda hesaplanır, tüm fişler `teslim`/`iptal` değilse uyarı).
+**F7 — kapanış alanları:** bu ilk taslak (`odemeYontemi` tek alanı, `closeOrder`) GEÇERSİZ. Uygulanan biçim için aşağıdaki "F6 + F7" bölümüne bakın: `closeTable` callable, `odemeler: [{yontem, tutarKurus}]` dizisi (tek alan `odemeYontemi` yazılmaz), `toplamKurus`, `odendiAt`, `odemeAlanUid/Ad`.
 
 ### K.2 `createOrder` (F2) fonksiyon sözleşmesi — **ESKİ, F2.2 geçerlidir**
 
@@ -945,3 +935,55 @@ Deploy sırası: taslak kurallar ORDERS_ENABLED ile birlikte yayınlanır; önce
 - Garson seçicisinde arama yok; 300 masalı şubede liste uzundur.
 - Garson seçicisi `loadTablesOnce` ile tek seferlik okur: seçici açıkken pasifleşen masa sunucuda "Masa pasif" ile reddedilir.
 - Deploy sonrası her şube için syncMenu'yü `masalar` ile bir kez çalıştırmak gerekir (aksi halde `tables` boş kalır ve QR siparişi 404 döner).
+
+## F6 + F7 — İstasyondan tükendi, hesap ve kapanış (uygulandı; deploy YOK; `ORDERS_ENABLED` arkasında)
+
+### 0) `masalar: []` koruması (F5d eki)
+Şubede en az bir `aktif == true` ve `kaynak == "wp"` masa varken `"masalar": []` gelirse ve gövdede **`"masalarBosOnay": true` yoksa** masa eşitlemesi **atlanır**, ürünler işlenir. Yanıt: `"masalar": {"atlandi": "bos-liste-onaysiz"}`; audit satırına "masalar: boş liste onaysız, atlandı". Gerçekten tüm masaları kapatmak için: `{"masalar": [], "masalarBosOnay": true}`. Aktif WP masası yoksa boş liste onaysız işlenir (zarar yok).
+
+### F6 — İstasyondan tükendi
+- `setItemSoldOut`: roller `admin`, `mudur`, **`mutfak`, `bar`**. Mutfak/bar kendi şubesinde, yalnızca `istasyon` alanı kendi rolüne eşit ürünlerde (transaction içinde denetlenir; aksi `permission-denied`). `tukendiUid` / `tukendiAt` yazılır; meta/menuStatus aynı transaction'da güncellenir (F5c).
+- Uygulama: istasyon ekranında "Fişler / Menü" düğmeleri. Menü: kendi istasyonunun ürünleri, ad/kategori araması (Türkçe, harf duyarsız), tükendi anahtarı; `wpTukendi` ise anahtar pasif + "WP'de tükendi". Fiş dinleyicileri Menü açıkken de çalışır (yeni fiş sesi kaçmaz).
+
+### F7 — Hesap ve kapanış
+**`tableBill` (callable, salt okuma)** — hesap SUNUCUDA hesaplanır, istemci yalnızca gösterir (iki ayrı fiyat mantığı olmaz).
+- Kim: garson, müdür (kendi şubesi), admin (`branchId` vererek).
+- Okuma: masa belgesi + `orders where branchId, tableId, durum == "acik"` (en çok 50; fazlası `failed-precondition`) + `durum == "onay_bekliyor"` (≤10) + her siparişin fişleri (`fisler`, ≤2/sipariş).
+- **Toplam = iptal OLMAYAN fişlerin kalemleri** (`orders.araToplamKurus` fiş iptalini yansıtmaz). İptal fişinin istasyonundaki kalemler `iptal: true`, tutar 0.
+- Kalem kaynağı `orders.kalemler` (F7'den itibaren garson siparişinde de yazılır); F7 öncesi kalemsiz siparişte fişlerdeki kalemler.
+- Yanıt: `{branchId, tableId, masaAd, masaNo, siparisler:[{orderId, kaynak, olusturanAd, createdAt, fiyatFarkUyari, kampanyaUygulanmadi, kalemler:[{ad, adet, birimKurus, tutarKurus, istasyon, porsiyonAd?, ekstraAdlar?, not?, iptal}], toplamKurus, iptalFisler, acikFisler}], toplamKurus, uyarilar:[{tip:"teslim-edilmedi"|"onay-bekleyen-qr", orderId, fisId?, istasyon?, durum?}], hesapOzeti}`.
+- `hesapOzeti`: sipariş kimlikleri + sipariş toplamları + iptal/açık fiş listeleri + onay bekleyen QR + genel toplamın SHA-256 özeti (32 hane). Ekran açıldıktan sonra değişen her şey özeti değiştirir.
+- Fiyat: QR siparişinde WP'nin `birimFiyatKurus`'u; garson siparişinde menü fiyatı ve **"kampanya uygulanmadı"** notu (bilinen sınır, F5c). `fiyatFarkUyari` olan sipariş işaretli.
+
+**`closeTable({branchId?, tableId, closeId, hesapOzeti, odemeler, force?})` (callable)**
+- Kim: garson, müdür (kendi şubesi), admin.
+- `closeId`: istemci üretir (`^[A-Za-z0-9_-]{8,64}$`), hesap ekranı başına sabit. `table_closes/{closeId}` varsa önceki sonuç `tekrar: true` döner; başka masa/şube/kişi aynı kimlikle → `already-exists`.
+- `odemeler: [{yontem: "nakit"|"kart"|"diger", tutarKurus}]` (1–10). **Σ tutarKurus == toplamKurus** sunucuda doğrulanır (`invalid-argument`). Tek alan `odemeYontemi` YAZILMAZ. Bu aşamada arayüz tek eleman gönderir (tutar = toplam); bölünmüş ödeme yalnızca arayüz işidir, veri göçü gerekmez.
+- Sıra (tek transaction): `table_closes` yeniden kontrol → hesap yeniden okunur → masada açık sipariş yoksa `failed-precondition` → **özet farklıysa** `{ok:false, kod:"hesap-degisti", hesap}` (yazma yok; müşteriye gösterilmemiş sipariş için para alınmaz) → **uyarı var ve `force` yoksa** `{ok:false, kod:"onay-gerekli", onayGerekli:true, uyarilar, hesap}` (hata değil; istemci onay sorar, `force:true` ile tekrar) → Σ ödeme kontrolü → bekleyen hesap çağrıları okunur → yazma.
+- **Force'ta açık fişler (yeni/hazırlanıyor/hazır) OLDUĞU GİBİ kalır** (karar): tipik durum müşterinin tatlı hazırlanırken ödemesi; iptal etmek parası alınmış yemeği durdurur. Müşteri yemeği almadan gittiyse garson fişi mevcut iptal akışıyla iptal eder (tutar hesaptan düşer). Ödenen tutar açık fişleri kapsar; siparişe `acikFislerleKapandi[]` yazılır.
+- Yazılanlar, sipariş başına: `durum:"kapandi"`, `odendiAt`, `odemeAlanUid`, `odemeAlanAd`, `odemeler` (kapanışın ödemeleri siparişlere sırayla dağıtılır; her siparişte Σ = kendi `toplamKurus`'u; tek ödemede `[{yontem, tutarKurus: siparişToplamı}]`), `toplamKurus` (iptal fişler hariç), `iptalFisler[]`, `acikFislerleKapandi[]`, `kapanisId`.
+- `table_closes/{closeId}`: `branchId, tableId, masaAd, siparisIdler, toplamKurus, odemeler, kapatanUid, kapatanAd, kapandiAt, hesapCagrilari, acikFisler, force` — tahsilat bazlı gün sonu için tek belge.
+- **Hesap çağrısı:** aynı şubede `tip == "hesap"`, `durum == "bekliyor"`, `masaNo == tables.masaNo` (metin; rakamsa sayı da denenir) çağrılar transaction içinde `onaylandi` (`onaylayanUid/Ad` = kapatan, `onaylandiAt`) yapılır.
+- Gün sonu (rapor ekranı sonraki aşama): ürün satışları = `orders(kapandi).kalemler` − `iptalFisler`'in istasyonundaki kalemler; tahsilat = `table_closes.odemeler`; personel = `odemeAlanUid`.
+
+**Zamanlanmış temizlik `cleanupOrders` (her 60 dk, europe-west1, maxInstances 1)**
+1. `durum == "onay_bekliyor"` ve `createdAt` 12 sa'ten eski → `durum:"zaman_asimi"`, `zamanAsimiAt`. Bağlı `calls/{callId}` **yalnızca hâlâ `bekliyor` ise** (ve `tip == "siparis"`) `durum:"iptal"`, `iptalNedeni:"zaman aşımı"`, `iptalAt` — sipariş başına transaction, durum kontrolüyle; başka durumdaki çağrıya dokunulmaz. Geç gelen onay tetikleyicide `islem-yok` olur (sipariş artık onay_bekliyor değil).
+2. `durum == "acik"`, `acikKaldi == false`, `createdAt` 24 sa'ten eski → `acikKaldi: true`, `acikKaldiAt`. **Kapatılmaz.** createOrder ve QR onayı `acikKaldi:false` yazar; böylece işaretlenmişler sorguya girmez, parti hep yeni kayıtlarla dolar.
+- Parti: çalışma başına toplam en çok 400 belge.
+- Maliyet [tahmin]: ayda ~720 çalışma × 2 sorgu (boş sorgu da 1 okuma) ≈ 1.440 okuma + eşleşen belge başına 1 okuma/1–2 yazma. Önemsiz.
+- Uygulama: müdür panosunda "Unutulmuş masalar (24 sa+)" kartı; masa kartında "⚠ 24 saatten uzun açık sipariş".
+
+**İndeksler (eklendi):** `orders (branchId, tableId, durum)`, `orders (durum, createdAt)`, `orders (durum, acikKaldi, createdAt)`, `calls (branchId, tip, durum, masaNo)`. Açık siparişler dinleyicisi mevcut `orders (branchId, durum, createdAt desc)` indeksini kullanır.
+
+**Uygulama — masa görünümü:** fişler + açık siparişler birleşimi (yeni dinleyici: `orders where branchId, durum == "acik", orderBy createdAt desc, limit 200`, pencere YOK, yalnızca masa görünümü/pano ön plandayken). Her şey teslim edilmiş ama hesabı kapanmamış masa da listede kalır ve "Hesap (N sipariş)" düğmesi gösterir. Hesap ekranı: sipariş kartları, kalem kalem (porsiyon/ekstra/not, iptal satırı üstü çizili), ara toplamlar, genel toplam, ödeme yöntemi (Nakit/Kart/Diğer), "Ödendi". Okuma tahmini [tahmin]: açık sipariş dinleyicisi masa görünümü açıkken değişen sipariş başına 1 okuma; hesap ekranı açılışı 1 çağrı (sunucuda ~1 + sipariş + fiş okuması).
+
+**Kurallar taslağı:** `orders` kapanış/zaman aşımı/`acikKaldi` istemciden yazılamaz (tek istemci geçişi mevcut `acik → iptal`, müdür/admin); kapanmış sipariş garson/müdür/admin tarafından okunur. `table_closes` için kural yok → istemciye tamamen kapalı. test:f1 ile kanıtlandı.
+
+### Bilinen sınırlar
+- **Hesap çağrısı ↔ masa eşleşmesi `masaNo` ile:** çağrılarda `tableId` yok; `calls.masaNo == tables.masaNo` (WP slug'ı). Elle eklenmiş eski masalarda (`masaNo` "5", çağrıda "masa-5" gibi) eşleşmeyebilir; o çağrı bekliyor kalır, garson elle onaylar.
+- Bölünmüş ödeme arayüzü yok (veri biçimi hazır).
+- Garson siparişinde kampanya/kombin fiyatı yok (F5c'den).
+- Masada 50'den fazla açık sipariş → kapanış reddedilir (elle müdahale).
+- Açık sipariş dinleyicisi 200 ile sınırlı; aşılırsa en eski siparişler masa görünümünde eksik kalabilir (pano "unutulmuş" kartı da).
+- Hesap ekranı, ödeme alındıktan sonra bağlantı koparsa "kaydedilmiş olabilir" der; aynı ekranda tekrar "Ödendi" aynı `closeId` ile güvenlidir, ekran kapatılıp yeniden açılırsa yeni kimlik üretilir (o durumda masa zaten kapanmışsa "açık sipariş yok" döner).
+- Cihazda doğrulanamadı: hesap ekranı, onay iletişim kutusu, istasyon menü paneli.

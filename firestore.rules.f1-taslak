@@ -381,6 +381,9 @@ service cloud.firestore {
 
       allow create: if false;
 
+      // F7: kapanış (acik → kapandi), zaman aşımı (onay_bekliyor → zaman_asimi) ve acikKaldi işareti YALNIZCA
+      // Cloud Functions (closeTable, cleanupOrders; Admin SDK) ile yazılır. İstemcinin tek geçişi aşağıdaki iptaldir.
+      // table_closes (kapanış kayıtları) için kural YOK: istemciye tamamen kapalı.
       // Yalnızca ileri geçiş: acik → iptal (müdür/admin).
       allow update: if resource.data.durum == 'acik' &&
         (isManager() || isAdmin()) &&

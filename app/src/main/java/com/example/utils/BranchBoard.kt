@@ -8,6 +8,8 @@ object BranchWindow {
     const val REQUERY_MS = 15 * 60_000L
     const val TICKET_LIMIT = 200
     const val PENDING_QR_LIMIT = 50
+    /** F7: açık siparişler dinleyicisi (pencere YOK: 24 sa+ unutulmuş masalar da görünmeli). */
+    const val OPEN_ORDER_LIMIT = 200
 
     fun cutoffMs(nowMs: Long): Long = nowMs - WINDOW_MS
 }
@@ -40,7 +42,17 @@ object TicketUrgency {
     }
 }
 
-/** Masa özeti (garson + müdür): masa başına açık fişler. */
+/** F7: açık sipariş (orders.durum == "acik"); masa görünümünde fişi kalmamış masaları da gösterir (hesap için). */
+data class OpenOrder(
+    val id: String,
+    val tableId: String,
+    val masaAd: String,
+    val createdAtMs: Long?,
+    /** 24 sa'ten uzun açık kaldı (zamanlanmış temizlik işaretler): müdür panosunda "unutulmuş masa". */
+    val acikKaldi: Boolean,
+)
+
+/** Masa özeti (garson + müdür): masa başına açık fişler ve açık siparişler. */
 data class TableSummary(
     val key: String,
     val masaAd: String,
@@ -50,9 +62,14 @@ data class TableSummary(
     /** En eski AÇIK fişin beklemesi (ms); createdAt'i olmayan fiş sayılmaz. null → bilinmiyor. */
     val oldestWaitMs: Long?,
     val hasQr: Boolean,
-    val tickets: List<Ticket>
+    val tickets: List<Ticket>,
+    /** Hesap için masa kimliği (boş → hesap düğmesi yok). */
+    val tableId: String = "",
+    val acikSiparis: Int = 0,
+    val acikKaldi: Boolean = false,
 ) {
     val total: Int get() = yeni + hazirlaniyor + hazir
+    val canBill: Boolean get() = tableId.isNotBlank() && acikSiparis > 0
 }
 
 object TableSummaries {
@@ -63,13 +80,17 @@ object TableSummaries {
      * sonra en uzun bekleyen, sonra masa adı. `olusturanUid`'e BAKILMAZ: WP panelinden onaylanan QR fişleri
      * (olusturanUid = WP numarası) dahil şubenin tüm açık fişleri görünür.
      */
-    fun build(tickets: List<Ticket>, nowMs: Long): List<TableSummary> =
-        tickets.filter { it.durum in OPEN }
+    fun build(tickets: List<Ticket>, nowMs: Long, orders: List<OpenOrder> = emptyList()): List<TableSummary> {
+        val byTable = orders.filter { it.tableId.isNotBlank() }.groupBy { it.tableId }
+        val fromTickets = tickets.filter { it.durum in OPEN }
             .groupBy { it.tableId.ifBlank { it.masaAd } }
             .map { (key, list) ->
                 val oldest = list.mapNotNull { it.createdMs() }.minOrNull()
+                val tableId = list.firstOrNull { it.tableId.isNotBlank() }?.tableId.orEmpty()
+                val own = byTable[tableId].orEmpty()
                 TableSummary(
                     key = key,
+                    tableId = tableId, acikSiparis = own.size, acikKaldi = own.any { it.acikKaldi },
                     masaAd = list.firstOrNull { it.masaAd.isNotBlank() }?.masaAd ?: key,
                     yeni = list.count { it.durum == TicketStatus.YENI },
                     hazirlaniyor = list.count { it.durum == TicketStatus.HAZIRLANIYOR },
@@ -79,11 +100,25 @@ object TableSummaries {
                     tickets = list.sortedWith(compareBy<Ticket> { it.createdMs() ?: Long.MAX_VALUE }.thenBy { it.id })
                 )
             }
-            .sortedWith(
-                compareByDescending<TableSummary> { it.hazir > 0 }
-                    .thenByDescending { it.oldestWaitMs ?: -1L }
-                    .thenBy { it.masaAd }
+        // Fişi kalmamış (hepsi teslim) ama açık siparişi olan masalar: hesap bekler.
+        val seen = fromTickets.map { it.tableId }.toSet()
+        val orderOnly = byTable.filterKeys { it !in seen }.map { (tableId, own) ->
+            TableSummary(
+                key = tableId, masaAd = own.firstOrNull { it.masaAd.isNotBlank() }?.masaAd ?: tableId,
+                yeni = 0, hazirlaniyor = 0, hazir = 0, oldestWaitMs = null, hasQr = false, tickets = emptyList(),
+                tableId = tableId, acikSiparis = own.size, acikKaldi = own.any { it.acikKaldi },
             )
+        }
+        return (fromTickets + orderOnly).sortedWith(
+            compareByDescending<TableSummary> { it.hazir > 0 }
+                .thenByDescending { it.oldestWaitMs ?: -1L }
+                .thenBy { it.masaAd }
+        )
+    }
+
+    /** Müdür panosu: 24 sa'ten uzun açık kalan siparişi olan masalar (sunucu işaretler: acikKaldi). */
+    fun forgotten(orders: List<OpenOrder>): List<Pair<String, Int>> =
+        orders.filter { it.acikKaldi }.groupBy { it.masaAd.ifBlank { it.tableId } }.map { (ad, l) -> ad to l.size }.sortedBy { it.first }
 }
 
 /** Müdür panosu sayaçları ve dikkat gerektiren fişler. */

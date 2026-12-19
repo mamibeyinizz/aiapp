@@ -1989,7 +1989,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         /** Sorgu limitine ulaşıldı: eski fişler listede olmayabilir. */
         val truncated: Boolean = false,
         val pendingQr: List<com.example.utils.PendingQrOrder> = emptyList(),
-        val pendingQrLoaded: Boolean = false
+        val pendingQrLoaded: Boolean = false,
+        /** F7: şubenin açık siparişleri (masa görünümünde hesap, panoda unutulmuş masa). */
+        val openOrders: List<com.example.utils.OpenOrder> = emptyList(),
+        val openOrdersLoaded: Boolean = false,
+        val openOrdersTruncated: Boolean = false
     )
 
     private val _branchBoard = MutableStateFlow(BranchBoardState())
@@ -1997,6 +2001,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var branchTicketsListener: ListenerRegistration? = null
     private var branchTicketsKey: String? = null
     private var pendingQrListener: ListenerRegistration? = null
+    private var openOrdersListener: ListenerRegistration? = null
     private var komiDetector: com.example.utils.ReadyTicketDetector? = null
 
     /** Komi: yeni hazır fiş(ler) → UI tek ses + "N fiş hazır". */
@@ -2094,6 +2099,62 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun closePendingQr() {
         pendingQrListener?.remove(); pendingQrListener = null
         _branchBoard.value = _branchBoard.value.copy(pendingQr = emptyList(), pendingQrLoaded = false)
+    }
+
+    /**
+     * F7: açık siparişler (orders: branchId, durum == "acik", createdAt desc, limit 200; indeks branchId, durum, createdAt).
+     * Pencere YOK (24 sa+ açık kalanlar da görünmeli). Garson/müdür/admin okur (komi orders okuyamaz).
+     */
+    fun openOpenOrders(branchId: String) {
+        if (branchId.isBlank() || openOrdersListener != null) return
+        openOrdersListener = db.collection("orders")
+            .whereEqualTo("branchId", branchId)
+            .whereEqualTo("durum", "acik")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(com.example.utils.BranchWindow.OPEN_ORDER_LIMIT.toLong())
+            .addSnapshotListener { snap, error ->
+                if (error != null) { reportListenerError("openOrders", error, { closeOpenOrders(); openOpenOrders(branchId) }); return@addSnapshotListener }
+                if (snap == null) return@addSnapshotListener
+                clearListenerError("openOrders")
+                val list = snap.documents.map { d ->
+                    com.example.utils.OpenOrder(
+                        id = d.id,
+                        tableId = d.getString("tableId") ?: "",
+                        masaAd = d.getString("masaAd") ?: "",
+                        createdAtMs = d.getTimestamp("createdAt")?.toDate()?.time,
+                        acikKaldi = d.getBoolean("acikKaldi") == true
+                    )
+                }
+                _branchBoard.value = _branchBoard.value.copy(
+                    openOrders = list, openOrdersLoaded = true,
+                    openOrdersTruncated = list.size >= com.example.utils.BranchWindow.OPEN_ORDER_LIMIT
+                )
+            }
+    }
+
+    fun closeOpenOrders() {
+        openOrdersListener?.remove(); openOrdersListener = null
+        _branchBoard.value = _branchBoard.value.copy(openOrders = emptyList(), openOrdersLoaded = false, openOrdersTruncated = false)
+    }
+
+    /** F7: tableBill (callable). Sonuç Main'de. */
+    fun fetchTableBill(branchId: String, tableId: String, onResult: (com.example.utils.BillApi.BillResult) -> Unit) {
+        withIdToken({ err -> onResult(com.example.utils.BillApi.BillResult.Error(err ?: com.example.utils.BillApi.MSG_BILL_UNKNOWN)) }) { client, idToken ->
+            val r = client.tableBill(idToken, branchId, tableId)
+            withContext(Dispatchers.Main) { onResult(r) }
+        }
+    }
+
+    /** F7: closeTable (callable). Tek ödeme (tutar = toplam); veri biçimi dizi. */
+    fun closeTable(
+        branchId: String, tableId: String, closeId: String, hesapOzeti: String, yontem: String, toplamKurus: Long, force: Boolean,
+        onResult: (com.example.utils.BillApi.CloseResult) -> Unit,
+    ) {
+        withIdToken({ err -> onResult(com.example.utils.BillApi.CloseResult.Error(err ?: com.example.utils.BillApi.MSG_CLOSE_UNKNOWN)) }) { client, idToken ->
+            val r = client.closeTable(idToken, branchId, tableId, closeId, hesapOzeti,
+                com.example.utils.BillApi.singlePayment(yontem, toplamKurus), force)
+            withContext(Dispatchers.Main) { onResult(r) }
+        }
     }
 
     /** hazir → teslim (komi/garson/müdür/admin). Reddedilirse yarış mesajı. */

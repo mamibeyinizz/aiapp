@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Ticket
 import com.example.ui.theme.*
+import com.example.utils.FeatureFlags
 import com.example.utils.HazirWindow
 import com.example.utils.QrTicket
 import com.example.utils.TicketLineText
@@ -116,10 +117,20 @@ fun StationBoardScreen(viewModel: AppViewModel, branchId: String, istasyon: Stri
         board?.ready.orEmpty().filter { HazirWindow.visible(it.hazirAt?.toDate()?.time, now) }
     }
 
+    // F6: "Fişler / Menü" (Menü: kendi istasyonunun ürünleri için tükendi anahtarı). Fiş dinleyicileri açık kalır.
+    var showMenu by rememberSaveable { mutableStateOf(false) }
+
     Box(modifier.fillMaxSize().background(DarkBg)) {
         Column(Modifier.fillMaxSize()) {
             banner?.let { (text, isError) -> BannerStrip(text, isError) }
+            if (FeatureFlags.ORDERS_ENABLED) {
+                FilterButtonRow(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    FilterTabButton("Fişler", !showMenu, { showMenu = false }, "station_view_tickets")
+                    FilterTabButton("Menü", showMenu, { showMenu = true }, "station_view_menu")
+                }
+            }
             when {
+                showMenu -> StationMenuPanel(viewModel, branchId, istasyon, Modifier.weight(1f))
                 board == null || !board.loaded -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = BrandGold) }
                 else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                     val newOnes = active.filter { it.durum == TicketStatus.YENI }

@@ -3,6 +3,9 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { onCall, onRequest } from "firebase-functions/v2/https";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import * as logger from "firebase-functions/logger";
+import { tableBillCore, closeTableCore, cleanupOrdersCore, type TableBillInput, type CloseTableInput } from "./bill";
 import { defineSecret } from "firebase-functions/params";
 import { createStaffUserCore, type CreateStaffUserInput } from "./staffUser";
 import { createOrderCore, type CreateOrderInput } from "./order";
@@ -47,7 +50,7 @@ export const createOrder = onCall(OPTS, (request) =>
   createOrderCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as CreateOrderInput | undefined),
 );
 
-/** setItemSoldOut (callable): müdür kendi şubesi, admin her şube. */
+/** setItemSoldOut (callable): müdür kendi şubesi, admin her şube, mutfak/bar kendi istasyonu (F6). */
 export const setItemSoldOut = onCall(OPTS, (request) =>
   setItemSoldOutCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as SetItemSoldOutInput | undefined),
 );
@@ -79,4 +82,20 @@ export const createQrOrder = onRequest({ ...OPTS, secrets: [QR_ORDER_SECRET] }, 
 /** calls/{id} bekliyor→onaylandi|iptal: bağlı QR siparişinin fişlerini oluşturur / siparişi iptal eder. */
 export const onQrCallUpdated = onDocumentUpdated({ document: "calls/{callId}", region: "europe-west1", maxInstances: 5 }, async (event) => {
   await onCallUpdatedCore(getFirestore(), event.params.callId, event.data?.before.data(), event.data?.after.data());
+});
+
+/** tableBill (callable, F7): masanın hesabı (salt okuma). Garson/müdür kendi şubesi, admin her şube. */
+export const tableBill = onCall(OPTS, (request) =>
+  tableBillCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as TableBillInput | undefined),
+);
+
+/** closeTable (callable, F7): masanın açık siparişlerini tek transaction'da kapatır; idempotent (closeId). */
+export const closeTable = onCall(OPTS, (request) =>
+  closeTableCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as CloseTableInput | undefined),
+);
+
+/** cleanupOrders (zamanlanmış, saatte bir, F7): 12 sa onay_bekliyor → zaman_asimi; 24 sa açık → acikKaldi. */
+export const cleanupOrders = onSchedule({ schedule: "every 60 minutes", region: "europe-west1", maxInstances: 1, timeoutSeconds: 120 }, async () => {
+  const r = await cleanupOrdersCore(getFirestore(), Date.now());
+  if (r.zamanAsimi || r.acikKaldi) logger.info("cleanupOrders", r);
 });

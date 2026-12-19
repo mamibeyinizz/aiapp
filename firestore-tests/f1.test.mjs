@@ -591,3 +591,29 @@ test('F5d tables: wp kaynaklı masayı istemci oluşturamaz/silemez/güncelleyem
   await assertFails(getDocs(query(collection(as('g1'), 'tables'), where('branchId', '==', 'b2'))));
   await assertFails(getDocs(collection(as('g1'), 'tables')));
 });
+
+// ───────── F7: kapanış yalnızca fonksiyondan ─────────
+test('F7 orders: istemci kapandi/zaman_asimi/acikKaldi yazamaz (müdür/admin dahil); kapanmış sipariş okunur; table_closes kapalı', async () => {
+  await seedOrder('o_f7_00001', { tableId: 't1' });
+  await seedOrder('qr_b1_f7', { kaynak: 'qr', durum: 'onay_bekliyor', callId: 'callSip01', createdAt: T0 });
+  const kapat = { durum: 'kapandi', odendiAt: serverTimestamp(), odemeAlanUid: 'm1', odemeAlanAd: 'M', toplamKurus: 100,
+    odemeler: [{ yontem: 'nakit', tutarKurus: 100 }], kapanisId: 'close_x_1234' };
+  for (const uid of ['g1', 'm1', 'admin']) {
+    await assertFails(updateDoc(doc(as(uid), 'orders', 'o_f7_00001'), kapat));
+    await assertFails(updateDoc(doc(as(uid), 'orders', 'o_f7_00001'), { acikKaldi: true }));
+    await assertFails(updateDoc(doc(as(uid), 'orders', 'qr_b1_f7'), { durum: 'zaman_asimi', zamanAsimiAt: serverTimestamp() }));
+  }
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), 'orders', 'o_f7_00001'), { durum: 'kapandi', toplamKurus: 100, kapanisId: 'close_x_1234' });
+    await setDoc(doc(ctx.firestore(), 'table_closes', 'close_x_1234'), { branchId: 'b1', toplamKurus: 100 });
+  });
+  for (const uid of ['g1', 'm1', 'admin']) await assertSucceeds(getDoc(doc(as(uid), 'orders', 'o_f7_00001')));
+  await assertFails(getDoc(doc(as('komi1'), 'orders', 'o_f7_00001')));
+  // kapandi → acik geri alınamaz; iptal de edilemez
+  await assertFails(updateDoc(doc(as('m1'), 'orders', 'o_f7_00001'), { durum: 'acik' }));
+  await assertFails(updateDoc(doc(as('m1'), 'orders', 'o_f7_00001'), { durum: 'iptal', iptalAt: serverTimestamp(), iptalEdenUid: 'm1' }));
+  for (const uid of ['g1', 'm1', 'admin']) {
+    await assertFails(getDoc(doc(as(uid), 'table_closes', 'close_x_1234')));
+    await assertFails(setDoc(doc(as(uid), 'table_closes', 'close_y_1234'), { branchId: 'b1' }));
+  }
+});
