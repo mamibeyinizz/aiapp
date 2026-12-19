@@ -3,6 +3,8 @@ package com.example.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -35,6 +38,9 @@ import com.example.ui.theme.*
 import com.example.utils.Money
 import com.example.utils.OrderCart
 import com.example.utils.QrTicket
+import com.example.utils.MenuOptions
+import com.example.utils.TicketLineText
+import com.example.data.MenuOption
 import com.example.utils.TicketStatus
 import com.example.viewmodel.AppViewModel
 
@@ -125,11 +131,12 @@ fun TicketCard(ticket: Ticket, onCancel: () -> Unit) {
             ticket.kalemler.forEach { k ->
                 val warn = QrTicket.warningLabel(k.uyari)
                 Text(
-                    (if (warn != null) "⚠ $warn: " else "") + "${k.adet} × ${k.ad}" + if (k.not.isNotBlank()) " — ${k.not}" else "",
+                    (if (warn != null) "⚠ $warn: " else "") + TicketLineText.title(k) + if (k.not.isNotBlank()) " — ${k.not}" else "",
                     style = MaterialTheme.typography.bodyMedium, color = if (warn != null) StatusRed else TextSecondary,
                     modifier = if (warn != null) Modifier.testTag("ticket_uyari_${ticket.id}_${k.itemId}")
                         .semantics { contentDescription = QrTicket.warningDescription(k.ad, k.uyari) ?: "" } else Modifier
                 )
+                TicketLineText.extras(k.ekstraAdlar)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = BrandGoldLight) }
             }
             if (ticket.musteriNotu.isNotBlank()) {
                 Text("Müşteri notu: ${ticket.musteriNotu}", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
@@ -167,9 +174,10 @@ private fun NewOrderFlow(viewModel: AppViewModel, onSent: () -> Unit) {
     // Sunucunun "sipariş verilemez" dediği kalemler (menü yenilenene/çıkarılana kadar işaretli kalır).
     var serverFlagged by remember { mutableStateOf<Set<String>>(emptySet()) }
     // Menü yüklüyse: menüde olmayan/tükenen kalemler de işaretlenir (boş/hatalı menüde işaretleme yok).
+    // Satır anahtarları (porsiyon/ekstra kombinasyonu başına). Sunucu itemId döndürür → o ürünün tüm satırları.
     val unavailable = remember(cart, serverFlagged, menu.items) {
         val fromMenu = if (menu.items.isEmpty()) emptySet() else cart.unavailableIn(menu.items)
-        (serverFlagged + fromMenu).intersect(cart.lines.map { it.itemId }.toSet())
+        cart.keysOfItems(serverFlagged) + fromMenu
     }
     val removeUnavailable = {
         cart = cart.without(unavailable); serverFlagged = emptySet(); error = null
@@ -188,6 +196,7 @@ private fun NewOrderFlow(viewModel: AppViewModel, onSent: () -> Unit) {
             OrderSummary(
                 table = selected, cart = cart, sending = sending, error = error, unavailable = unavailable,
                 onRemoveUnavailable = { removeUnavailable(); if (cart.isEmpty) showSummary = false },
+                onCart = { cart = it; if (it.isEmpty) showSummary = false },
                 onBack = { showSummary = false },
                 onClear = {
                     cart = OrderCart(); showSummary = false; error = null; serverFlagged = emptySet()
@@ -263,6 +272,13 @@ private fun MenuPicker(
     var category by rememberSaveable { mutableStateOf("") }
     val current = category.takeIf { it in categories } ?: categories.firstOrNull().orEmpty()
     var noteFor by remember { mutableStateOf<MenuItem?>(null) }
+    var optionsFor by remember { mutableStateOf<MenuItem?>(null) }
+
+    optionsFor?.let { item ->
+        OptionSheet(item, onDismiss = { optionsFor = null }) { porsiyon, ekstralar ->
+            onCart(cart.addConfigured(item, porsiyon, ekstralar)); optionsFor = null
+        }
+    }
 
     noteFor?.let { item ->
         NoteDialog(item.ad, cart.noteOf(item.id), onDismiss = { noteFor = null }) { text ->
@@ -302,8 +318,11 @@ private fun MenuPicker(
                         items(menu.items.filter { it.kategori == current }, key = { it.id }) { item ->
                             MenuOrderRow(
                                 item = item, qty = cart.qtyOf(item.id), note = cart.noteOf(item.id),
-                            flagged = item.id in unavailable,
-                                onAdd = { onCart(cart.add(item.id, item.ad, item.fiyatKurus)) },
+                                flagged = cart.lines.any { it.itemId == item.id && it.key in unavailable },
+                                onAdd = {
+                                    if (item.hasOptions) optionsFor = item
+                                    else onCart(cart.add(item.id, item.ad, item.fiyatKurus))
+                                },
                                 onRemove = { onCart(cart.remove(item.id)) },
                                 onNote = { noteFor = item }
                             )
@@ -334,14 +353,19 @@ private fun MenuOrderRow(item: MenuItem, qty: Int, note: String, flagged: Boolea
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(item.ad, style = MaterialTheme.typography.titleMedium, color = if (item.tukendi) TextSecondary else TextPrimary)
+                Text(item.ad, style = MaterialTheme.typography.titleMedium, color = if (item.tukendiEtkin) TextSecondary else TextPrimary)
                 Text(
-                    if (item.tukendi) "Tükendi" else Money.format(item.fiyatKurus),
-                    style = MaterialTheme.typography.bodyMedium, color = if (item.tukendi) StatusRed else TextSecondary
+                    if (item.tukendiEtkin) "Tükendi"
+                    else MenuOptions.priceLabel(item) + if (item.hasOptions) " · seçenekli" else "",
+                    style = MaterialTheme.typography.bodyMedium, color = if (item.tukendiEtkin) StatusRed else TextSecondary
                 )
                 if (note.isNotBlank()) Text("Not: $note", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             }
-            if (qty > 0) {
+            if (qty > 0 && item.hasOptions) {
+                // Kombinasyonlar ayrı satır: azaltma/not sepetten yapılır.
+                Text("$qty", style = MaterialTheme.typography.titleLarge, color = TextPrimary,
+                    modifier = Modifier.padding(horizontal = 8.dp).semantics { stateDescription = "Sepette $qty adet" })
+            } else if (qty > 0) {
                 IconButton(onClick = onNote, modifier = Modifier.size(48.dp).testTag("order_note_${item.id}")) {
                     Icon(Icons.Default.Edit, contentDescription = "${item.ad} için not", tint = TextSecondary)
                 }
@@ -353,9 +377,15 @@ private fun MenuOrderRow(item: MenuItem, qty: Int, note: String, flagged: Boolea
             }
             IconButton(
                 onClick = onAdd,
-                enabled = !item.tukendi && qty < OrderCart.MAX_QTY,
+                enabled = !item.tukendiEtkin && qty < OrderCart.MAX_QTY,
                 modifier = Modifier.size(48.dp).testTag("order_plus_${item.id}")
-            ) { Icon(Icons.Default.Add, contentDescription = "${item.ad} ekle", tint = if (item.tukendi) TextSecondary else BrandGold) }
+            ) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = if (item.hasOptions) "${item.ad}: seçenek seç ve ekle" else "${item.ad} ekle",
+                    tint = if (item.tukendiEtkin) TextSecondary else BrandGold
+                )
+            }
         }
     }
 }
@@ -392,8 +422,12 @@ private fun NoteDialog(itemName: String, initial: String, onDismiss: () -> Unit,
 @Composable
 private fun OrderSummary(
     table: Table, cart: OrderCart, sending: Boolean, error: String?, unavailable: Set<String>,
-    onRemoveUnavailable: () -> Unit, onBack: () -> Unit, onClear: () -> Unit, onSend: () -> Unit
+    onRemoveUnavailable: () -> Unit, onCart: (OrderCart) -> Unit, onBack: () -> Unit, onClear: () -> Unit, onSend: () -> Unit
 ) {
+    var noteFor by remember { mutableStateOf<com.example.utils.CartLine?>(null) }
+    noteFor?.let { l ->
+        NoteDialog(l.ad, cart.noteOf(l.key), onDismiss = { noteFor = null }) { text -> onCart(cart.setNote(l.key, text)); noteFor = null }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, enabled = !sending, modifier = Modifier.size(48.dp)) {
@@ -403,16 +437,29 @@ private fun OrderSummary(
                 modifier = Modifier.semantics { heading() })
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(cart.lines, key = { it.itemId }) { l ->
-                val bad = l.itemId in unavailable
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("summary_line_${l.itemId}")
-                    .semantics { if (bad) stateDescription = "Sipariş verilemez" }) {
+            items(cart.lines, key = { it.key }) { l ->
+                val bad = l.key in unavailable
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("summary_line_${l.key}")
+                    .semantics { if (bad) stateDescription = "Sipariş verilemez" }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("${l.adet} × ${l.ad}" + if (bad) " — sipariş verilemez" else "", style = MaterialTheme.typography.bodyMedium,
-                            color = if (bad) StatusRed else TextPrimary)
+                        Text(TicketLineText.title(l.adet.toLong(), l.ad, l.porsiyonAd) + if (bad) " — sipariş verilemez" else "",
+                            style = MaterialTheme.typography.bodyMedium, color = if (bad) StatusRed else TextPrimary)
+                        TicketLineText.extras(l.ekstralar.map { it.ad })?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = BrandGoldLight)
+                        }
                         if (l.not.isNotBlank()) Text("Not: ${l.not}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text(Money.format(l.fiyatKurus * l.adet), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     }
-                    Text(Money.format(l.fiyatKurus * l.adet), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    IconButton(onClick = { noteFor = l }, enabled = !sending, modifier = Modifier.size(48.dp).testTag("summary_note_${l.key}")) {
+                        Icon(Icons.Default.Edit, contentDescription = "${l.ad} için not", tint = TextSecondary)
+                    }
+                    IconButton(onClick = { onCart(cart.remove(l.key)) }, enabled = !sending, modifier = Modifier.size(48.dp).testTag("summary_minus_${l.key}")) {
+                        Icon(Icons.Default.Remove, contentDescription = "${l.ad} azalt", tint = TextPrimary)
+                    }
+                    IconButton(
+                        onClick = { onCart(cart.increment(l.key)) }, enabled = !sending && !bad && l.adet < OrderCart.MAX_QTY,
+                        modifier = Modifier.size(48.dp).testTag("summary_plus_${l.key}")
+                    ) { Icon(Icons.Default.Add, contentDescription = "${l.ad} artır", tint = BrandGold) }
                 }
             }
         }
@@ -512,13 +559,16 @@ private fun MenuSoldOutRow(item: MenuItem, busy: Boolean, onToggle: (Boolean) ->
                 style = MaterialTheme.typography.bodyMedium, color = TextSecondary
             )
         }
-        Text("Tükendi", style = MaterialTheme.typography.labelMedium, color = if (item.tukendi) StatusRed else TextSecondary,
-            modifier = Modifier.padding(end = 8.dp))
+        // WP'nin kendi tükendisi uygulamadan değiştirilemez: anahtar pasif, etiket açıklar.
+        Text(if (item.wpTukendi) "WP'de tükendi" else "Tükendi", style = MaterialTheme.typography.labelMedium,
+            color = if (item.tukendiEtkin) StatusRed else TextSecondary,
+            modifier = Modifier.padding(end = 8.dp).testTag("menu_soldout_label_${item.id}"))
         Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), Alignment.Center) {
             if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = BrandGold, strokeWidth = 2.dp)
             else Switch(
-                checked = item.tukendi,
+                checked = item.tukendiEtkin,
                 onCheckedChange = onToggle,
+                enabled = !item.wpTukendi,
                 modifier = Modifier.testTag("menu_soldout_${item.id}")
                     .semantics { contentDescription = "${item.ad} tükendi" },
                 colors = SwitchDefaults.colors(checkedTrackColor = StatusRed)
@@ -540,4 +590,75 @@ private fun InlineError(text: String) {
         text, style = MaterialTheme.typography.bodyMedium, color = StatusRed,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("inline_error")
     )
+}
+
+/**
+ * F5c: porsiyon/ekstra seçimi. Porsiyonlu üründe porsiyon ZORUNLU (sunucuyla aynı): tek porsiyon varsa seçili gelir,
+ * yoksa hiçbiri seçili değildir ve "Sepete ekle" pasiftir. Ekstra sınırı dolunca kalanlar pasif.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OptionSheet(item: MenuItem, onDismiss: () -> Unit, onAdd: (MenuOption?, List<MenuOption>) -> Unit) {
+    var porsiyon by remember(item.id) { mutableStateOf(item.porsiyonlar.singleOrNull()) }
+    var ekstralar by remember(item.id) { mutableStateOf(listOf<MenuOption>()) }
+    val maks = MenuOptions.maxExtras(item)
+    val needsPortion = item.porsiyonlar.isNotEmpty()
+    val canAdd = !needsPortion || porsiyon != null
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = DarkSurface, modifier = Modifier.testTag("option_sheet")) {
+        LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item {
+                Text(item.ad, style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.semantics { heading() })
+            }
+            if (needsPortion) {
+                item { Text("Porsiyon (zorunlu)", style = MaterialTheme.typography.bodyMedium, color = TextSecondary, modifier = Modifier.padding(top = 12.dp)) }
+                items(item.porsiyonlar, key = { "p_${it.id}" }) { p ->
+                    val sel = porsiyon?.id == p.id
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(selected = sel, role = Role.RadioButton, onClick = { porsiyon = p })
+                            .testTag("option_portion_${p.id}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = sel, onClick = null)
+                        Text(p.ad, style = MaterialTheme.typography.bodyLarge, color = TextPrimary, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        Text(Money.format(p.fiyatKurus), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    }
+                }
+            }
+            if (item.ekstralar.isNotEmpty()) {
+                item {
+                    Text("Ekstralar (en fazla $maks)", style = MaterialTheme.typography.bodyMedium, color = TextSecondary, modifier = Modifier.padding(top = 12.dp))
+                }
+                items(item.ekstralar, key = { "e_${it.id}" }) { e ->
+                    val on = ekstralar.any { it.id == e.id }
+                    val enabled = on || ekstralar.size < maks
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(value = on, enabled = enabled, role = Role.Checkbox,
+                                onValueChange = { v -> ekstralar = if (v) ekstralar + e else ekstralar.filterNot { it.id == e.id } })
+                            .testTag("option_extra_${e.id}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = on, onCheckedChange = null, enabled = enabled)
+                        Text(e.ad, style = MaterialTheme.typography.bodyLarge, color = if (enabled) TextPrimary else TextSecondary,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        Text("+ " + Money.format(e.fiyatKurus), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    }
+                }
+            }
+            item {
+                Button(
+                    onClick = { onAdd(porsiyon, ekstralar) },
+                    enabled = canAdd,
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandGold, contentColor = DarkBg),
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 56.dp).testTag("option_add")
+                ) {
+                    Text(
+                        if (canAdd) "Sepete ekle · ${Money.format(MenuOptions.unitPrice(item, porsiyon, ekstralar))}" else "Porsiyon seçin",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
+    }
 }

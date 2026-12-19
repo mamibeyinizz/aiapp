@@ -3,6 +3,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { buildAuditDoc, consumeRateLimit, loadActor, str, type Deps, type RateLimit } from "./staffUser";
 import { deriveSiteKey, MENU_KEY_PREFIX } from "./siteKey";
+import { effectiveSoldOut, parseOptions, MAX_EKSTRA, MAX_PORSIYON, type MenuOption } from "./menuOptions";
 
 // ═════════ syncMenu (WP → Firestore, HMAC) ═════════
 
@@ -42,6 +43,13 @@ export function verifySignature(secret: string, rawBody: string, header: string 
 interface MenuRow {
   id: string; ad: string; fiyatKurus: number; istasyon: "mutfak" | "bar";
   kategori: string; aktif: boolean; sira: number; wpUpdatedAt: Timestamp | null;
+  /** F5c: WP'nin kendi tükendisi (_rma_tukendi). Uygulamadaki `tukendi`'ye DOKUNULMAZ. */
+  wpTukendi: boolean;
+  /** MUTLAK fiyatlı porsiyonlar (WP taban+fark hesaplayıp gönderir). undefined → alan silinir. */
+  porsiyonlar?: MenuOption[];
+  ekstralar?: MenuOption[];
+  /** Yalnızca ekstralar varken; ekstralar.length ile sınırlanır. */
+  ekstraMaks?: number;
 }
 
 /** Tek ürünü doğrular; hatada neden metni döner. */
@@ -65,13 +73,33 @@ export function parseMenuRow(raw: unknown): MenuRow | string {
     if (!Number.isFinite(ms)) return "wpUpdatedAt geçersiz";
     wpUpdatedAt = Timestamp.fromMillis(ms);
   }
-  return {
+  if (o.wpTukendi !== undefined && o.wpTukendi !== null && typeof o.wpTukendi !== "boolean") return "wpTukendi boolean olmalı";
+  const porsiyonlar = parseOptions(o.porsiyonlar, MAX_PORSIYON, "porsiyon");
+  if (typeof porsiyonlar === "string") return porsiyonlar;
+  const ekstralar = parseOptions(o.ekstralar, MAX_EKSTRA, "ekstra");
+  if (typeof ekstralar === "string") return ekstralar;
+  let ekstraMaks: number | undefined;
+  if (ekstralar) {
+    const em = o.ekstraMaks;
+    if (em === undefined || em === null) ekstraMaks = ekstralar.length;
+    else if (typeof em !== "number" || !Number.isInteger(em) || em < 0) return "ekstraMaks 0 veya pozitif tam sayı olmalı";
+    else ekstraMaks = Math.min(em, ekstralar.length); // site geneli AZAMI_SECIM üründeki ekstra sayısını aşabilir
+  }
+  const row: MenuRow = {
     id, ad, fiyatKurus: o.fiyatKurus, istasyon: o.istasyon, kategori,
     aktif: o.aktif ?? true, sira: (o.sira as number | undefined) ?? 0, wpUpdatedAt,
+    wpTukendi: o.wpTukendi === true,
   };
+  if (porsiyonlar) row.porsiyonlar = porsiyonlar;
+  if (ekstralar) { row.ekstralar = ekstralar; row.ekstraMaks = ekstraMaks; }
+  return row;
 }
 
-const SYNC_FIELDS = ["ad", "fiyatKurus", "istasyon", "kategori", "aktif", "sira"] as const;
+const SYNC_FIELDS = ["ad", "fiyatKurus", "istasyon", "kategori", "aktif", "sira", "wpTukendi"] as const;
+/** Yoksa belgeden SİLİNEN alanlar (tam eşitleme). */
+const OPTION_FIELDS = ["porsiyonlar", "ekstralar", "ekstraMaks"] as const;
+
+const deepEqual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 function sameValue(a: unknown, b: unknown): boolean {
   if (a instanceof Timestamp && b instanceof Timestamp) return a.isEqual(b);
@@ -139,6 +167,10 @@ export async function syncMenuCore(
     }
     const patch: Record<string, unknown> = {};
     for (const f of SYNC_FIELDS) if (!sameValue(cur[f], row[f])) patch[f] = row[f];
+    for (const f of OPTION_FIELDS) {
+      if (row[f] === undefined) { if (cur[f] !== undefined) patch[f] = FieldValue.delete(); }
+      else if (!deepEqual(cur[f], row[f])) patch[f] = row[f];
+    }
     if (row.wpUpdatedAt && !sameValue(cur.wpUpdatedAt, row.wpUpdatedAt)) patch.wpUpdatedAt = row.wpUpdatedAt;
     if (Object.keys(patch).length) {
       writes.push({ ref: doc.ref, data: patch });
@@ -149,6 +181,7 @@ export async function syncMenuCore(
     if (seen.has(row.id)) continue;
     const data: Record<string, unknown> = {};
     for (const f of SYNC_FIELDS) data[f] = row[f];
+    for (const f of OPTION_FIELDS) if (row[f] !== undefined) data[f] = row[f];
     if (row.wpUpdatedAt) data.wpUpdatedAt = row.wpUpdatedAt;
     writes.push({ ref: menuCol.doc(row.id), data });
     counts.eklenen++;
@@ -161,6 +194,9 @@ export async function syncMenuCore(
     await batch.commit();
   }
 
+  // Tükendi listesi uzlaştırması (geri doldurma dahil): menuStatus'un tek okuduğu belge.
+  const status = await reconcileMenuStatus(db, branchId);
+
   await db.collection("audit_logs").add(buildAuditDoc({
     branchId,
     actorUid: "wp-sync",
@@ -170,7 +206,7 @@ export async function syncMenuCore(
       (atlanan.length ? `, atlanan: ${atlanan.length}` : ""),
   }));
 
-  return { status: 200, body: { ok: true, branchId, ...counts, atlanan } };
+  return { status: 200, body: { ok: true, branchId, ...counts, atlanan, menuSurum: status.surum } };
 }
 
 // ═════════ setItemSoldOut (callable) ═════════
@@ -204,8 +240,103 @@ export async function setItemSoldOutCore(
 
   await consumeRateLimit(db, menuRateKey(callerUid), nowMs, MENU_RATE);
 
-  const ref = db.collection("branches").doc(branchId).collection("menu").doc(itemId);
-  if (!(await ref.get()).exists) throw new HttpsError("not-found", "Ürün bulunamadı.");
-  await ref.update({ tukendi: data.tukendi, tukendiAt: FieldValue.serverTimestamp(), tukendiUid: callerUid });
-  return { success: true, itemId, tukendi: data.tukendi };
+  const tukendi = data.tukendi;
+  const menuCol = db.collection("branches").doc(branchId).collection("menu");
+  const ref = menuCol.doc(itemId);
+  const metaRef = menuStatusRef(db, branchId);
+  // Ürün + meta/menuStatus TEK transaction: liste her zaman etkin tükendi (tukendi || wpTukendi) kümesiyle aynı.
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError("not-found", "Ürün bulunamadı.");
+    const meta = await tx.get(metaRef);
+    const ids = new Set<string>(meta.exists ? (meta.data()?.tukendiItemIds ?? []) : await soldOutIds(tx, menuCol));
+    const before = ids.has(itemId);
+    const eff = effectiveSoldOut({ ...snap.data(), tukendi });
+    if (eff) ids.add(itemId); else ids.delete(itemId);
+    tx.update(ref, { tukendi, tukendiAt: FieldValue.serverTimestamp(), tukendiUid: callerUid });
+    if (!meta.exists || before !== eff) writeMenuStatus(tx, metaRef, ids, meta.exists ? meta.data()?.surum : 0);
+  });
+  return { success: true, itemId, tukendi };
+}
+
+// ═════════ menuStatus (WP ← Firestore, ÇEKME; tek okuma) ═════════
+
+/** branches/{b}/meta/menuStatus = {tukendiItemIds (sıralı), surum, guncellendiAt}. İstemci kuralı YOK (yalnızca sunucu). */
+export const menuStatusRef = (db: Firestore, branchId: string) =>
+  db.collection("branches").doc(branchId).collection("meta").doc("menuStatus");
+
+/** Etkin tükendi kümesi: tukendi==true ∪ wpTukendi==true (iki tek alanlı sorgu; otomatik indeks). */
+async function soldOutIds(tx: FirebaseFirestore.Transaction, menuCol: FirebaseFirestore.CollectionReference): Promise<string[]> {
+  const [a, b] = [await tx.get(menuCol.where("tukendi", "==", true)), await tx.get(menuCol.where("wpTukendi", "==", true))];
+  return [...new Set([...a.docs, ...b.docs].map((d) => d.id))];
+}
+
+function writeMenuStatus(tx: FirebaseFirestore.Transaction, ref: FirebaseFirestore.DocumentReference, ids: Iterable<string>, prevSurum: unknown) {
+  const surum = (typeof prevSurum === "number" && Number.isInteger(prevSurum) ? prevSurum : 0) + 1;
+  tx.set(ref, { tukendiItemIds: [...ids].sort(), surum, guncellendiAt: FieldValue.serverTimestamp() });
+  return surum;
+}
+
+/** syncMenu sonunda: meta yoksa oluşturur (geri doldurma), küme farklıysa yazar ve surum'u artırır; aynıysa dokunmaz. */
+export async function reconcileMenuStatus(db: Firestore, branchId: string): Promise<{ surum: number; degisti: boolean }> {
+  const menuCol = db.collection("branches").doc(branchId).collection("menu");
+  const ref = menuStatusRef(db, branchId);
+  return db.runTransaction(async (tx) => {
+    const meta = await tx.get(ref);
+    const ids = (await soldOutIds(tx, menuCol)).sort();
+    const cur: unknown = meta.data()?.tukendiItemIds;
+    const curSurum = meta.data()?.surum;
+    if (meta.exists && Array.isArray(cur) && JSON.stringify([...cur].sort()) === JSON.stringify(ids)) {
+      return { surum: typeof curSurum === "number" ? curSurum : 0, degisti: false };
+    }
+    return { surum: writeMenuStatus(tx, ref, ids, curSurum), degisti: true };
+  });
+}
+
+/** Bellek içi şube başına sayaç (Firestore'a yazmaz → tek okuma korunur). Instance başına; soğuk başlatmada sıfırlanır. */
+export class MemoryRateLimiter {
+  private hits = new Map<string, { start: number; count: number }>();
+  constructor(public max = 30, public windowMs = 60_000, private maxKeys = 2000) {}
+  take(key: string, nowMs: number): boolean {
+    if (this.hits.size > this.maxKeys) this.hits.clear();
+    const h = this.hits.get(key);
+    if (!h || nowMs - h.start >= this.windowMs) { this.hits.set(key, { start: nowMs, count: 1 }); return true; }
+    if (h.count >= this.max) return false;
+    h.count++;
+    return true;
+  }
+}
+
+export const MENU_STATUS_LIMITER = new MemoryRateLimiter();
+export const menuStatusSignedString = (branchId: string) => `menuStatus:${branchId}`;
+
+/**
+ * menuStatus çekirdeği (GET ?branchId=). İmza: `X-QRS-Signature: t=<unix>,v1=HMAC(siteKey, "<t>.menuStatus:<branchId>")`,
+ * siteKey = HMAC(MENU_SYNC_SECRET, "menu:"+branchId). Sıra: yöntem → branchId → imza → oran sınırı → TEK okuma (meta).
+ * Meta yoksa (syncMenu henüz çalışmadı) şube varlığı kontrol edilir (yalnız bu durumda ikinci okuma).
+ */
+export async function menuStatusCore(
+  db: Firestore, masterSecret: string, branchIdRaw: unknown, signatureHeader: string | undefined, nowMs: number,
+  method = "GET", limiter: MemoryRateLimiter = MENU_STATUS_LIMITER,
+): Promise<SyncResponse> {
+  if (method !== "GET") return { status: 405, body: { ok: false, hata: "Yalnızca GET." } };
+  const branchId = typeof branchIdRaw === "string" ? branchIdRaw.trim() : "";
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(branchId)) return { status: 400, body: { ok: false, hata: "branchId gerekli." } };
+  const sigErr = masterSecret
+    ? verifySignature(deriveSiteKey(masterSecret, MENU_KEY_PREFIX, branchId), menuStatusSignedString(branchId), signatureHeader, nowMs)
+    : "Sunucu yapılandırılmamış.";
+  if (sigErr) return { status: 401, body: { ok: false, hata: sigErr } };
+  if (!limiter.take(branchId, nowMs)) return { status: 429, body: { ok: false, hata: "Çok fazla istek. Lütfen bir dakika sonra tekrar deneyin." } };
+
+  const meta = await menuStatusRef(db, branchId).get();
+  if (!meta.exists) {
+    if (!(await db.collection("branches").doc(branchId).get()).exists) return { status: 404, body: { ok: false, hata: "Şube bulunamadı." } };
+    return { status: 200, body: { ok: true, branchId, tukendiItemIds: [], surum: 0, guncellendiAt: null } };
+  }
+  const d = meta.data()!;
+  const at = d.guncellendiAt instanceof Timestamp ? d.guncellendiAt.toDate().toISOString() : null;
+  return {
+    status: 200,
+    body: { ok: true, branchId, tukendiItemIds: Array.isArray(d.tukendiItemIds) ? d.tukendiItemIds : [], surum: d.surum ?? 0, guncellendiAt: at },
+  };
 }

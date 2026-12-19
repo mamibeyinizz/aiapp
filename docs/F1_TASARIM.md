@@ -827,3 +827,77 @@ Dinleyici açılışı ≈ aktif fiş sayısı (tipik 20–60). Her durum geçi�
 - Onay bekleyen QR siparişi 12 saatten eskiyse panoda görünmez (yalnız gösterim; otomatik temizlik yok).
 - Teslimi geri alma yalnızca 60 sn ve yalnızca teslim eden içindir; çevrimdışı/gecikmeli yazmada sunucu saati penceresi aşılırsa reddedilir (yarış mesajı gösterilir).
 - Gerçek `firestore.rules` F1 kurallarını içermiyor; F4 taslağın dağıtımına bağlı (deploy yasak, yapılmadı). Cihazda davranış (ses, snackbar, kaydırma) doğrulanamadı.
+
+---
+
+## F5c — Porsiyon/ekstra ve tükendi bilgisinin WP'ye ulaşması (uygulandı; deploy YOK)
+
+WP kaynağı (qr-menu-suite main 1c199c7, kullanıcı incelemesi): porsiyon `RMA_Porsiyon` / `_rma_porsiyonlar` `{ad, fark}` (fark taban fiyata eklenen TL, negatif olabilir, kimlik yok, en çok 8); ekstra `RMA_Ekstra` yeniden kullanılan listeler `{ad, fiyat}` (kimlik yok), azami seçim site geneli `RMA_Ekstra::AZAMI_SECIM`; WP sipariş anında birim fiyatı kendisi hesaplar (`qmo_siparis_kalem_unit_price`: kampanya + kombin taban + porsiyon farkı + ekstralar); WP'nin kendi tükendisi `_rma_tukendi`.
+
+### syncMenu — ürün satırına eklenen alanlar (hepsi isteğe bağlı; yoksa bugünkü davranış)
+```json
+{
+  "id": "201", "ad": "Lahmacun", "fiyatKurus": 10000, "istasyon": "mutfak", "kategori": "Ana", "aktif": true,
+  "wpTukendi": false,
+  "porsiyonlar": [ {"id": "Normal", "ad": "Normal", "fiyatKurus": 10000}, {"id": "Duble", "ad": "Duble", "fiyatKurus": 16000} ],
+  "ekstralar":   [ {"id": "Ekstra peynir", "ad": "Ekstra peynir", "fiyatKurus": 2500}, {"id": "Acı", "ad": "Acı", "fiyatKurus": 0} ],
+  "ekstraMaks": 3
+}
+```
+- **WP porsiyonda FARK DEĞİL MUTLAK fiyat gönderir**: `fiyatKurus = (taban + fark) × 100`. Fark negatifse sonuç yine ≥ 0 olmalı.
+- Kimlik = ad (WP'de kimlik yok). `id` gönderilmezse `ad` kullanılır. Metin, ≤60 karakter, ürün içinde benzersiz; karşılaştırma **büyük/küçük harf duyarsız + trim** (Türkçe yerel ayar).
+- `porsiyonlar` 1–8, `ekstralar` 1–30, fiyat 0–10.000.000 kuruş tam sayı. Porsiyon varsa **seçim zorunlu**, taban fiyat kullanılmaz.
+- `ekstraMaks`: WP her ürüne `AZAMI_SECIM`'i yazar; sunucu üründeki ekstra sayısıyla sınırlar (yoksa = ekstra sayısı).
+- `wpTukendi`: `_rma_tukendi`. Uygulamanın `tukendi` alanına DOKUNULMAZ.
+- Tam eşitleme: alan gönderilmezse veya boşsa belgeden silinir. **Geçersiz porsiyon/ekstra satırı → ürün atlanır** (`atlanan` içinde neden).
+- Cevaba `menuSurum` eklendi.
+
+### Sipariş kalemi
+`{itemId, porsiyonId?, ekstraIdler?[], adet, not?}` (+ QR'da `birimFiyatKurus`). `ekstraIdler` ≤10, tekrarsız (harf duyarsız).
+- **Garson (createOrder):** birim fiyat menüden = porsiyon (mutlak; yoksa taban) + ekstralar. Bilinmeyen/eksik porsiyon, bilinmeyen ekstra, porsiyonsuz üründe porsiyon, `ekstraMaks` aşımı → `failed-precondition` + `unavailableItemIds` ("Porsiyon seçilmeli: X", "Porsiyon menüde yok: X (p)", "Ekstra menüde yok: X (e)", "En fazla N ekstra: X"); uygulama menüyü otomatik yeniler. **Bilinen sınır: garson siparişinde kampanya/kombin fiyatı yok (menü fiyatı); F7'de ele alınacak.**
+- **QR (createQrOrder):** fiyat kaynağı **WP**: her kalemde `birimFiyatKurus` ZORUNLU (WP'nin imzalı sunucu hesabı; müşteri girdisi değil). Sunucu porsiyon/ekstra adlarının menüde var olduğunu yine doğrular (mutfak için); yoksa **422** (`itemIdler`). WP fiyatı menü hesabından **%50'den fazla** saparsa sipariş reddedilmez: `orders.fiyatFarkUyari = true`, yanıtta `fiyatFarkUyari`, sunucu logu. Anlık görüntüde `menuFiyatKurus` denetim için tutulur (fişe taşınmaz).
+- İdempotency özeti: `[itemId, porsiyon, sıralı ekstralar (harf duyarsız), adet, not, (QR) birimFiyatKurus]`.
+- Fiş kalemi: `fiyatKurus` = BİRİM fiyat, `porsiyonAd`, `ekstraAdlar[]`. İstasyon kartında porsiyon başlıkta "(Duble)", ekstralar ayrı vurgulu satırda "+ Ekstra peynir, + Acı"; Siparişlerim, komi ve masa kartlarında aynı.
+
+createQrOrder örnek gövde:
+```json
+{
+  "branchId": "b1", "tableId": "abc123", "wpOrderId": "10452", "callId": "<calls/siparis id>",
+  "items": [
+    {"itemId": "201", "porsiyonId": "Duble", "ekstraIdler": ["Ekstra peynir", "Acı"], "adet": 2, "birimFiyatKurus": 17500, "not": "az pişmiş"},
+    {"itemId": "305", "adet": 1, "birimFiyatKurus": 3000}
+  ],
+  "musteriNotu": "Acısız lütfen"
+}
+```
+
+### Tükendi: iki kaynak
+Etkin tükendi = `tukendi || wpTukendi`; createOrder (red), createQrOrder (`uyari: "tukendi"`), uygulama menü/sipariş ekranı ve menuStatus bunu kullanır. Uygulamadaki anahtar yalnızca `tukendi`'yi değiştirir; `wpTukendi` true ise anahtar pasif + "WP'de tükendi".
+
+### menuStatus — WP etkin tükendi listesini ÇEKER
+WP hosting'i gelen POST'larda aralıklı 503 verdiği için itme yok.
+`GET https://europe-west1-<proje>.cloudfunctions.net/menuStatus?branchId=b1`
+Başlık: `X-QRS-Signature: t=<unix saniye>,v1=<hex HMAC-SHA256(siteKey, "<t>.menuStatus:<branchId>")>`, `siteKey = HMAC-SHA256(MENU_SYNC_SECRET, "menu:" + branchId)` (syncMenu ile aynı anahtar), saat ±5 dk.
+
+```php
+$t   = time();
+$sig = hash_hmac('sha256', $t . '.menuStatus:' . $branch_id, $site_key);
+$res = wp_remote_get(add_query_arg('branchId', rawurlencode($branch_id), $url), [
+  'headers' => ['X-QRS-Signature' => "t=$t,v1=$sig"], 'timeout' => 5,
+]);
+```
+Yanıt 200: `{"ok":true,"branchId":"b1","tukendiItemIds":["201","305"],"surum":42,"guncellendiAt":"2026-12-19T10:00:00.000Z"}`.
+Hatalar: 400 branchId, 401 imza/saat, 404 şube yok, 405 GET değil, 429 oran sınırı.
+
+- **Önerilen WP önbelleği: 60 sn transient** (`set_transient("qrs_menu_status_$branch", $body, 60)`); `surum` değişmediyse menü yeniden işlenmez. menuStatus erişilemezse **menüyü açık bırak** (fail-open): createQrOrder tükendi ürünü yine `uyari` ile işaretler.
+- Okuma: **tek doküman** (`branches/{b}/meta/menuStatus`). Meta yoksa (syncMenu henüz çalışmadı) şube varlığı için ikinci okuma. İmza hatası ve 429'da okuma yok.
+- Meta belgesi `{tukendiItemIds (sıralı), surum, guncellendiAt}`; istemci kuralı yok (sunucuya özel). `setItemSoldOut` ürün + meta'yı TEK transaction'da günceller, küme değişince `surum` +1 (aynı küme → sabit). `syncMenu` sonunda uzlaştırır: meta yoksa oluşturur (**geri doldurma**: F2'den kalan `tukendi:true` ürünler), küme farklıysa yazar ve `surum` +1. **Deploy sonrası her şube için bir kez syncMenu çalıştırılmalı.** `surum` şube belgesinde DEĞİL: şube belgesini her personel cihazı canlı dinliyor.
+- Oran sınırı: **bellek içi**, şube başına instance başına 30/dk (maxInstances 5 → kaba tavan ≈150/dk). Firestore'a sayaç yazmaz (tek okuma korunur); soğuk başlatmada sıfırlanır.
+- Okuma tahmini [tahmin]: şube başına en çok 1 istek/60 sn (transient) → ≤1.440 okuma/gün, yalnızca menü trafiği varken.
+
+### Bilinen sınırlar
+- Porsiyon/ekstra düzeyinde tükendi YOK (ürün düzeyinde); WP biten ekstrayı senkrondan çıkararak kapatır.
+- Garson siparişinde kampanya/kombin fiyatı yok (F7).
+- QR fiyatı WP'ye güvenir; %50+ sapma yalnızca işaretlenir (pano/rapor gösterimi sonraki aşamada).
+- Pasif (aktif=false) ürünün `porsiyonlar` alanı son başarılı senkronda kalır; QR'da "pasif" uyarısıyla kabul edilir (fiyat WP'den geldiği için tutar etkilenmez).
+- Bir ekstradaki geçersiz veri (ör. tekrarlanan ad) ürünün tamamını atlatır ve pasifleştirir.

@@ -61,10 +61,73 @@ object TicketStatus {
     }
 }
 
-/** Sepet satırı. Fiyat/ad yalnızca GÖSTERİM içindir; sunucu menüden yeniden okur. */
-data class CartLine(val itemId: String, val ad: String, val fiyatKurus: Long, val adet: Int, val not: String = "")
+/** F5c: porsiyon/ekstra yardımcıları (sunucu `menuOptions.ts` ile aynı kurallar). */
+object MenuOptions {
+    private val TR = java.util.Locale.forLanguageTag("tr")
 
-/** Garson sepeti (değişmez). Ürün başına tek satır. Sınırlar sunucuyla aynı. */
+    fun normKey(s: String): String = s.trim().lowercase(TR)
+
+    fun find(list: List<com.example.data.MenuOption>, id: String): com.example.data.MenuOption? =
+        normKey(id).let { k -> list.firstOrNull { normKey(it.id) == k } }
+
+    /** Firestore listesi → seçenekler; bozuk satırlar atlanır (sunucu zaten doğrular). */
+    fun parse(raw: Any?): List<com.example.data.MenuOption> = (raw as? List<*>)?.mapNotNull { r ->
+        val m = r as? Map<*, *> ?: return@mapNotNull null
+        val id = m["id"] as? String ?: return@mapNotNull null
+        val ad = m["ad"] as? String ?: return@mapNotNull null
+        val f = (m["fiyatKurus"] as? Number)?.toLong() ?: return@mapNotNull null
+        com.example.data.MenuOption(id, ad, f)
+    } ?: emptyList()
+
+    /** Ekstra üst sınırı: ekstraMaks, ekstra sayısıyla sınırlı. */
+    fun maxExtras(item: com.example.data.MenuItem): Int = item.ekstraMaks.coerceIn(0, item.ekstralar.size)
+
+    /** Birim fiyat: porsiyon (mutlak; yoksa taban) + ekstralar. */
+    fun unitPrice(item: com.example.data.MenuItem, porsiyon: com.example.data.MenuOption?, ekstralar: List<com.example.data.MenuOption>): Long =
+        (porsiyon?.fiyatKurus ?: item.fiyatKurus) + ekstralar.sumOf { it.fiyatKurus }
+
+    /** Menü satırında fiyat: porsiyonluysa en düşük porsiyon "…'den". */
+    fun priceLabel(item: com.example.data.MenuItem): String =
+        if (item.porsiyonlar.isEmpty()) Money.format(item.fiyatKurus)
+        else Money.format(item.porsiyonlar.minOf { it.fiyatKurus }) + "'den"
+}
+
+/** Fiş/sepet kalemi metni: "2 × Lahmacun (Duble)" ve "+ Acı, + Ekstra peynir". */
+object TicketLineText {
+    fun title(adet: Long, ad: String, porsiyonAd: String): String =
+        "$adet × $ad" + if (porsiyonAd.isNotBlank()) " ($porsiyonAd)" else ""
+
+    fun title(k: com.example.data.TicketItem): String = title(k.adet, k.ad, k.porsiyonAd)
+
+    /** Ekstra yoksa null. */
+    fun extras(names: List<String>): String? =
+        names.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString(", ") { "+ $it" }
+}
+
+/** Sepet satırı. Fiyat/ad yalnızca GÖSTERİM içindir; sunucu menüden yeniden okur. Her porsiyon/ekstra kombinasyonu ayrı satır. */
+data class CartLine(
+    val itemId: String,
+    val ad: String,
+    /** BİRİM fiyat (porsiyon/taban + ekstralar). */
+    val fiyatKurus: Long,
+    val adet: Int,
+    val not: String = "",
+    val porsiyonId: String = "",
+    val porsiyonAd: String = "",
+    /** normKey sırasında, tekrarsız. */
+    val ekstralar: List<com.example.data.MenuOption> = emptyList()
+) {
+    /** Satır kimliği: seçeneksiz üründe itemId (geriye uyum), değilse itemId|porsiyon|ekstralar (harf duyarsız). */
+    val key: String get() = lineKey(itemId, porsiyonId, ekstralar.map { it.id })
+
+    companion object {
+        fun lineKey(itemId: String, porsiyonId: String, ekstraIds: List<String>): String =
+            if (porsiyonId.isBlank() && ekstraIds.isEmpty()) itemId
+            else itemId + "|" + MenuOptions.normKey(porsiyonId) + "|" + ekstraIds.map(MenuOptions::normKey).sorted().joinToString(",")
+    }
+}
+
+/** Garson sepeti (değişmez). Satır anahtarı [CartLine.key]. Sınırlar sunucuyla aynı. */
 data class OrderCart(val lines: List<CartLine> = emptyList()) {
     companion object {
         const val MAX_LINES = 40
@@ -75,57 +138,88 @@ data class OrderCart(val lines: List<CartLine> = emptyList()) {
     val isEmpty: Boolean get() = lines.isEmpty()
     val totalKurus: Long get() = lines.sumOf { it.fiyatKurus * it.adet }
     val totalQty: Int get() = lines.sumOf { it.adet }
-    fun qtyOf(itemId: String): Int = lines.firstOrNull { it.itemId == itemId }?.adet ?: 0
-    fun noteOf(itemId: String): String = lines.firstOrNull { it.itemId == itemId }?.not ?: ""
 
-    /** +1. Sınırda değişmez (aynı nesne döner). */
-    fun add(itemId: String, ad: String, fiyatKurus: Long): OrderCart {
-        val i = lines.indexOfFirst { it.itemId == itemId }
+    /** Ürünün sepetteki TOPLAM adedi (tüm kombinasyonlar). */
+    fun qtyOf(itemId: String): Int = lines.filter { it.itemId == itemId }.sumOf { it.adet }
+    /** Satır notu (seçeneksiz üründe key == itemId). */
+    fun noteOf(key: String): String = lines.firstOrNull { it.key == key }?.not ?: ""
+
+    /** Seçeneksiz ürün +1. Sınırda değişmez (aynı nesne döner). */
+    fun add(itemId: String, ad: String, fiyatKurus: Long): OrderCart = addLine(CartLine(itemId, ad, fiyatKurus, 1))
+
+    /** Porsiyon/ekstralı ürün +1 (aynı kombinasyon varsa adedi artar). Fiyat menüden hesaplanır (gösterim). */
+    fun addConfigured(item: com.example.data.MenuItem, porsiyon: com.example.data.MenuOption?, ekstralar: List<com.example.data.MenuOption>): OrderCart {
+        val sorted = ekstralar.distinctBy { MenuOptions.normKey(it.id) }.sortedBy { MenuOptions.normKey(it.id) }
+        return addLine(CartLine(
+            itemId = item.id, ad = item.ad, fiyatKurus = MenuOptions.unitPrice(item, porsiyon, sorted), adet = 1,
+            porsiyonId = porsiyon?.id ?: "", porsiyonAd = porsiyon?.ad ?: "", ekstralar = sorted
+        ))
+    }
+
+    private fun addLine(n: CartLine): OrderCart {
+        val i = lines.indexOfFirst { it.key == n.key }
         if (i < 0) {
             if (lines.size >= MAX_LINES) return this
-            return copy(lines = lines + CartLine(itemId, ad, fiyatKurus, 1))
+            return copy(lines = lines + n)
         }
         val l = lines[i]
         if (l.adet >= MAX_QTY) return this
         return copy(lines = lines.toMutableList().also { it[i] = l.copy(adet = l.adet + 1) })
     }
 
-    /** −1; 0'a inen satır silinir. */
-    fun remove(itemId: String): OrderCart {
-        val i = lines.indexOfFirst { it.itemId == itemId }
+    /** Satır +1 (özetten). */
+    fun increment(key: String): OrderCart = lines.firstOrNull { it.key == key }?.let { addLine(it.copy(adet = 1)) } ?: this
+
+    /** −1; 0'a inen satır silinir. [key] seçeneksiz üründe itemId'dir. */
+    fun remove(key: String): OrderCart {
+        val i = lines.indexOfFirst { it.key == key }
         if (i < 0) return this
         val l = lines[i]
         return copy(lines = lines.toMutableList().also { if (l.adet <= 1) it.removeAt(i) else it[i] = l.copy(adet = l.adet - 1) })
     }
 
     /** Not 140 karakterde kesilir, baş/son boşluk atılır. */
-    fun setNote(itemId: String, note: String): OrderCart {
-        val i = lines.indexOfFirst { it.itemId == itemId }
+    fun setNote(key: String, note: String): OrderCart {
+        val i = lines.indexOfFirst { it.key == key }
         if (i < 0) return this
         val clean = note.trim().take(MAX_NOTE)
         return copy(lines = lines.toMutableList().also { it[i] = lines[i].copy(not = clean) })
     }
 
-    /** Sepet+masa parmak izi: sıra bağımsız; yalnızca itemId/adet/not (ad/fiyat gösterim içindir). */
+    /** Sepet+masa parmak izi: sıra bağımsız; satır anahtarı (porsiyon/ekstra dahil) + adet + not. */
     fun fingerprint(tableId: String): String =
-        tableId + "|" + lines.sortedBy { it.itemId }.joinToString(";") { "${it.itemId}:${it.adet}:${it.not}" }
+        tableId + "|" + lines.sortedBy { it.key }.joinToString(";") { "${it.key}:${it.adet}:${it.not}" }
 
-    /** Aktif menüde olmayan ya da tükenmiş kalemlerin itemId'leri ([menu] yalnızca aktif ürünleri içerir). */
+    /**
+     * Sipariş verilemeyecek satırların anahtarları ([menu] yalnızca aktif ürünleri içerir): ürün yok/tükendi (tukendi||wpTukendi),
+     * porsiyonlu üründe porsiyon yok ya da menüden kalkmış, porsiyonsuz üründe porsiyon, ekstra kalkmış, ekstra sınırı aşılmış.
+     */
     fun unavailableIn(menu: List<com.example.data.MenuItem>): Set<String> {
         val byId = menu.associateBy { it.id }
-        return lines.filter { l -> byId[l.itemId].let { it == null || it.tukendi || !it.aktif } }.map { it.itemId }.toSet()
+        return lines.filter { l ->
+            val m = byId[l.itemId] ?: return@filter true
+            if (m.tukendiEtkin || !m.aktif) return@filter true
+            val porsiyonOk = if (m.porsiyonlar.isEmpty()) l.porsiyonId.isBlank() else MenuOptions.find(m.porsiyonlar, l.porsiyonId) != null
+            val ekstraOk = l.ekstralar.all { MenuOptions.find(m.ekstralar, it.id) != null } && l.ekstralar.size <= MenuOptions.maxExtras(m)
+            !(porsiyonOk && ekstraOk)
+        }.map { it.key }.toSet()
     }
 
-    /** Verilen kalemler çıkarılmış sepet. */
-    fun without(itemIds: Set<String>): OrderCart =
-        if (itemIds.isEmpty()) this else copy(lines = lines.filter { it.itemId !in itemIds })
+    /** Sunucunun döndürdüğü itemId'lere ait TÜM satır anahtarları. */
+    fun keysOfItems(itemIds: Collection<String>): Set<String> = lines.filter { it.itemId in itemIds }.map { it.key }.toSet()
 
-    /** createOrder `items` alanı: yalnızca itemId/adet/not (fiyat GÖNDERİLMEZ). */
+    /** Verilen satırlar çıkarılmış sepet. */
+    fun without(keys: Set<String>): OrderCart =
+        if (keys.isEmpty()) this else copy(lines = lines.filter { it.key !in keys })
+
+    /** createOrder `items` alanı: itemId/adet/not + porsiyonId/ekstraIdler (fiyat GÖNDERİLMEZ). */
     fun toRequestItems(): List<Map<String, Any>> = lines.map { l ->
         buildMap {
             put("itemId", l.itemId)
             put("adet", l.adet)
             if (l.not.isNotBlank()) put("not", l.not)
+            if (l.porsiyonId.isNotBlank()) put("porsiyonId", l.porsiyonId)
+            if (l.ekstralar.isNotEmpty()) put("ekstraIdler", l.ekstralar.map { it.id })
         }
     }
 }

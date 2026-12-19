@@ -40,7 +40,14 @@ const body = (o: Record<string, unknown> = {}) => ({
   branchId: "b1", tableId: "t1", wpOrderId: `wp-${++seq}`, callId: `call-${seq}`,
   items: [{ itemId: "kofte", adet: 2, not: "az pişmiş" }, { itemId: "cay", adet: 1 }], ...o,
 });
-async function post(p: Record<string, unknown>, o: { master?: string; sigBranch?: string; header?: string | null; now?: number; method?: string; t?: number } = {}) {
+// WP'nin imzalı birim fiyatı (F5c): verilmemişse menü fiyatıyla doldurulur; `birimFiyatKurus: null` → eksik gönderim testi.
+const MENU_PRICE: Record<string, number> = { kofte: 32000, cay: 3000, bitti: 15000, pasif: 1000, bozuk: 0, hayalet: 0 };
+const withPrices = (p: Record<string, unknown>) => Array.isArray(p.items)
+  ? { ...p, items: (p.items as Array<Record<string, unknown>>).map((it) =>
+    it && typeof it === "object" && !("birimFiyatKurus" in it) ? { ...it, birimFiyatKurus: MENU_PRICE[String(it.itemId)] ?? 0 } : it) }
+  : p;
+async function post(p0: Record<string, unknown>, o: { master?: string; sigBranch?: string; header?: string | null; now?: number; method?: string; t?: number } = {}) {
+  const p = withPrices(p0);
   const raw = JSON.stringify(p);
   const b = o.sigBranch ?? String(p.branchId ?? "");
   const h = o.header === null ? undefined : o.header ?? signBody(key(b, o.master), raw, o.t ?? NOW / 1000);
@@ -55,7 +62,7 @@ test("imza: yok / yanlış ana sır / başka şubenin anahtarı / menü anahtar�
   assert.equal((await post(p, { header: null })).status, 401);
   assert.equal((await post(p, { master: "yanlis" })).status, 401);
   assert.equal((await post(p, { sigBranch: "b2" })).status, 401);
-  const raw = JSON.stringify(p);
+  const raw = JSON.stringify(withPrices(p));
   assert.equal((await createQrOrderCore(db(), MASTER, raw, signBody(deriveSiteKey(MASTER, MENU_KEY_PREFIX, "b1"), raw, NOW / 1000), NOW)).status, 401);
   assert.equal((await createQrOrderCore(db(), MASTER, raw, signBody(MASTER, raw, NOW / 1000), NOW)).status, 401);
   assert.equal((await post(p, { t: NOW / 1000 - 301 })).status, 401);

@@ -36,6 +36,7 @@ import com.example.utils.LiveCalls
 import com.example.utils.ManagerBoard
 import com.example.utils.PendingQrOrder
 import com.example.utils.QrTicket
+import com.example.utils.TicketLineText
 import com.example.utils.SoundSettingsManager
 import com.example.utils.StationActions
 import com.example.utils.TableSummaries
@@ -167,11 +168,12 @@ fun DeliverTicketCard(ticket: Ticket, nowMs: Long, onDeliver: (Ticket) -> Unit) 
             ticket.kalemler.forEach { k ->
                 val warn = QrTicket.warningLabel(k.uyari)
                 Text(
-                    (if (warn != null) "⚠ $warn: " else "") + "${k.adet} × ${k.ad}" + if (k.not.isNotBlank()) " — ${k.not}" else "",
+                    (if (warn != null) "⚠ $warn: " else "") + TicketLineText.title(k) + if (k.not.isNotBlank()) " — ${k.not}" else "",
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (warn != null) StatusRed else TextPrimary,
                     modifier = if (warn != null) Modifier.semantics { contentDescription = QrTicket.warningDescription(k.ad, k.uyari) ?: "" } else Modifier
                 )
+                TicketLineText.extras(k.ekstraAdlar)?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = BrandGold) }
             }
             Text(
                 (if (ticket.olusturanAd.isNotBlank()) "Oluşturan: ${ticket.olusturanAd}" else "") +
