@@ -40,6 +40,7 @@ fun StaffMainScreen(
     var showSettings by remember { mutableStateOf(false) }
     var showAnnouncementsScreen by remember { mutableStateOf(false) }
     val role by viewModel.userRole.collectAsStateWithLifecycle()
+    val branchId by viewModel.userBranchId.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     if (showSettings) {
@@ -125,7 +126,10 @@ fun StaffMainScreen(
                 .background(DarkBg)
         ) {
             when (selectedTab) {
-                0 -> StaffComingSoon(role)
+                // F3: mutfak/bar istasyon ekranı (bayrak açıkken); komi F4'e kadar, bayrak kapalıyken herkes "Yakında".
+                0 -> if (com.example.utils.FeatureFlags.ORDERS_ENABLED && (role == Roles.MUTFAK || role == Roles.BAR) && branchId.isNotBlank())
+                    StationBoardScreen(viewModel, branchId, role)
+                else StaffComingSoon(role)
                 1 -> WaiterShiftTab(viewModel)
                 else -> WaiterProfileTab(
                     viewModel = viewModel,

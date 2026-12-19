@@ -186,5 +186,10 @@ data class Ticket(
     val kalemler: List<TicketItem> = emptyList(),
     val durum: String = "",
     val createdAt: Timestamp? = null,
-    val olusturanUid: String = ""
+    val olusturanUid: String = "",
+    val olusturanAd: String = "",
+    val hazirAt: Timestamp? = null,
+    val hazirEdenUid: String = "",
+    /** Yerel yazma sunucuya henüz gitmedi (çevrimdışı/bekleyen): kartta "gönderiliyor". */
+    val hasPendingWrites: Boolean = false
 )

@@ -64,6 +64,30 @@ fun WaiterMainScreen(
     var showAnnouncementsScreen by remember { mutableStateOf(false) }
     var showHistoryScreen by remember { mutableStateOf(false) }
     val ordersEnabled = com.example.utils.FeatureFlags.ORDERS_ENABLED
+    val readySnackbar = remember { SnackbarHostState() }
+    val ownerLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    if (ordersEnabled) {
+        // Garson fiş dinleyicisi: ekran ÖN PLANDAYKEN, sekmeden bağımsız. Dönüşte yeni snapshot → lastSeenHazirAt
+        // tabanına göre arka planda hazır olanlar TEK ses + snackbar.
+        DisposableEffect(ownerLifecycle) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_START -> viewModel.startMyTicketsListener()
+                    androidx.lifecycle.Lifecycle.Event.ON_STOP -> viewModel.stopMyTicketsListener()
+                    else -> Unit
+                }
+            }
+            ownerLifecycle.lifecycle.addObserver(observer)
+            onDispose { ownerLifecycle.lifecycle.removeObserver(observer); viewModel.stopMyTicketsListener() }
+        }
+        val alertContext = LocalContext.current
+        LaunchedEffect(Unit) {
+            viewModel.readyAlerts.collect { text ->
+                com.example.utils.SoundSettingsManager.playTicketAlert(alertContext)
+                readySnackbar.showSnackbar(text, duration = SnackbarDuration.Short)
+            }
+        }
+    }
 
     val approvedCallInfo by viewModel.approvedCallEvent.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
@@ -132,6 +156,7 @@ fun WaiterMainScreen(
 
     Scaffold(
         modifier = modifier.background(DarkBg),
+        snackbarHost = { SnackbarHost(readySnackbar) },
         topBar = {
             TopAppBar(
                 title = {
