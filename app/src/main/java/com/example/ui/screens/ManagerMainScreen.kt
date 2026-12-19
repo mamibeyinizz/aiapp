@@ -48,6 +48,7 @@ fun ManagerMainScreen(
     var showAnnouncementDialog by remember { mutableStateOf(false) }
     var showAnnouncementsScreen by remember { mutableStateOf(false) }
     var showMenuScreen by remember { mutableStateOf(false) }
+    var showStationsScreen by remember { mutableStateOf(false) }
     val approvedCallInfo by viewModel.approvedCallEvent.collectAsStateWithLifecycle()
     val userBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
@@ -74,6 +75,12 @@ fun ManagerMainScreen(
             showSettings = false
         }
         SettingsScreen(onBackClick = { showSettings = false }, modifier = modifier)
+        return
+    }
+
+    // F3: istasyon panosu (mutfak/bar seçilir; eylemler müdür uid'siyle kaydedilir).
+    if (showStationsScreen && com.example.utils.FeatureFlags.ORDERS_ENABLED) {
+        StationPickerScreen(viewModel = viewModel, fixedBranchId = userBranchId, onBack = { showStationsScreen = false }, modifier = modifier)
         return
     }
 
@@ -159,6 +166,14 @@ fun ManagerMainScreen(
                             badgeContentColor = DarkBg,
                             badgeTag = "manager_announcements_badge"
                         )
+                    }
+                    if (com.example.utils.FeatureFlags.ORDERS_ENABLED) {
+                        IconButton(
+                            onClick = { ErrorUtils.safeUiAction(context) { showStationsScreen = true } },
+                            modifier = Modifier.testTag("manager_stations_button")
+                        ) {
+                            Icon(Icons.Default.Kitchen, contentDescription = "İstasyonlar", tint = TextSecondary)
+                        }
                     }
                     if (com.example.utils.FeatureFlags.ORDERS_ENABLED) {
                         IconButton(

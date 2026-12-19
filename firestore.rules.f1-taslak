@@ -395,7 +395,7 @@ service cloud.firestore {
     // ticketId = orderId + '_' + istasyon (createOrder üretir). İstemci OLUŞTURAMAZ (KARAR 1).
     // Durum: yeni → hazirlaniyor → hazir → teslim; bar'da yeni → hazir doğrudan geçer (KARAR 6),
     // mutfakta hazirlaniyor zorunlu. iptal: yeni'de garson/müdür/admin, hazirlaniyor/hazir'da
-    // yalnızca müdür/admin. Geri geçiş yok. Her geçişte işlemi yapanın uid'si kaydedilir.
+    // yalnızca müdür/admin. Geri geçiş YOK, tek istisna: "hazır" diyenin 60 sn içindeki GERİ AL'ı (F3). Her geçişte işlemi yapanın uid'si kaydedilir.
     // İstasyon geçişini istasyon rolü, ayrıca müdür (kendi şubesi) ve admin onun adına yapabilir (KARAR 5).
     function isStationOf(ist) {
       return isAdmin() || isManager() ||
@@ -440,6 +440,17 @@ service cloud.firestore {
           changedKeys().hasOnly(['durum', 'hazirAt', 'hazirEdenUid', 'hazirEdenAd']) &&
           request.resource.data.hazirAt == request.time &&
           actorOk('hazirEdenUid', 'hazirEdenAd')) ||
+        // hazir → hazirlaniyor (GERİ AL, F3): yalnızca "hazır" diyen kişi, 60 sn içinde ve teslim edilmemişse
+        // (teslim sonrası durum 'hazir' olmadığından bu dal zaten düşer). Bar'ın yeni→hazir fişi de buraya döner.
+        // hazirAt/hazirEden* eski değerinde kalır; bir sonraki "hazır" geçişi üzerine yazar.
+        (resource.data.durum == 'hazir' && request.resource.data.durum == 'hazirlaniyor' &&
+          isStationOf(resource.data.istasyon) &&
+          resource.data.get('hazirEdenUid', '') == request.auth.uid &&
+          resource.data.get('hazirAt', null) is timestamp &&
+          request.time < resource.data.hazirAt + duration.value(60, 's') &&
+          changedKeys().hasOnly(['durum', 'geriAlmaAt', 'geriAlanUid']) &&
+          request.resource.data.geriAlmaAt == request.time &&
+          request.resource.data.geriAlanUid == request.auth.uid) ||
         // hazir → teslim (komi, garson, müdür, admin)
         (resource.data.durum == 'hazir' && request.resource.data.durum == 'teslim' &&
           (isRunner() || isWaiter() || isManager() || isAdmin()) &&

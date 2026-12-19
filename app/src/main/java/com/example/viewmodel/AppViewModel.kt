@@ -26,6 +26,7 @@ import com.google.firebase.firestore.Query
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -575,6 +576,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         knownCallStates.clear()
         _handledSeenAt.value = emptyMap()
         stopMyTicketsListener()
+        closeAllStations()
         _myTickets.value = emptyList()
         menuCache.clear()
         _menuState.value = MenuUiState()
@@ -1822,36 +1824,176 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (error != null) { reportListenerError("myTickets", error, { stopMyTicketsListener(); startMyTicketsListener() }); return@addSnapshotListener }
                 if (snap == null) return@addSnapshotListener
                 clearListenerError("myTickets")
-                _myTickets.value = snap.documents.map { doc ->
-                    @Suppress("UNCHECKED_CAST")
-                    val raw = doc.get("kalemler") as? List<Map<String, Any?>> ?: emptyList()
-                    Ticket(
-                        id = doc.id,
-                        orderId = doc.getString("orderId") ?: "",
-                        branchId = doc.getString("branchId") ?: "",
-                        tableId = doc.getString("tableId") ?: "",
-                        masaAd = doc.getString("masaAd") ?: "",
-                        istasyon = doc.getString("istasyon") ?: "",
-                        kalemler = raw.map { m ->
-                            TicketItem(
-                                itemId = m["itemId"] as? String ?: "",
-                                ad = m["ad"] as? String ?: "",
-                                adet = (m["adet"] as? Number)?.toLong() ?: 1L,
-                                fiyatKurus = (m["fiyatKurus"] as? Number)?.toLong() ?: 0L,
-                                not = m["not"] as? String ?: ""
-                            )
-                        },
-                        durum = doc.getString("durum") ?: "",
-                        createdAt = doc.getTimestamp("createdAt"),
-                        olusturanUid = doc.getString("olusturanUid") ?: ""
-                    )
-                }
+                val list = snap.documents.map(::ticketFrom)
+                _myTickets.value = list
+                // Kaçan/yeni hazır fişler: taban kalıcı lastSeenHazirAt (arka plandayken hazır olanlar dönüşte TEK uyarı).
+                val uidNow = auth.currentUser?.uid ?: return@addSnapshotListener
+                val detector = readyDetector ?: com.example.utils.ReadyTicketDetector(lastSeenStore, branchId, uidNow).also { readyDetector = it }
+                val ready = detector.onSnapshot(list.map {
+                    com.example.utils.SeenReady(it.masaAd, it.istasyon, it.durum, it.hazirAt?.toDate()?.time)
+                })
+                if (ready.isNotEmpty()) _readyAlerts.trySend(com.example.utils.ReadyTicketDetector.message(ready))
             }
     }
+
+    private val lastSeenStore by lazy { com.example.utils.PrefsLastSeenStore(context) }
+    private var readyDetector: com.example.utils.ReadyTicketDetector? = null
+
+    /** Garson: fiş(ler) hazır oldu → UI tek ses + snackbar (metin hazır). */
+    private val _readyAlerts = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
+    val readyAlerts: kotlinx.coroutines.flow.Flow<String> = _readyAlerts.receiveAsFlow()
+
+    private fun ticketFrom(doc: com.google.firebase.firestore.DocumentSnapshot): Ticket {
+        @Suppress("UNCHECKED_CAST")
+        val raw = doc.get("kalemler") as? List<Map<String, Any?>> ?: emptyList()
+        return Ticket(
+            id = doc.id,
+            orderId = doc.getString("orderId") ?: "",
+            branchId = doc.getString("branchId") ?: "",
+            tableId = doc.getString("tableId") ?: "",
+            masaAd = doc.getString("masaAd") ?: "",
+            istasyon = doc.getString("istasyon") ?: "",
+            kalemler = raw.map { m ->
+                TicketItem(
+                    itemId = m["itemId"] as? String ?: "",
+                    ad = m["ad"] as? String ?: "",
+                    adet = (m["adet"] as? Number)?.toLong() ?: 1L,
+                    fiyatKurus = (m["fiyatKurus"] as? Number)?.toLong() ?: 0L,
+                    not = m["not"] as? String ?: ""
+                )
+            },
+            durum = doc.getString("durum") ?: "",
+            createdAt = doc.getTimestamp("createdAt"),
+            olusturanUid = doc.getString("olusturanUid") ?: "",
+            olusturanAd = doc.getString("olusturanAd") ?: "",
+            // Bekleyen yerel yazmada sunucu zamanı henüz null: tahmini değerle göster.
+            hazirAt = doc.getTimestamp("hazirAt", com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+            hazirEdenUid = doc.getString("hazirEdenUid") ?: "",
+            hasPendingWrites = doc.metadata.hasPendingWrites()
+        )
+    }
+
+    // ===================== F3: İstasyon ekranı =====================
+
+    data class StationBoardState(
+        val istasyon: String,
+        val active: List<Ticket> = emptyList(),
+        val ready: List<Ticket> = emptyList(),
+        val loaded: Boolean = false
+    )
+
+    private val _stationBoards = MutableStateFlow<Map<String, StationBoardState>>(emptyMap())
+    val stationBoards: StateFlow<Map<String, StationBoardState>> = _stationBoards
+    private val stationActive = mutableMapOf<String, ListenerRegistration>()
+    private val stationReady = mutableMapOf<String, ListenerRegistration>()
+    private val stationDetectors = mutableMapOf<String, com.example.utils.NewTicketDetector>()
+
+    /** Yeni fiş(ler): (istasyon, N) → UI tek ses + "N yeni fiş". */
+    private val _stationAlerts = kotlinx.coroutines.channels.Channel<Pair<String, Int>>(kotlinx.coroutines.channels.Channel.BUFFERED)
+    val stationAlerts: kotlinx.coroutines.flow.Flow<Pair<String, Int>> = _stationAlerts.receiveAsFlow()
+
+    /**
+     * İstasyon dinleyicileri (iki sorgu). Şube ve istasyon AÇIKÇA verilir: istasyon rolü, müdür, admin ve F4 panosu
+     * aynı yolu kullanır. İdempotent; [closeStation] ile kapatılır (ekran ön planda değilken okuma yok).
+     */
+    fun openStation(branchId: String, istasyon: String) {
+        if (branchId.isBlank() || istasyon.isBlank()) return
+        val k = stationKey(branchId, istasyon)
+        if (stationActive.containsKey(k)) return
+        _stationBoards.value = _stationBoards.value + (istasyon to StationBoardState(istasyon))
+        val detector = stationDetectors.getOrPut(k) { com.example.utils.NewTicketDetector(lastSeenStore, branchId, istasyon) }
+        stationActive[k] = db.collection("tickets")
+            .whereEqualTo("branchId", branchId)
+            .whereEqualTo("istasyon", istasyon)
+            .whereIn("durum", listOf(com.example.utils.TicketStatus.YENI, com.example.utils.TicketStatus.HAZIRLANIYOR))
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .limit(60)
+            .addSnapshotListener { snap, error ->
+                if (error != null) { reportListenerError("station_$istasyon", error, { closeStation(branchId, istasyon); openStation(branchId, istasyon) }); return@addSnapshotListener }
+                if (snap == null) return@addSnapshotListener
+                clearListenerError("station_$istasyon")
+                val list = snap.documents.map(::ticketFrom)
+                updateBoard(istasyon) { it.copy(active = list, loaded = true) }
+                val n = detector.onSnapshot(list.map { com.example.utils.SeenTicket(it.durum, it.createdAt?.toDate()?.time) })
+                if (n > 0) _stationAlerts.trySend(istasyon to n)
+            }
+        restartReady(branchId, istasyon)
+    }
+
+    /** "Hazır" sorgusu yeni 30 dk sınırıyla yeniden kurulur (açılışta, her 15 dk'da, ön plana dönüşte). */
+    fun restartReady(branchId: String, istasyon: String) {
+        val k = stationKey(branchId, istasyon)
+        if (!stationActive.containsKey(k)) return // ekran kapalı/arka planda: dinleyici açılmaz
+        stationReady.remove(k)?.remove()
+        val cutoff = com.google.firebase.Timestamp(java.util.Date(com.example.utils.HazirWindow.cutoffMs(System.currentTimeMillis())))
+        stationReady[k] = db.collection("tickets")
+            .whereEqualTo("branchId", branchId)
+            .whereEqualTo("istasyon", istasyon)
+            .whereEqualTo("durum", com.example.utils.TicketStatus.HAZIR)
+            .whereGreaterThanOrEqualTo("hazirAt", cutoff)
+            .orderBy("hazirAt", Query.Direction.DESCENDING)
+            .limit(30)
+            .addSnapshotListener { snap, error ->
+                if (error != null) { reportListenerError("stationReady_$istasyon", error, { restartReady(branchId, istasyon) }); return@addSnapshotListener }
+                if (snap == null) return@addSnapshotListener
+                clearListenerError("stationReady_$istasyon")
+                val list = snap.documents.map(::ticketFrom)
+                updateBoard(istasyon) { it.copy(ready = list) }
+            }
+    }
+
+    fun closeStation(branchId: String, istasyon: String) {
+        val k = stationKey(branchId, istasyon)
+        stationActive.remove(k)?.remove()
+        stationReady.remove(k)?.remove()
+        stationDetectors.remove(k)
+    }
+
+    private fun stationKey(branchId: String, istasyon: String) = "${branchId}_$istasyon"
+
+    private fun updateBoard(istasyon: String, f: (StationBoardState) -> StationBoardState) {
+        val cur = _stationBoards.value[istasyon] ?: StationBoardState(istasyon)
+        _stationBoards.value = _stationBoards.value + (istasyon to f(cur))
+    }
+
+    private fun closeAllStations() {
+        stationActive.values.forEach { it.remove() }; stationActive.clear()
+        stationReady.values.forEach { it.remove() }; stationReady.clear()
+        stationDetectors.clear()
+        _stationBoards.value = emptyMap()
+    }
+
+    /** Fiş eylemi (istemci geçişi; çevrimdışıysa önbelleğe yazılır). Reddedilirse [onFail] yarış mesajıyla çağrılır. */
+    fun stationAction(ticketId: String, action: com.example.utils.StationAction, onFail: (String) -> Unit) {
+        val uid = auth.currentUser?.uid ?: run { onFail(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED); return }
+        val ad = com.example.utils.StationActions.actorName(_userAd.value, _userKullaniciAdi.value, _userRole.value)
+        val ts = com.google.firebase.firestore.FieldValue.serverTimestamp()
+        val fields = when (action) {
+            com.example.utils.StationAction.ONAYLA -> com.example.utils.StationActions.onaylaFields(ts, uid, ad)
+            com.example.utils.StationAction.HAZIR -> com.example.utils.StationActions.hazirFields(ts, uid, ad)
+        }
+        db.collection("tickets").document(ticketId).update(fields)
+            .addOnFailureListener { e -> onFail(stationFailMessage(e)) }
+    }
+
+    /** "Geri al": hazır → hazirlaniyor (kural: aynı uid, 60 sn). */
+    fun stationUndo(ticketId: String, onFail: (String) -> Unit) {
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("tickets").document(ticketId)
+            .update(com.example.utils.StationActions.geriAlFields(com.google.firebase.firestore.FieldValue.serverTimestamp(), uid))
+            .addOnFailureListener { e -> onFail(stationFailMessage(e)) }
+    }
+
+    private fun stationFailMessage(e: Exception): String =
+        if ((e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code ==
+            com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+        ) com.example.utils.StationActions.MSG_RACE
+        else ErrorUtils.parseError(e, "İşlem yapılamadı.")
 
     fun stopMyTicketsListener() {
         myTicketsListener?.remove()
         myTicketsListener = null
+        readyDetector = null
     }
 
     /**

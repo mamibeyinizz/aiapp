@@ -205,9 +205,9 @@ test('yanlış istasyon ve başka şube mutfağı fişi ilerletemez', async () =
   await assertFails(adv('komi1', 't1', toPrep('komi1')));
 });
 
-test('geri geçiş ve atlama yok', async () => {
-  await seedTicket('t1', { durum: 'hazir', hazirlaniyorAt: T0, hazirAt: T0 });
-  await assertFails(adv('k1', 't1', toPrep('k1')));                       // hazir → hazirlaniyor
+test('geri geçiş ve atlama yok (geri al istisnası ayrı testte)', async () => {
+  await seedTicket('t1', { durum: 'hazir', hazirlaniyorAt: T0, hazirAt: T0, hazirEdenUid: 'k1' });
+  await assertFails(adv('k1', 't1', toPrep('k1')));                       // hazir → hazirlaniyor (eski biçimle)
   await assertFails(adv('k1', 't1', { durum: 'yeni' }));
   await seedTicket('t2', {});
   await assertFails(adv('k1', 't2', toReady('k1')));                      // mutfak: yeni → hazir (atlama) YOK
@@ -387,4 +387,66 @@ test('F2: menüde fiyatKurus/tukendi alanları istemciden yazılamaz (müdür/ad
   }
   await assertSucceeds(getDocs(query(collection(as('g1'), 'branches', 'b1', 'menu'))));
   await assertFails(getDocs(query(collection(as('g2'), 'branches', 'b1', 'menu'))));
+});
+
+
+// ───────── F3: GERİ AL + istasyon sorguları ─────────
+const undo = (uid) => ({ durum: 'hazirlaniyor', geriAlmaAt: serverTimestamp(), geriAlanUid: uid });
+const justNow = () => Timestamp.fromMillis(Date.now() - 5000);
+
+test('F3 geri al: "hazır" diyen 60 sn içinde alır; sonra yeniden hazır diyebilir', async () => {
+  await seedTicket('t1', { durum: 'hazir', hazirlaniyorAt: T0, hazirAt: justNow(), hazirEdenUid: 'k1', hazirEdenAd: 'Ad' });
+  await assertSucceeds(adv('k1', 't1', undo('k1')));
+  await assertSucceeds(adv('k1', 't1', toReady('k1')));
+});
+
+test('F3 geri al: bar doğrudan hazır dediği fişi geri alır (hazirlaniyor\'a döner)', async () => {
+  await seedTicket('t1', { istasyon: 'bar', durum: 'hazir', hazirAt: justNow(), hazirEdenUid: 'bar1', hazirEdenAd: 'Ad' });
+  await assertSucceeds(adv('bar1', 't1', undo('bar1')));
+});
+
+test('F3 geri al: müdür kendi "hazır"ını geri alır; başkasının hazırını alamaz', async () => {
+  await seedTicket('t1', { durum: 'hazir', hazirAt: justNow(), hazirEdenUid: 'm1', hazirEdenAd: 'Müdür' });
+  await assertSucceeds(adv('m1', 't1', undo('m1')));
+  await seedTicket('t2', { durum: 'hazir', hazirAt: justNow(), hazirEdenUid: 'k1', hazirEdenAd: 'Ad' });
+  await assertFails(adv('m1', 't2', undo('m1')));
+  await assertFails(adv('admin', 't2', undo('admin')));
+});
+
+test('F3 geri al: başka kişi, 60 sn sonrası, teslim sonrası ve yanlış alanlar reddedilir', async () => {
+  await seedTicket('t1', { durum: 'hazir', hazirAt: justNow(), hazirEdenUid: 'k1', hazirEdenAd: 'Ad' });
+  await assertFails(adv('bar1', 't1', undo('bar1')));                          // yanlış istasyon rolü
+  await assertFails(adv('k1', 't1', { ...undo('k1'), geriAlanUid: 'baskasi' })); // sahte uid
+  await assertFails(adv('k1', 't1', { ...undo('k1'), hazirAt: serverTimestamp() })); // ek alan
+  await assertFails(adv('k1', 't1', { durum: 'hazirlaniyor' }));                // zaman/uid alanları yok
+  await assertFails(adv('k1', 't1', { ...undo('k1'), geriAlmaAt: T0 }));         // sunucu zamanı değil
+  await assertFails(adv('k1', 't1', { durum: 'yeni', geriAlmaAt: serverTimestamp(), geriAlanUid: 'k1' })); // yeni'ye dönüş yok
+  await seedTicket('t2', { durum: 'hazir', hazirAt: Timestamp.fromMillis(Date.now() - 90_000), hazirEdenUid: 'k1', hazirEdenAd: 'Ad' });
+  await assertFails(adv('k1', 't2', undo('k1')));                               // 90 sn → süre doldu
+  await seedTicket('t3', { durum: 'teslim', hazirAt: justNow(), hazirEdenUid: 'k1', teslimAt: T0 });
+  await assertFails(adv('k1', 't3', undo('k1')));                               // teslim edilmiş
+  await seedTicket('t4', { durum: 'hazir', hazirAt: justNow(), hazirEdenUid: 'k1', hazirEdenAd: 'Ad' });
+  await assertFails(adv('g1', 't4', undo('g1')));                               // garson geri alamaz
+  await assertFails(adv('komi1', 't4', undo('komi1')));
+  await assertFails(adv('k2', 't4', undo('k2')));                               // başka şubenin mutfağı
+});
+
+test('F3 geri al: hazirAt olmayan hazir fiş geri alınamaz', async () => {
+  await seedTicket('t1', { durum: 'hazir', hazirEdenUid: 'k1', hazirEdenAd: 'Ad' });
+  await assertFails(adv('k1', 't1', undo('k1')));
+});
+
+test('F3 istasyon dinleyicileri: kendi istasyonu + şube filtresiyle izinli; başka istasyon/süzgeçsiz hayır', async () => {
+  const q = (uid, ...c) => getDocs(query(collection(as(uid), 'tickets'), ...c));
+  const active = ['yeni', 'hazirlaniyor'];
+  const { orderBy, limit } = await import('firebase/firestore');
+  await assertSucceeds(q('k1', where('branchId', '==', 'b1'), where('istasyon', '==', 'mutfak'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
+  await assertSucceeds(q('k1', where('branchId', '==', 'b1'), where('istasyon', '==', 'mutfak'), where('durum', '==', 'hazir'), where('hazirAt', '>=', T0), orderBy('hazirAt', 'desc'), limit(30)));
+  await assertSucceeds(q('bar1', where('branchId', '==', 'b1'), where('istasyon', '==', 'bar'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
+  await assertSucceeds(q('m1', where('branchId', '==', 'b1'), where('istasyon', '==', 'bar'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
+  await assertSucceeds(q('admin', where('branchId', '==', 'b2'), where('istasyon', '==', 'mutfak'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
+  await assertFails(q('k1', where('branchId', '==', 'b1'), where('istasyon', '==', 'bar'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
+  await assertFails(q('k1', where('branchId', '==', 'b1'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
+  await assertFails(q('k1', where('branchId', '==', 'b2'), where('istasyon', '==', 'mutfak'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
+  await assertFails(q('m1', where('branchId', '==', 'b2'), where('istasyon', '==', 'bar'), where('durum', 'in', active), orderBy('createdAt', 'asc'), limit(60)));
 });

@@ -29,6 +29,8 @@ object SoundSettingsManager {
     const val KEY_SOUND_SIPARIS = "sound_siparis"
     const val KEY_VOLUME = "volume"
     const val KEY_VIBRATION = "vibration"
+    /** F3: yeni fiş (istasyon) ve hazır fiş (garson) uyarıları; varsayılan açık. */
+    const val KEY_TICKET_ALERTS = "ticket_alerts"
     /** Açıkken ses ve titreşim USAGE_ALARM ile çalınır: sessiz mod ve DND'de susmaz. */
     const val KEY_PLAY_IN_SILENT = "play_in_silent_mode"
 
@@ -200,6 +202,19 @@ object SoundSettingsManager {
             timber.log.Timber.tag("SoundSettingsManager").e(e, "Error in playSoundById for sound $soundId")
             showToast(context, "Ses çalınırken bir sorun oluştu", Toast.LENGTH_SHORT)
         }
+    }
+
+    fun isTicketAlertsEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_TICKET_ALERTS, true)
+
+    fun setTicketAlertsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit { putBoolean(KEY_TICKET_ALERTS, enabled) }
+    }
+
+    /** Fiş uyarısı (tek ses+titreşim): anahtar kapalıysa sessiz. Ses/hacim/titreşim ayarları "siparis" sesiyle aynı. */
+    fun playTicketAlert(context: Context) {
+        if (!isTicketAlertsEnabled(context)) return
+        playSoundAndVibrateForCallType(context, "siparis")
     }
 
     fun playSoundAndVibrateForCallType(context: Context, callType: String) {

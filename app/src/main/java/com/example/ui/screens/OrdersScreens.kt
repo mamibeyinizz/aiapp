@@ -42,11 +42,7 @@ import com.example.viewmodel.AppViewModel
 @Composable
 fun WaiterOrdersTab(viewModel: AppViewModel) {
     var section by rememberSaveable { mutableIntStateOf(0) }
-    // Dinleyici yalnızca sekme açıkken (okuma maliyeti).
-    DisposableEffect(Unit) {
-        viewModel.startMyTicketsListener()
-        onDispose { viewModel.stopMyTicketsListener() }
-    }
+    // Dinleyici WaiterMainScreen'de (ön plandayken, sekmeden bağımsız): hazır fişler her sekmede duyulur.
     Column(Modifier.fillMaxSize()) {
         FilterButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             FilterTabButton("Siparişlerim", section == 0, { section = 0 }, "orders_section_mine")

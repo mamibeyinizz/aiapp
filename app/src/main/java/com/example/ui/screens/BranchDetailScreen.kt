@@ -87,6 +87,7 @@ fun BranchDetailScreen(
     var showManualLocationDialog by remember { mutableStateOf(false) }
     var showMapLocationDialog by remember { mutableStateOf(false) }
     var showMenuScreen by remember { mutableStateOf(false) }
+    var showStationsScreen by remember { mutableStateOf(false) }
 
     val currentUserRole by viewModel.userRole.collectAsStateWithLifecycle()
     val currentUserBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
@@ -116,6 +117,10 @@ fun BranchDetailScreen(
 
     // F2: admin menü görünümü (yalnızca okuma + tükendi). Efektlerden SONRA: şube dinleyicileri kapanmasın.
     val showMenuButton = com.example.utils.FeatureFlags.ORDERS_ENABLED && currentUserRole == "admin"
+    if (showStationsScreen && showMenuButton) {
+        StationPickerScreen(viewModel = viewModel, fixedBranchId = branchId, onBack = { showStationsScreen = false }, modifier = modifier)
+        return
+    }
     if (showMenuScreen && showMenuButton) {
         MenuScreen(viewModel = viewModel, branchId = branchId, onBack = { showMenuScreen = false }, modifier = modifier)
         return
@@ -147,6 +152,16 @@ fun BranchDetailScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg),
                 actions = {
+                    if (showMenuButton) {
+                        TextButton(
+                            onClick = { ErrorUtils.safeUiAction(context) { showStationsScreen = true } },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("branch_stations_button")
+                        ) {
+                            Icon(Icons.Default.Kitchen, contentDescription = null, tint = BrandGold)
+                            Spacer(Modifier.width(6.dp))
+                            Text("İstasyonlar", color = BrandGold, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                     if (showMenuButton) {
                         TextButton(
                             onClick = { ErrorUtils.safeUiAction(context) { showMenuScreen = true } },

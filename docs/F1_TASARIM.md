@@ -659,3 +659,53 @@ Proje kimliği `demo-` ile başlamıyorsa ya da `FIRESTORE_EMULATOR_HOST` yoksa 
 
 Not: önbellek uygulama süreci boyunca tutulur; garsonun "menüyü yenile" ihtiyacı (tükendi değişince) Yeni Sipariş'te yoktur — tükenen ürünü sunucu reddeder ve mesajda adını verir.
 
+
+---
+
+## F3 — Mutfak / bar istasyon ekranı (uygulandı; deploy YOK)
+
+Dal `claude/f3-istasyon`. Hepsi `FeatureFlags.ORDERS_ENABLED` arkasında; kapalıyken mutfak/bar/komi "Yakında" görür. Asıl `firestore.rules`, WP, workflow değişmedi.
+
+### F3.1 Ekran ve dinleyiciler
+
+| Dinleyici | Sorgu | İndeks (`firestore.indexes.json`, deploy YOK) |
+|---|---|---|
+| Aktif | `branchId==b, istasyon==x, durum in [yeni, hazirlaniyor], orderBy createdAt asc, limit 60` | `tickets(branchId, istasyon, durum, createdAt ↑)` |
+| Hazır | `branchId==b, istasyon==x, durum==hazir, hazirAt >= şimdi−30dk, orderBy hazirAt desc, limit 30` | `tickets(branchId, istasyon, durum, hazirAt ↓)` |
+
+**Neden iki sorgu:** tek sorguya `hazir` eklemek sınırsız büyür (garson teslim işaretlemezse hazır fişler birikir ve her açılışta okunur). Hazır sorgusu 30 dk ve 30 doküman ile sınırlıdır.
+
+- **Hazır penceresi:** sorgu sınırı ekran açılışında hesaplanır; görüntüde istemci süzgeci `hazirAt > şimdi−30 dk` (tam sınırda gizli, `HazirWindow`) mevcut tek zamanlayıcıyla uygulanır. Sorgu **her 15 dk'da** ve **ön plana dönüşte** yeni sınırla yeniden kurulur.
+- **Yaşam döngüsü:** dinleyiciler yalnızca ekran ÖN PLANDAYKEN açıktır (ON_START açar, ON_STOP kapatır). `FLAG_KEEP_SCREEN_ON` eşdeğeri `View.keepScreenOn` yalnızca bu bileşen kompozisyondayken.
+- **Kart:** büyük masa adı, `adet × ad`, not vurgulu, bekleme rozeti (`createdAt`'ten; "Hazırlanıyor" sütununda da toplam bekleme), oluşturan, bekleyen yazma varsa "Gönderiliyor…". Ekran başına TEK zamanlayıcı; `LazyColumn` key = ticketId.
+- **Gecikme eşikleri** (`StationUrgency`, tek yer, testli; alt uç dahil): mutfak 10/20 dk, bar 3/6 dk (normal / dikkat-amber / gecikti-kırmızı; renge ek olarak metin ve semantics).
+- **Düzen:** ≥600 dp üç sütun (Yeni | Hazırlanıyor | Hazır); dar ekranda sayaçlı üç sekme.
+- **Eylemler (KARAR 6):** mutfak yeni→"Onayla"→hazirlaniyor→"Hazır"; bar yeni→"Hazır" doğrudan (isterse "Onayla"). Alan adları kural taslağıyla birebir (`hazirlaniyorAt/hazirlayanUid/Ad`, `hazirAt/hazirEdenUid/Ad`); yapan adı boşsa kullanıcı adına/rol etiketine düşer (kural boş adı reddeder).
+- **Geri al:** "Hazır"dan sonra 5 sn snackbar → `hazir→hazirlaniyor` `{durum, geriAlmaAt, geriAlanUid}`. **Kural (yeni):** yalnızca `hazirEdenUid == auth.uid`, `request.time < hazirAt + 60 sn`, teslim edilmemiş (durum hâlâ `hazir`), istasyon yetkisi. Bar'ın doğrudan `yeni→hazir` yaptığı fiş de `hazirlaniyor`'a döner. `hazirAt/hazirEden*` eski değerinde kalır; sonraki "Hazır" üzerine yazar.
+- **Çevrimdışı:** yazmalar Firestore önbelleğine gider; bekleyen yazmada (`hasPendingWrites`) kartta "Gönderiliyor…" ve düğmeler pasif. İki cihaz aynı fişe dokunursa ikincisi sunucuda reddedilir (çevrimdışıysa sonradan); uyarı: **"Bu fiş başka bir cihazda güncellenmiş."** (transaction kullanılmaz: çevrimdışı çalışmaz).
+
+### F3.2 Kaçan fişler (kalıcı taban)
+
+- **Yeni fiş (`NewTicketDetector`):** taban `lastSeenCreatedAt` (SharedPreferences, şube+istasyon anahtarlı). Her anlık görüntüde `durum==yeni && createdAt > lastSeen` olanlar TEK ses + "N yeni fiş" bandı üretir; sonra `lastSeen` = en büyük `createdAt` (tüm durumlar, başka cihazda hazırlanmaya alınanlar dahil). İlk kurulumda (değer yok) sessiz taban. Arka planda gelenler dönüşte tek uyarıyla bildirilir; canlı gelenler aynı yoldan geçer (ilk-snapshot/önbellek ayrımına bağlı değil).
+- **Garson (`ReadyTicketDetector`):** taban `lastSeenHazirAt` (şube+uid anahtarlı); `durum==hazir && hazirAt > lastSeen` → tek ses + snackbar ("Masa 5 · Mutfak hazır" / "N fiş hazır"). İlk kurulumda sessiz.
+- **Garson dinleyicisi `WaiterMainScreen`'e taşındı:** ön plandayken (ON_START/ON_STOP) sekmeden bağımsız çalışır; "Çağrılar" sekmesindeyken de hazır sesi duyulur. Okuma: ilk yükleme ≤50, oturum başına bir kez (F2'deki sekme başına açılıştan daha az).
+- **Ses anahtarı:** Ayarlar > "Sipariş fişi sesleri" (yeni fiş + hazır fiş için ortak, varsayılan açık; yalnızca `ORDERS_ENABLED` iken görünür). Ses/hacim/titreşim ayarları "sipariş" çağrı sesinden gelir.
+
+### F3.3 Müdür / admin
+
+Aynı `StationBoardScreen` bileşeni; `branchId` ve `istasyon` açıkça verilir (F4 panosu da buradan kullanır). Müdür: üst çubukta "İstasyonlar" simgesi → mutfak/bar seçici. Admin: `BranchDetailScreen`'de "İstasyonlar" düğmesi (seçili şube). Eylemler kendi uid'leriyle kaydedilir; geri al yalnızca kendi "hazır"ını alır.
+
+### F3.4 BİLİNEN SINIR — arka plan bildirimi yok
+
+**Uygulama ön planda değilken (ekran kilitli, başka uygulamada, süreç öldürülmüş) hiçbir anlık uyarı gelmez.** Kaçan fişler yalnızca uygulama ön plana dönünce (tek ses + "N yeni fiş" / "N fiş hazır") bildirilir; tarama gecikmesi kadar geç. Mutfak/bar tabletinin şarjda ve ekranının açık (uygulama ön planda) olması operasyonel şarttır. FCM ile arka plan bildirimi **Blaze'e geçişten sonra ayrı aşamadır** (F3 kapsamında değil). Komi ekranı F4'tür.
+
+### F3.5 Günlük okuma tahmini (istasyon başına) [Tahmin]
+
+| Kaynak | Varsayım | Okuma/gün |
+|---|---|---|
+| Aktif sorgu: fiş oluşumu + her durum değişikliği | ~100–150 fiş × ~3 olay (yeni, hazırlanıyor, hazır) | ~300–450 |
+| Hazır sorgu: hazır olan + her 15 dk yeniden kurulum + ön plana dönüş | ~100–150 + (12 saat × 4 kurulum × ≤~10 fiş) | ~300–600 |
+| İlk yüklemeler (ön plana dönüş, ≤60 aktif fiş; çoğu önbellekten) | günde ~5 dönüş × ~10–20 fiş | ~50–100 |
+| **Toplam** | | **~700–1.200** (istasyon başına; müdür panosu açıkken ek aynı miktar) |
+
+Zayıf nokta: yeniden kurulan dinleyicinin değişmemiş dokümanları yeniden faturalandırıp faturalandırmadığı (önbellek/resume token) ölçülmedi; kötü durum "her kurulumda tüm sonuç" ≈ +%50.

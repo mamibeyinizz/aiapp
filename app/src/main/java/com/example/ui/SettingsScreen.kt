@@ -49,6 +49,7 @@ fun SettingsScreen(
     var volume by remember { mutableFloatStateOf(SoundSettingsManager.getVolume(context).toFloat()) }
     var vibrationEnabled by remember { mutableStateOf(SoundSettingsManager.isVibrationEnabled(context)) }
     var playInSilentMode by remember { mutableStateOf(SoundSettingsManager.isPlayInSilentMode(context)) }
+    var ticketAlerts by remember { mutableStateOf(SoundSettingsManager.isTicketAlertsEnabled(context)) }
 
     var batteryIgnoring by remember { mutableStateOf(BatteryOptimization.isIgnoring(context)) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -304,6 +305,52 @@ fun SettingsScreen(
                             ),
                             modifier = Modifier.testTag("vibration_switch")
                         )
+                    }
+
+                    // F3: sipariş fişi sesleri (yeni fiş / hazır fiş). Yalnızca sipariş özelliği açıkken görünür.
+                    if (com.example.utils.FeatureFlags.ORDERS_ENABLED) {
+                        HorizontalDivider(color = BorderColor)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .toggleable(
+                                    value = ticketAlerts,
+                                    role = Role.Switch,
+                                    onValueChange = { isChecked ->
+                                        ErrorUtils.safeUiAction(context) {
+                                            ticketAlerts = isChecked
+                                            SoundSettingsManager.setTicketAlertsEnabled(context, isChecked)
+                                        }
+                                    }
+                                )
+                                .testTag("ticket_alerts_switch"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Sipariş fişi sesleri",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Yeni fiş geldiğinde ve fişiniz hazır olduğunda ses çal",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            Switch(
+                                checked = ticketAlerts,
+                                onCheckedChange = null,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = BrandOffWhite,
+                                    checkedTrackColor = StatusGreen,
+                                    uncheckedThumbColor = TextSecondary,
+                                    uncheckedTrackColor = DarkSurfaceSecondary
+                                )
+                            )
+                        }
                     }
 
                     HorizontalDivider(color = BorderColor)
