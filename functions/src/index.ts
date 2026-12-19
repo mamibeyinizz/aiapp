@@ -6,7 +6,7 @@ import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { defineSecret } from "firebase-functions/params";
 import { createStaffUserCore, type CreateStaffUserInput } from "./staffUser";
 import { createOrderCore, type CreateOrderInput } from "./order";
-import { syncMenuCore, setItemSoldOutCore, SIGNATURE_HEADER, type SetItemSoldOutInput } from "./menu";
+import { syncMenuCore, setItemSoldOutCore, menuStatusCore, SIGNATURE_HEADER, type SetItemSoldOutInput } from "./menu";
 import { createQrOrderCore, onCallUpdatedCore } from "./qrOrder";
 import { updateStaffPasswordCore, type UpdateStaffPasswordInput } from "./staffPassword";
 
@@ -58,6 +58,12 @@ const MENU_SYNC_SECRET = defineSecret("MENU_SYNC_SECRET");
 export const syncMenu = onRequest({ ...OPTS, timeoutSeconds: 120, secrets: [MENU_SYNC_SECRET] }, async (req, res) => {
   const raw = req.rawBody ? req.rawBody.toString("utf8") : "";
   const r = await syncMenuCore(getFirestore(), MENU_SYNC_SECRET.value(), raw, req.get(SIGNATURE_HEADER), Date.now(), req.method);
+  res.status(r.status).json(r.body);
+});
+
+/** menuStatus (HTTPS GET): WP etkin tükendi listesini ÇEKER (WP hosting'i gelen POST'larda aralıklı 503 verdiği için itme yok). */
+export const menuStatus = onRequest({ ...OPTS, secrets: [MENU_SYNC_SECRET] }, async (req, res) => {
+  const r = await menuStatusCore(getFirestore(), MENU_SYNC_SECRET.value(), req.query.branchId, req.get(SIGNATURE_HEADER), Date.now(), req.method);
   res.status(r.status).json(r.body);
 });
 

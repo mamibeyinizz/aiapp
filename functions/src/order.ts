@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue } from "firebase-admin/firestore";
 import { consumeRateLimit, loadActor, str, type Deps, type RateLimit } from "./staffUser";
+import {
+  effectiveSoldOut, findOption, normKey, readOptions, MAX_OPTION_TEXT, MAX_PRICE, type MenuOption,
+} from "./menuOptions";
 
 export const ORDER_ROLES = ["admin", "mudur", "garson"] as const;
 export const MAX_LINES = 40;
@@ -33,102 +36,189 @@ export interface CreateOrderResult {
   araToplamKurus: number;
 }
 
-export interface Line { itemId: string; adet: number; not: string }
+export interface Line {
+  itemId: string; adet: number; not: string;
+  /** "" = porsiyon seçilmedi. Kimlik = porsiyon adı (WP'de kimlik yok). */
+  porsiyonId: string;
+  /** normKey sırasına göre sıralı, tekrarsız. */
+  ekstraIdler: string[];
+  /** Yalnızca QR: WP'nin sunucu tarafında hesapladığı birim fiyat (kampanya/kombin dahil). */
+  birimFiyatKurus?: number;
+}
 
-/** Girdi doğrulaması; hatada invalid-argument. */
-export function parseLines(raw: unknown): Line[] {
+export const MAX_EXTRAS_PER_LINE = 10;
+
+/** Girdi doğrulaması; hatada invalid-argument. [qr]: birimFiyatKurus zorunlu. */
+export function parseLines(raw: unknown, opts: { qr?: boolean } = {}): Line[] {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_LINES) {
     throw new HttpsError("invalid-argument", `Sipariş 1-${MAX_LINES} kalem içermeli.`);
   }
   return raw.map((r, i) => {
     const o = (r ?? {}) as Record<string, unknown>;
+    const bad = (m: string) => new HttpsError("invalid-argument", `${i + 1}. kalem: ${m}`);
     const itemId = typeof o.itemId === "string" ? o.itemId.trim() : "";
-    if (!itemId || itemId.length > 128 || itemId.includes("/")) {
-      throw new HttpsError("invalid-argument", `${i + 1}. kalem: geçersiz ürün.`);
-    }
+    if (!itemId || itemId.length > 128 || itemId.includes("/")) throw bad("geçersiz ürün.");
     const adet = o.adet;
     if (typeof adet !== "number" || !Number.isInteger(adet) || adet < 1 || adet > MAX_QTY) {
-      throw new HttpsError("invalid-argument", `${i + 1}. kalem: adet 1-${MAX_QTY} arasında tam sayı olmalı.`);
+      throw bad(`adet 1-${MAX_QTY} arasında tam sayı olmalı.`);
     }
     const not = o.not === undefined || o.not === null ? "" : typeof o.not === "string" ? o.not.trim() : null;
-    if (not === null || not.length > MAX_NOTE) {
-      throw new HttpsError("invalid-argument", `${i + 1}. kalem: not en fazla ${MAX_NOTE} karakter olmalı.`);
+    if (not === null || not.length > MAX_NOTE) throw bad(`not en fazla ${MAX_NOTE} karakter olmalı.`);
+    const p = o.porsiyonId;
+    const porsiyonId = p === undefined || p === null ? "" : typeof p === "string" ? p.trim() : null;
+    if (porsiyonId === null || porsiyonId.length > MAX_OPTION_TEXT) throw bad("porsiyonId geçersiz.");
+    const e = o.ekstraIdler ?? [];
+    if (!Array.isArray(e) || e.length > MAX_EXTRAS_PER_LINE) throw bad(`ekstraIdler en fazla ${MAX_EXTRAS_PER_LINE} metin olmalı.`);
+    const ekstraIdler: string[] = [];
+    const seen = new Set<string>();
+    for (const x of e) {
+      const id = typeof x === "string" ? x.trim() : "";
+      if (!id || id.length > MAX_OPTION_TEXT) throw bad("ekstra kimliği geçersiz.");
+      if (seen.has(normKey(id))) throw bad(`aynı ekstra iki kez seçilmiş (${id}).`);
+      seen.add(normKey(id));
+      ekstraIdler.push(id);
     }
-    return { itemId, adet, not };
+    ekstraIdler.sort((x, y) => (normKey(x) < normKey(y) ? -1 : normKey(x) > normKey(y) ? 1 : 0));
+    const line: Line = { itemId, adet, not, porsiyonId, ekstraIdler };
+    if (opts.qr) {
+      const f = o.birimFiyatKurus;
+      if (typeof f !== "number" || !Number.isInteger(f) || f < 0 || f > MAX_PRICE) {
+        throw bad(`birimFiyatKurus 0-${MAX_PRICE} tam sayı olmalı.`);
+      }
+      line.birimFiyatKurus = f;
+    }
+    return line;
   });
 }
 
+/** Kalemin kanonik biçimi (özet/idempotency): porsiyon ve ekstralar büyük/küçük harf duyarsız, ekstralar sıralı. */
+export const canonLine = (l: Line): unknown[] => {
+  const c: unknown[] = [l.itemId, normKey(l.porsiyonId), l.ekstraIdler.map(normKey), l.adet, l.not];
+  if (l.birimFiyatKurus !== undefined) c.push(l.birimFiyatKurus);
+  return c;
+};
+
 /** İsteğin içerik özeti (tekrar gönderim karşılaştırması için). */
 export function requestDigest(uid: string, branchId: string, tableId: string, lines: Line[]): string {
-  const canon = JSON.stringify({ uid, branchId, tableId, lines: lines.map((l) => [l.itemId, l.adet, l.not]) });
+  const canon = JSON.stringify({ uid, branchId, tableId, lines: lines.map(canonLine) });
   return createHash("sha256").update(canon).digest("hex");
 }
 
-/** Menüden çözülmüş kalem (fiyat/ad/istasyon sunucu tarafında menüden; istemciden gelen yok sayılır). */
+/** Menüden çözülmüş kalem. Garson: fiyat menüden; QR: fiyat WP'nin imzalı birim fiyatı. */
 export interface ResolvedLine {
-  itemId: string; ad: string; adet: number; fiyatKurus: number; istasyon: "mutfak" | "bar";
+  itemId: string; ad: string; adet: number;
+  /** BİRİM fiyat (porsiyon/taban + ekstralar; QR'da WP'nin hesabı). */
+  fiyatKurus: number;
+  istasyon: "mutfak" | "bar";
   not?: string;
-  /** Yalnızca QR akışında: sipariş anında ürün tükendi/pasifti. Fiş kalemine taşınır, istasyon ekranında vurgulanır. */
+  porsiyonId?: string;
+  porsiyonAd?: string;
+  ekstralar?: MenuOption[];
+  /** Yalnızca QR: menüden hesaplanan birim fiyat (karşılaştırma/denetim için). */
+  menuFiyatKurus?: number;
+  /** Yalnızca QR akışında: sipariş anında ürün tükendi (tukendi||wpTukendi) / pasifti. */
   uyari?: "tukendi" | "pasif";
 }
 
 export interface UnroutableProblem { id: string; mesaj: string }
 
+/** WP birim fiyatı menü hesabından %50'den fazla saparsa true (menü 0 ise WP ≠ 0 olması yeter). */
+export function priceDeviates(wp: number, menu: number): boolean {
+  if (menu === 0) return wp !== 0;
+  return Math.abs(wp - menu) / menu > 0.5;
+}
+
 /**
  * Kalemleri menüden çözer (transaction içinde okur; yazmaz).
- * "strict" (garson): tükendi/pasif/eksik HER SORUN reddedilir (failed-precondition + details.unavailableItemIds).
- * "flag" (QR): tükendi → uyari "tukendi", pasif (geçerli istasyon/fiyatlı ama aktif=false) → uyari "pasif", sipariş KABUL;
- *   yalnızca yönlendirilemeyen kalem (menüde belge yok / istasyon-fiyat bozuk) reddedilir → UnroutableError.
+ * "strict" (garson): etkin tükendi/pasif/eksik/porsiyon-ekstra HER SORUN reddedilir (failed-precondition + details.unavailableItemIds).
+ * "flag" (QR): tükendi → uyari "tukendi", pasif → uyari "pasif", sipariş KABUL; yönlendirilemeyen kalem (menüde yok,
+ *   istasyon-fiyat bozuk, bilinmeyen/eksik porsiyon, bilinmeyen ekstra, ekstraMaks aşımı) → UnroutableError (422).
+ *   Fiyat WP'nin birimFiyatKurus'u; menü hesabından %50+ sapma → fiyatFarkUyari.
  */
 export async function resolveLines(
   tx: FirebaseFirestore.Transaction, db: FirebaseFirestore.Firestore, branchId: string, lines: Line[], mode: "strict" | "flag",
-): Promise<{ lines: ResolvedLine[]; araToplamKurus: number }> {
+): Promise<{ lines: ResolvedLine[]; araToplamKurus: number; fiyatFarkUyari: boolean }> {
   const menuCol = db.collection("branches").doc(branchId).collection("menu");
   const uniqueIds = [...new Set(lines.map((l) => l.itemId))];
   const menuSnaps = await tx.getAll(...uniqueIds.map((id) => menuCol.doc(id)));
   const menu = new Map(menuSnaps.map((s) => [s.id, s]));
   const validShape = (m: FirebaseFirestore.DocumentData) =>
-    STATIONS.includes(m.istasyon) && Number.isInteger(m.fiyatKurus) && m.fiyatKurus >= 0;
-  const problems: UnroutableProblem[] = [];
+    STATIONS.includes(m.istasyon) && Number.isInteger(m.fiyatKurus) && m.fiyatKurus >= 0 &&
+    readOptions(m.porsiyonlar) !== null && readOptions(m.ekstralar) !== null;
+  // Sorunlu TÜM kalemler tek hatada toplanır (istemci otomatik işaretler); ürün başına ilk sorunun metni.
+  const problems = new Map<string, string>();
+  const flag = (id: string, mesaj: string) => { if (!problems.has(id)) problems.set(id, mesaj); };
   for (const id of uniqueIds) {
     const s = menu.get(id);
     const m = s?.data();
     if (mode === "strict") {
-      // Sorunlu TÜM kalemler tek hatada toplanır (istemci otomatik işaretler); ilk sorunun metni korunur.
-      if (!s?.exists || !m || m.aktif === false) {
-        problems.push({ id, mesaj: `Menüde olmayan ürün: ${m?.ad ? str(m.ad) : id}` });
-      } else if (m.tukendi === true) {
-        problems.push({ id, mesaj: `Tükendi: ${str(m.ad) || id}` });
-      } else if (!validShape(m)) {
-        problems.push({ id, mesaj: `Ürün menüde eksik tanımlı: ${str(m.ad) || id}` });
-      }
+      if (!s?.exists || !m || m.aktif === false) flag(id, `Menüde olmayan ürün: ${m?.ad ? str(m.ad) : id}`);
+      else if (effectiveSoldOut(m)) flag(id, `Tükendi: ${str(m.ad) || id}`);
+      else if (!validShape(m)) flag(id, `Ürün menüde eksik tanımlı: ${str(m.ad) || id}`);
     } else if (!s?.exists || !m) {
-      problems.push({ id, mesaj: `Menüde olmayan ürün: ${id}` });
+      flag(id, `Menüde olmayan ürün: ${id}`);
     } else if (!validShape(m)) {
-      problems.push({ id, mesaj: `Ürün menüde eksik tanımlı: ${str(m.ad) || id}` });
+      flag(id, `Ürün menüde eksik tanımlı: ${str(m.ad) || id}`);
     }
   }
-  if (problems.length > 0) {
-    if (mode === "flag") throw new UnroutableError(problems);
-    const message = problems.length === 1
-      ? problems[0].mesaj
-      : `Sipariş verilemeyen ürünler var (${problems.length}): ${problems.map((x) => x.mesaj).join("; ")}`;
-    throw new HttpsError("failed-precondition", message, { unavailableItemIds: problems.map((x) => x.id) });
+
+  // Satır düzeyi: porsiyon / ekstra (yalnızca ürünü sorunsuz olanlar).
+  type Picked = { porsiyon?: MenuOption; ekstralar: MenuOption[]; menuUnit: number };
+  const picked: Array<Picked | null> = lines.map((l) => {
+    if (problems.has(l.itemId)) return null;
+    const m = menu.get(l.itemId)!.data()!;
+    const ad = str(m.ad) || l.itemId;
+    const porsiyonlar = readOptions(m.porsiyonlar) ?? [];
+    const ekstralar = readOptions(m.ekstralar) ?? [];
+    const maks = Number.isInteger(m.ekstraMaks) ? Math.min(m.ekstraMaks, ekstralar.length) : ekstralar.length;
+    let porsiyon: MenuOption | undefined;
+    if (porsiyonlar.length > 0) {
+      if (!l.porsiyonId) { flag(l.itemId, `Porsiyon seçilmeli: ${ad}`); return null; }
+      porsiyon = findOption(porsiyonlar, l.porsiyonId);
+      if (!porsiyon) { flag(l.itemId, `Porsiyon menüde yok: ${ad} (${l.porsiyonId})`); return null; }
+    } else if (l.porsiyonId) {
+      flag(l.itemId, `Porsiyon menüde yok: ${ad} (${l.porsiyonId})`); return null;
+    }
+    const chosen: MenuOption[] = [];
+    for (const eid of l.ekstraIdler) {
+      const e = findOption(ekstralar, eid);
+      if (!e) { flag(l.itemId, `Ekstra menüde yok: ${ad} (${eid})`); return null; }
+      chosen.push(e);
+    }
+    if (chosen.length > maks) { flag(l.itemId, `En fazla ${maks} ekstra: ${ad}`); return null; }
+    const menuUnit = (porsiyon ? porsiyon.fiyatKurus : m.fiyatKurus) + chosen.reduce((a, e) => a + e.fiyatKurus, 0);
+    return { porsiyon, ekstralar: chosen, menuUnit };
+  });
+
+  if (problems.size > 0) {
+    const list = [...problems.entries()].map(([id, mesaj]) => ({ id, mesaj }));
+    if (mode === "flag") throw new UnroutableError(list);
+    const message = list.length === 1
+      ? list[0].mesaj
+      : `Sipariş verilemeyen ürünler var (${list.length}): ${list.map((x) => x.mesaj).join("; ")}`;
+    throw new HttpsError("failed-precondition", message, { unavailableItemIds: list.map((x) => x.id) });
   }
 
   let total = 0;
-  const out: ResolvedLine[] = lines.map((l) => {
+  let fiyatFarkUyari = false;
+  const out: ResolvedLine[] = lines.map((l, i) => {
     const m = menu.get(l.itemId)!.data()!;
-    const r: ResolvedLine = { itemId: l.itemId, ad: str(m.ad), adet: l.adet, fiyatKurus: m.fiyatKurus, istasyon: m.istasyon };
+    const pk = picked[i]!;
+    const unit = mode === "flag" ? l.birimFiyatKurus ?? pk.menuUnit : pk.menuUnit;
+    const r: ResolvedLine = { itemId: l.itemId, ad: str(m.ad), adet: l.adet, fiyatKurus: unit, istasyon: m.istasyon };
     if (l.not) r.not = l.not;
+    if (pk.porsiyon) { r.porsiyonId = pk.porsiyon.id; r.porsiyonAd = pk.porsiyon.ad; }
+    if (pk.ekstralar.length) r.ekstralar = pk.ekstralar;
     if (mode === "flag") {
-      if (m.tukendi === true) r.uyari = "tukendi";
+      r.menuFiyatKurus = pk.menuUnit;
+      if (priceDeviates(unit, pk.menuUnit)) fiyatFarkUyari = true;
+      if (effectiveSoldOut(m)) r.uyari = "tukendi";
       else if (m.aktif === false) r.uyari = "pasif";
     }
-    total += m.fiyatKurus * l.adet;
+    total += unit * l.adet;
     return r;
   });
-  return { lines: out, araToplamKurus: total };
+  return { lines: out, araToplamKurus: total, fiyatFarkUyari };
 }
 
 /** QR modunda yönlendirilemeyen kalem(ler): HTTP 422. */
@@ -143,6 +233,8 @@ export interface TicketSource {
 
 const toTicketLine = (l: ResolvedLine): Record<string, unknown> => {
   const k: Record<string, unknown> = { itemId: l.itemId, ad: l.ad, adet: l.adet, fiyatKurus: l.fiyatKurus };
+  if (l.porsiyonAd) k.porsiyonAd = l.porsiyonAd;
+  if (l.ekstralar?.length) k.ekstraAdlar = l.ekstralar.map((e) => e.ad);
   if (l.not) k.not = l.not;
   if (l.uyari) k.uyari = l.uyari;
   return k;

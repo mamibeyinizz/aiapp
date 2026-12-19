@@ -29,6 +29,7 @@ import com.example.data.Ticket
 import com.example.ui.theme.*
 import com.example.utils.HazirWindow
 import com.example.utils.QrTicket
+import com.example.utils.TicketLineText
 import com.example.utils.LiveCalls
 import com.example.utils.SoundSettingsManager
 import com.example.utils.StationAction
@@ -252,13 +253,21 @@ fun StationTicketCard(
                 val warn = QrTicket.warningLabel(k.uyari)
                 if (warn != null) {
                     Text(
-                        "⚠ $warn: ${k.adet} × ${k.ad}", style = MaterialTheme.typography.bodyLarge, color = TextPrimary,
+                        "⚠ $warn: ${TicketLineText.title(k)}", style = MaterialTheme.typography.bodyLarge, color = TextPrimary,
                         modifier = Modifier.fillMaxWidth().background(StatusRed, RoundedCornerShape(6.dp))
                             .padding(horizontal = 8.dp, vertical = 6.dp).testTag("station_uyari_${ticket.id}_${k.itemId}")
                             .semantics { contentDescription = QrTicket.warningDescription(k.ad, k.uyari) ?: "" }
                     )
                 } else {
-                    Text("${k.adet} × ${k.ad}", style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                    Text(TicketLineText.title(k), style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                }
+                // F5c: ekstralar mutfakta kaçmasın diye ayrı, vurgulu satır.
+                TicketLineText.extras(k.ekstraAdlar)?.let { ex ->
+                    Text(
+                        ex, style = MaterialTheme.typography.bodyLarge, color = BrandGold,
+                        modifier = Modifier.background(DarkSurfaceSecondary, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("station_ekstra_${ticket.id}_${k.itemId}")
+                    )
                 }
                 if (k.not.isNotBlank()) {
                     Text(

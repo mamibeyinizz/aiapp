@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
+import * as logger from "firebase-functions/logger";
 import { consumeRateLimit, str, type RateLimit } from "./staffUser";
 import { verifySignature, type SyncResponse } from "./menu";
 import { deriveSiteKey, QR_KEY_PREFIX } from "./siteKey";
 import {
-  parseLines, resolveLines, ticketIds, UnroutableError, writeTickets, type Line, type ResolvedLine,
+  canonLine, parseLines, resolveLines, ticketIds, UnroutableError, writeTickets, type Line, type ResolvedLine,
 } from "./order";
 
 // ═════════ createQrOrder (WP → Firestore, HMAC) + çağrı onayı tetikleyicisi ═════════
@@ -25,9 +26,7 @@ const fail = (status: number, hata: string, extra: Record<string, unknown> = {})
   ({ status, body: { ok: false, hata, ...extra } });
 
 const digestOf = (branchId: string, tableId: string, callId: string, lines: Line[], note: string) =>
-  createHash("sha256").update(JSON.stringify({
-    branchId, tableId, callId, lines: lines.map((l) => [l.itemId, l.adet, l.not]), note,
-  })).digest("hex");
+  createHash("sha256").update(JSON.stringify({ branchId, tableId, callId, lines: lines.map(canonLine), note })).digest("hex");
 
 interface Warning { itemId: string; ad: string; neden: string }
 const warningsOf = (kalemler: ResolvedLine[]): Warning[] =>
@@ -64,7 +63,7 @@ export async function createQrOrderCore(
   if (!callId || callId.length > 128 || callId.includes("/")) return fail(400, "callId gerekli.");
   let lines: Line[];
   try {
-    lines = parseLines(payload.items);
+    lines = parseLines(payload.items, { qr: true });
   } catch (e) {
     return fail(400, e instanceof HttpsError ? e.message : "items geçersiz.");
   }
@@ -115,7 +114,7 @@ export async function createQrOrderCore(
     return {
       status: 200,
       body: {
-        ok: true, orderId, tekrar: true, durum: d.durum, araToplamKurus: d.araToplamKurus ?? 0,
+        ok: true, orderId, tekrar: true, durum: d.durum, araToplamKurus: d.araToplamKurus ?? 0, fiyatFarkUyari: d.fiyatFarkUyari === true,
         uyarilar: warningsOf((d.kalemler ?? []) as ResolvedLine[]),
       },
     };
@@ -134,17 +133,27 @@ export async function createQrOrderCore(
     return await db.runTransaction(async (tx) => {
       const again = await tx.get(orderRef);
       if (again.exists) return existing(again.data()!);
-      const { lines: kalemler, araToplamKurus } = await resolveLines(tx, db, branchId, lines, "flag");
+      const { lines: kalemler, araToplamKurus, fiyatFarkUyari } = await resolveLines(tx, db, branchId, lines, "flag");
       const doc: Record<string, unknown> = {
         branchId, tableId, masaAd, kaynak: "qr", olusturanUid: "", olusturanAd: QR_ORDER_NAME,
         createdAt: FieldValue.serverTimestamp(), durum: "onay_bekliyor", araToplamKurus, fisler: [],
         kalemler, callId, wpOrderId, istekOzeti: digest,
       };
       if (musteriNotu) doc.musteriNotu = musteriNotu;
+      if (fiyatFarkUyari) {
+        // Reddedilmez (fiyat kaynağı WP); işaretlenir ve loglanır.
+        doc.fiyatFarkUyari = true;
+        logger.warn("createQrOrder: WP birim fiyatı menü hesabından %50+ sapıyor", {
+          orderId, branchId, kalemler: kalemler.map((k) => ({ itemId: k.itemId, wp: k.fiyatKurus, menu: k.menuFiyatKurus })),
+        });
+      }
       tx.create(orderRef, doc);
       return {
         status: 200,
-        body: { ok: true, orderId, tekrar: false, durum: "onay_bekliyor", araToplamKurus, uyarilar: warningsOf(kalemler) },
+        body: {
+          ok: true, orderId, tekrar: false, durum: "onay_bekliyor", araToplamKurus, uyarilar: warningsOf(kalemler),
+          fiyatFarkUyari,
+        },
       };
     });
   } catch (e) {

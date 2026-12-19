@@ -1763,7 +1763,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         kategori = doc.getString("kategori") ?: "",
         aktif = doc.getBoolean("aktif") ?: true,
         tukendi = doc.getBoolean("tukendi") ?: false,
-        sira = doc.getLong("sira") ?: 0L
+        sira = doc.getLong("sira") ?: 0L,
+        wpTukendi = doc.getBoolean("wpTukendi") ?: false,
+        porsiyonlar = com.example.utils.MenuOptions.parse(doc.get("porsiyonlar")),
+        ekstralar = com.example.utils.MenuOptions.parse(doc.get("ekstralar")),
+        ekstraMaks = (doc.getLong("ekstraMaks") ?: 0L).toInt()
     )
 
     /** Aktif menü (kategori, sıra, ad). [force] = kullanıcı "Yenile" dedi. */
@@ -1860,6 +1864,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     adet = (m["adet"] as? Number)?.toLong() ?: 1L,
                     fiyatKurus = (m["fiyatKurus"] as? Number)?.toLong() ?: 0L,
                     not = m["not"] as? String ?: "",
+                    porsiyonAd = m["porsiyonAd"] as? String ?: "",
+                    ekstraAdlar = (m["ekstraAdlar"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
                     uyari = m["uyari"] as? String ?: ""
                 )
             },

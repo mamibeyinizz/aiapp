@@ -156,6 +156,9 @@ data class ShiftPlan(
 )
 
 /** branches/{b}/menu/{itemId} — tek kaynak WP (syncMenu); istemci YAZMAZ (tükendi callable ile). */
+/** F5c: porsiyon / ekstra seçeneği. WP'de kimlik yok: id = ad (metin); eşleşme harf duyarsız + trim. */
+data class MenuOption(val id: String = "", val ad: String = "", val fiyatKurus: Long = 0)
+
 data class MenuItem(
     val id: String = "",
     val ad: String = "",
@@ -163,9 +166,20 @@ data class MenuItem(
     val istasyon: String = "", // mutfak | bar
     val kategori: String = "",
     val aktif: Boolean = true,
+    /** Uygulamadaki anahtar (müdür/admin). */
     val tukendi: Boolean = false,
-    val sira: Long = 0
-)
+    val sira: Long = 0,
+    /** WP'nin kendi tükendisi (_rma_tukendi); uygulamadan değiştirilemez. */
+    val wpTukendi: Boolean = false,
+    /** MUTLAK fiyatlı porsiyonlar; boş değilse porsiyon seçimi ZORUNLU. */
+    val porsiyonlar: List<MenuOption> = emptyList(),
+    val ekstralar: List<MenuOption> = emptyList(),
+    val ekstraMaks: Int = 0
+) {
+    /** Etkin tükendi (sunucuyla aynı): tukendi || wpTukendi. */
+    val tukendiEtkin: Boolean get() = tukendi || wpTukendi
+    val hasOptions: Boolean get() = porsiyonlar.isNotEmpty() || ekstralar.isNotEmpty()
+}
 
 data class TicketItem(
     val itemId: String = "",
@@ -173,6 +187,9 @@ data class TicketItem(
     val adet: Long = 1,
     val fiyatKurus: Long = 0,
     val not: String = "",
+    /** F5c: seçilen porsiyonun adı (boş = porsiyonsuz). */
+    val porsiyonAd: String = "",
+    val ekstraAdlar: List<String> = emptyList(),
     /** QR siparişinde ürün sipariş anında "tukendi" | "pasif" idi (boş = uyarı yok). */
     val uyari: String = ""
 )
