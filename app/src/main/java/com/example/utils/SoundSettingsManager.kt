@@ -66,10 +66,35 @@ object SoundSettingsManager {
     /** Çalan ses bir ÇAĞRI sesiyse durdurur (çağrı listesi göründü / bildirim kapandı); fiş uyarısına ve önizlemeye dokunmaz. */
     fun stopCallSound() = onMain { if (activeKind == SoundPolicy.KIND_CALL) stopActiveSound() }
 
-    /** Bekleyen çağrı sayısı değişti: kalmadıysa ve çalan ses bir çağrı sesiyse durdurur. */
-    fun onPendingCallsChanged(pendingCalls: Int) = onMain {
-        if (SoundPolicy.shouldStopForCalls(pendingCalls, activeKind)) stopActiveSound()
+    private val handlerScheduler = object : StopScheduler {
+        override fun schedule(delayMs: Long, action: () -> Unit): () -> Unit {
+            val r = Runnable { action() }
+            mainHandler.postDelayed(r, delayMs)
+            return { mainHandler.removeCallbacks(r) }
+        }
     }
+    private var alertContext: Context? = null
+
+    /**
+     * Çağrı uyarı politikası (CallAlertPolicy): servis ve uygulama içi dinleyici AYNI örneği besler → çift ses yok.
+     * Bekleyen çağrı kalmayınca çalan çağrı sesi de durur.
+     */
+    private val alerts by lazy {
+        CallAlertCoordinator(
+            clock = System::currentTimeMillis,
+            scheduler = handlerScheduler,
+            play = { tip -> alertContext?.let { playSoundAndVibrateForCallType(it, tip) } },
+            onNoPending = { if (SoundPolicy.shouldStopForCalls(0, activeKind)) stopActiveSound() },
+        )
+    }
+
+    /** [source] ("fgs" / "app") kaynağının GÜNCEL bekleyen çağrı listesi (boş liste = hiç bekleyen yok). */
+    fun updateCallAlerts(context: Context, source: String, calls: List<CallAlertCoordinator.Input>) = onMain {
+        alertContext = context.applicationContext
+        alerts.update(source, calls)
+    }
+
+    fun clearCallAlerts(source: String) = onMain { alerts.clearSource(source) }
 
     private val FALLBACK_NOTIFICATION_URI: Uri? = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 

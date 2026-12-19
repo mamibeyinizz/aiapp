@@ -6,7 +6,7 @@ package com.example.utils
  */
 object SoundPolicy {
     /** Her ses en çok bu kadar çalar (Handler ile otomatik stop). */
-    const val MAX_PLAY_MS = 10_000L
+    const val MAX_PLAY_MS = 3_000L
 
     const val KIND_CALL = "call"
     const val KIND_TICKET = "ticket"
@@ -14,7 +14,7 @@ object SoundPolicy {
 
     /**
      * "Bekleyen çağrı kalmadı → stop" kararı. Yalnızca ÇAĞRI sesi kesilir: aynı anda çalan kısa fiş uyarısı/önizleme
-     * son çağrı onaylandı diye susmaz (onların kendi 10 sn sınırı var).
+     * son çağrı onaylandı diye susmaz (onların kendi 3 sn sınırı var).
      */
     fun shouldStopForCalls(pendingCalls: Int, activeKind: String?): Boolean =
         pendingCalls <= 0 && activeKind == KIND_CALL

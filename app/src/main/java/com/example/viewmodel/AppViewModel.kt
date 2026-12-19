@@ -62,6 +62,7 @@ private sealed class CreateUserOutcome {
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val CALL_HISTORY_PAGE_SIZE = 50L
+        const val CALL_ALERT_SOURCE = "app"
     }
 
 
@@ -555,6 +556,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopForegroundService() {
         com.example.utils.SoundSettingsManager.stopActiveSound()
+        com.example.utils.SoundSettingsManager.clearCallAlerts(CALL_ALERT_SOURCE)
         try {
             val serviceIntent = Intent(context, CallsForegroundService::class.java)
             context.stopService(serviceIntent)
@@ -596,6 +598,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         activeListeners.clear()
         callsListenerRegistration?.remove()
         callsListenerRegistration = null
+        com.example.utils.SoundSettingsManager.clearCallAlerts(CALL_ALERT_SOURCE)
         stopAnnouncementsListener()
         stopActiveShiftBreaksListener()
         branchActiveShiftsListener?.remove()
@@ -723,6 +726,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun startCallsListener(branchId: String) {
         if (branchId.isEmpty()) return
         callsListenerRegistration?.remove()
+        callAlertsSinceMs = System.currentTimeMillis()
 
         // Son 24 saat (createdAt; WordPress de createdAt yazıyor). İndeks: calls (branchId, createdAt).
         val since = Timestamp(java.util.Date(CallStatus.liveWindowStartMs()))
@@ -738,8 +742,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     .sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
 
                 _calls.value = list
-                // Başka cihazdan onay/iptal dahil: bekleyen çağrı kalmadıysa çalan çağrı sesi durur.
-                com.example.utils.SoundSettingsManager.onPendingCallsChanged(list.count { CallStatus.isPending(it.durum) })
+                // Ses politikası (servisle ortak): başka cihazdan onay/iptal dahil, bekleyen kalmadıysa ses durur.
+                pushCallAlerts()
 
                 // Check for state transitions (bekliyor -> onaylandi)
                 for (dc in snapshots.documentChanges) {
@@ -856,6 +860,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun stopCallsListener() {
         callsListenerRegistration?.remove()
         callsListenerRegistration = null
+        com.example.utils.SoundSettingsManager.clearCallAlerts(CALL_ALERT_SOURCE)
     }
 
     fun clearApprovedCallEvent() {
@@ -2475,10 +2480,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // Call approval operations (Manager & Waiter)
     /** Onay/iptal sonrası: işlenen çağrı dışında bekleyen kalmadıysa çalan çağrı sesi durdurulur. */
-    private fun stopCallSoundIfNonePending(handledCallId: String) {
-        com.example.utils.SoundSettingsManager.onPendingCallsChanged(
-            _calls.value.count { it.id != handledCallId && CallStatus.isPending(it.durum) }
-        )
+    private fun stopCallSoundIfNonePending(handledCallId: String) = pushCallAlerts(handledCallId)
+
+    /** Dinleyicinin başladığı an: bundan ÖNCE oluşmuş bekleyen çağrılar için ses/hatırlatma çalınmaz. */
+    private var callAlertsSinceMs = 0L
+
+    private fun pushCallAlerts(excludeId: String? = null) {
+        val inputs = _calls.value
+            .filter { it.id != excludeId && CallStatus.isPending(it.durum) }
+            .map {
+                val created = it.createdAt?.toDate()?.time
+                com.example.utils.CallAlertCoordinator.Input(it.id, it.tip, created != null && created >= callAlertsSinceMs)
+            }
+        com.example.utils.SoundSettingsManager.updateCallAlerts(context, CALL_ALERT_SOURCE, inputs)
     }
 
     fun approveCall(callId: String, onSuccess: () -> Unit = {}, onError: (String) -> Unit = {}) {

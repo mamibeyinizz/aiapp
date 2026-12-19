@@ -20,12 +20,12 @@ class SoundPolicyTest {
         fun fire(j: Job) { if (!j.cancelled) j.action() }
     }
 
-    @Test fun `azami sure 10 sn`() = assertEquals(10_000L, SoundPolicy.MAX_PLAY_MS)
+    @Test fun `azami sure 3 sn`() = assertEquals(3_000L, SoundPolicy.MAX_PLAY_MS)
 
     @Test fun `zamanlayici azami sure sonra durdurur`() {
         val sch = FakeScheduler(); var stops = 0
         AutoStop(sch).start { stops++ }
-        assertEquals(10_000L, sch.jobs.single().delay)
+        assertEquals(3_000L, sch.jobs.single().delay)
         sch.fire(sch.jobs.single())
         assertEquals(1, stops)
     }

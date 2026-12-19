@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
+import com.example.utils.CallAlertCoordinator
+import com.example.utils.CallSummary
 import com.example.utils.FormatUtils
 import com.example.utils.SoundSettingsManager
 import com.google.firebase.firestore.DocumentChange
@@ -23,8 +25,9 @@ class CallsForegroundService : Service() {
     private var directAnnouncementListenerRegistration: ListenerRegistration? = null
     private val serviceStartTime = System.currentTimeMillis()
     private val activeNotifications = mutableSetOf<String>()
-    /** Bekleyen çağrı kimlikleri (yeni olsun olmasın): hiç kalmayınca çalan çağrı sesi durdurulur. */
-    private val pendingCallIds = mutableSetOf<String>()
+    private class PendingCall(val masaNo: String, val tip: String, val itemCount: Int, val isNew: Boolean)
+    /** Bekleyen çağrılar (yeni olsun olmasın), eklenme sırasıyla: özet bildirim + ortak ses politikası bunlardan beslenir. */
+    private val pendingCalls = LinkedHashMap<String, PendingCall>()
 
     override fun onCreate() {
         super.onCreate()
@@ -113,32 +116,19 @@ class CallsForegroundService : Service() {
                         false
                     }
 
-                    if (dc.type != DocumentChange.Type.REMOVED && CallStatus.isPending(durum)) pendingCallIds.add(callId)
-                    else pendingCallIds.remove(callId)
-
-                    when (dc.type) {
-                        DocumentChange.Type.ADDED -> {
-                            if (CallStatus.isPending(durum) && isNew) {
-                                showCallNotification(callId, masaNo, tip, itemCount)
-                            }
-                        }
-                        DocumentChange.Type.MODIFIED -> {
-                            // Bekliyor dışındaki her durumda (onaylandi, WP'nin hazirlaniyor/serviste/
-                            // tamamlandi'si, iptal) çağrı bildirimi kaldırılır. Eskiden yalnızca
-                            // onaylandi'de kalkıyordu; WP'den işlenen çağrıların bildirimi asılı kalıyordu.
-                            if (!CallStatus.isPending(durum)) {
-                                cancelCallNotification(callId)
-                            } else if (!activeNotifications.contains(callId) && isNew) {
-                                showCallNotification(callId, masaNo, tip, itemCount)
-                            }
-                        }
-                        DocumentChange.Type.REMOVED -> {
-                            cancelCallNotification(callId)
-                        }
+                    if (dc.type != DocumentChange.Type.REMOVED && CallStatus.isPending(durum)) {
+                        pendingCalls[callId] = PendingCall(masaNo, tip, itemCount, isNew)
+                    } else {
+                        pendingCalls.remove(callId)
                     }
                 }
-                // Çağrı onaylandı/iptal edildi (bu cihazdan veya başka cihazdan): bekleyen kalmadıysa ses dursun.
-                SoundSettingsManager.onPendingCallsChanged(pendingCallIds.size)
+                // Tek özet bildirim (çağrı başına ayrı bildirim/titreşim yok) + ortak ses politikası (uygulama içi dinleyiciyle aynı).
+                refreshCallSummaryNotification()
+                SoundSettingsManager.updateCallAlerts(
+                    this,
+                    ALERT_SOURCE,
+                    pendingCalls.map { (id, c) -> CallAlertCoordinator.Input(id, c.tip, c.isNew) }
+                )
             }
 
         // Listen for announcements in real-time
@@ -255,53 +245,41 @@ class CallsForegroundService : Service() {
         activeNotifications.add(announcementId)
     }
 
-    private fun showCallNotification(callId: String, masaNo: String, tip: String, itemCount: Int = 0) {
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    /**
+     * Bekleyen (yeni) çağrılar için TEK özet bildirim: "3 bekleyen çağrı: Masa 2, Masa 5, Masa 7".
+     * setOnlyAlertOnce: güncellemeler sessiz; ses/titreşimi uygulama ortak politikayla (5 sn kısma) çalar.
+     */
+    private fun refreshCallSummaryNotification() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val items = pendingCalls.values.filter { it.isNew }
+            .map { CallSummary.Item(FormatUtils.formatMasaTitle(it.masaNo), it.tip, it.itemCount) }
+        val text = CallSummary.format(items)
+        if (text == null) { nm.cancel(NOTIFICATION_CALLS_SUMMARY_ID); return }
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            callId.hashCode(),
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val formattedMasa = FormatUtils.formatMasaTitle(masaNo)
-        val (title, message) = when (tip) {
-            "siparis" -> "$formattedMasa — Yeni Sipariş" to "$itemCount ürün"
-            "hesap" -> formattedMasa to "Hesap istiyor"
-            else -> formattedMasa to "Garson çağırıyor"
-        }
-
         val notification = NotificationCompat.Builder(this, CHANNEL_CALL_ID)
-            .setContentTitle(title)
-            .setContentText(message)
+            .setContentTitle(text.title)
+            .setContentText(text.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text.body))
+            .setNumber(items.size)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(PendingIntent.getActivity(
+                this, NOTIFICATION_CALLS_SUMMARY_ID, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            ))
+            .setOnlyAlertOnce(true)
             .setSound(null)
             .setVibrate(longArrayOf(0L))
             .setAutoCancel(true)
             // Bildirim kaydırılıp kapatılınca çalan çağrı sesi de susar.
             .setDeleteIntent(PendingIntent.getBroadcast(
-                this, callId.hashCode(), Intent(this, CallSoundStopReceiver::class.java).setPackage(packageName),
+                this, NOTIFICATION_CALLS_SUMMARY_ID, Intent(this, CallSoundStopReceiver::class.java).setPackage(packageName),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             ))
             .build()
-
-        notificationManager.notify(callId.hashCode(), notification)
-        activeNotifications.add(callId)
-
-        // Play custom notification sound & vibration according to user settings
-        SoundSettingsManager.playSoundAndVibrateForCallType(this, tip)
-    }
-
-    private fun cancelCallNotification(callId: String) {
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.cancel(callId.hashCode())
-        activeNotifications.remove(callId)
+        nm.notify(NOTIFICATION_CALLS_SUMMARY_ID, notification)
     }
 
     private fun createNotificationChannels() {
@@ -382,7 +360,9 @@ class CallsForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        SoundSettingsManager.clearCallAlerts(ALERT_SOURCE)
         SoundSettingsManager.stopActiveSound()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_CALLS_SUMMARY_ID)
         listenerRegistration?.remove()
         announcementListenerRegistration?.remove()
         directAnnouncementListenerRegistration?.remove()
@@ -399,5 +379,7 @@ class CallsForegroundService : Service() {
         const val NOTIFICATION_FOREGROUND_ID = 9991
         const val CHANNEL_SYSTEM_ALERTS_ID = "system_alerts"
         const val NOTIFICATION_TIMEOUT_ID = 9992
+        const val NOTIFICATION_CALLS_SUMMARY_ID = 9993
+        private const val ALERT_SOURCE = "fgs"
     }
 }
