@@ -87,6 +87,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val userKullaniciAdi: StateFlow<String> = _userKullaniciAdi
 
     // Flows for Admin
+    /** Şube (admin) / garson (müdür) listesinin İLK anlık görüntüsü geldi mi: gelene kadar "boş" metni yerine yükleniyor gösterilir. */
+    private val _rosterLoaded = MutableStateFlow(false)
+    val rosterLoaded: StateFlow<Boolean> = _rosterLoaded
     private val _branches = MutableStateFlow<List<Branch>>(emptyList())
     val branches: StateFlow<List<Branch>> = _branches
 
@@ -592,6 +595,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun clearAllListeners() {
+        _rosterLoaded.value = false
         failedListeners.clear()
         _listenerError.value = null
         activeListeners.forEach { it.remove() }
@@ -650,6 +654,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     _branches.value = list
+                    _rosterLoaded.value = true
                 }
             activeListeners.add(branchesListener)
 
@@ -707,6 +712,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     _waiters.value = list
+                    _rosterLoaded.value = true
                 }
             activeListeners.add(waitersListener)
 
@@ -1194,8 +1200,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             .addOnFailureListener { e ->
                 timber.log.Timber.tag("AppViewModel").e(e, "sendAnnouncement failed: ${e.message}")
-                val detailedMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Firestore kayıt hatası"
-                onError(ErrorUtils.parseError(e, "Duyuru kaydedilemedi: $detailedMsg"))
+                onError(ErrorUtils.parseError(e, "Duyuru gönderilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin."))
             }
     }
 
@@ -1671,10 +1676,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 Toast.makeText(context, com.example.utils.AdminSite.SERVER_BUSY_MESSAGE, Toast.LENGTH_LONG).show()
                                 onError(com.example.utils.AdminSite.SERVER_BUSY_MESSAGE)
                             } else {
-                                val serverMsg = jsonResponse?.optString("msg")?.takeIf { it.isNotBlank() }
+                                // Sunucu metni yalnızca Türkçe ise gösterilir; İngilizce/HTML/teknik metin kullanıcıya sızmaz.
+                                val raw = jsonResponse?.optString("msg")?.takeIf { it.isNotBlank() }
                                     ?: jsonResponse?.optString("message")?.takeIf { it.isNotBlank() }
                                     ?: jsonResponse?.optString("error")?.takeIf { it.isNotBlank() }
-                                    ?: if (responseText.isNotBlank() && responseText.length < 300) responseText else "Kullanıcı oluşturulamadı (HTTP $responseCode)"
+                                val serverMsg = ErrorUtils.parseError(
+                                    raw?.let { RuntimeException(it) },
+                                    "Kullanıcı oluşturulamadı. Bilgileri kontrol edip tekrar deneyin."
+                                )
 
                                 Toast.makeText(context, serverMsg, Toast.LENGTH_LONG).show()
                                 onError(serverMsg)
@@ -1682,7 +1691,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
-                            val errMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: ErrorUtils.parseError(e, "Bağlantı hatası, tekrar deneyin")
+                            val errMsg = ErrorUtils.parseError(e, "Bağlantı hatası, tekrar deneyin")
                             Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
                             onError(errMsg)
                         }
@@ -1690,7 +1699,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             .addOnFailureListener { err ->
-                val errMsg = err.localizedMessage?.takeIf { it.isNotBlank() } ?: ErrorUtils.parseError(err, "Oturum bulunamadı")
+                val errMsg = ErrorUtils.parseError(err, "Oturum bulunamadı, çıkış yapıp tekrar giriş yapın")
                 Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
                 onError(errMsg)
             }
@@ -2416,7 +2425,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     } catch (e: Exception) {
                         // Ağ hatası: şifrenin değiştiği bilinmiyor → passwordUpdatedAt YAZILMAZ.
                         withContext(Dispatchers.Main) {
-                            val errMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: ErrorUtils.parseError(e, "Bağlantı hatası, tekrar deneyin")
+                            val errMsg = ErrorUtils.parseError(e, "Bağlantı hatası, tekrar deneyin")
                             onError(errMsg)
                         }
                     }

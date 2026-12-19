@@ -20,4 +20,12 @@ class ContrastTest {
             }
         }
     }
+
+    @Test fun `durum rozetleri AA`() {
+        // Hazır rozeti: koyu metin açık yeşil zeminde; iptal: açık metin kırmızı zeminde; uyarı şeridi: kırmızıda açık metin.
+        assertTrue(ratio(DarkBg, StatusGreenText) >= 4.5)
+        assertTrue(ratio(BrandOffWhite, StatusRed) >= 4.5)
+        assertTrue(ratio(DarkBg, StatusAmber) >= 4.5)
+        assertTrue(ratio(DarkBg, BrandGold) >= 4.5)
+    }
 }

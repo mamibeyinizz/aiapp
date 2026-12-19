@@ -85,7 +85,7 @@ private fun MyTicketsList(viewModel: AppViewModel) {
                 TextButton(onClick = {
                     cancelTarget = null
                     viewModel.cancelTicket(target.id) { err -> message = err }
-                }, modifier = Modifier.testTag("ticket_cancel_confirm")) { Text("İptal et", color = StatusRed) }
+                }, modifier = Modifier.testTag("ticket_cancel_confirm")) { Text("İptal et", color = StatusRedText) }
             },
             dismissButton = { TextButton(onClick = { cancelTarget = null }) { Text("Vazgeç") } },
             containerColor = DarkSurface
@@ -130,6 +130,13 @@ fun TicketCard(ticket: Ticket, onCancel: () -> Unit) {
                         .semantics { contentDescription = "Durum: ${TicketStatus.label(ticket.durum)}" }
                 )
             }
+            ticket.createdAt?.toDate()?.let {
+                Text(
+                    "Gönderildi · " + com.example.utils.RelativeTime.format(it.time, System.currentTimeMillis()),
+                    style = MaterialTheme.typography.bodySmall, color = TextSecondary,
+                    modifier = Modifier.testTag("ticket_time_${ticket.id}")
+                )
+            }
             if (QrTicket.isQr(ticket.kaynak)) {
                 Text("QR menüden · onayladığınız sipariş", style = MaterialTheme.typography.labelMedium, color = BrandGold,
                     modifier = Modifier.testTag("ticket_qr_${ticket.id}"))
@@ -138,7 +145,7 @@ fun TicketCard(ticket: Ticket, onCancel: () -> Unit) {
                 val warn = QrTicket.warningLabel(k.uyari)
                 Text(
                     (if (warn != null) "⚠ $warn: " else "") + TicketLineText.title(k) + if (k.not.isNotBlank()) " — ${k.not}" else "",
-                    style = MaterialTheme.typography.bodyMedium, color = if (warn != null) StatusRed else TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium, color = if (warn != null) StatusRedText else TextSecondary,
                     modifier = if (warn != null) Modifier.testTag("ticket_uyari_${ticket.id}_${k.itemId}")
                         .semantics { contentDescription = QrTicket.warningDescription(k.ad, k.uyari) ?: "" } else Modifier
                 )
@@ -152,7 +159,7 @@ fun TicketCard(ticket: Ticket, onCancel: () -> Unit) {
                     onClick = onCancel,
                     border = BorderStroke(1.dp, StatusRed),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("ticket_cancel_${ticket.id}")
-                ) { Text("İptal et", color = StatusRed, style = MaterialTheme.typography.labelLarge) }
+                ) { Text("İptal et", color = StatusRedText, style = MaterialTheme.typography.labelLarge) }
             }
         }
     }
@@ -161,7 +168,7 @@ fun TicketCard(ticket: Ticket, onCancel: () -> Unit) {
 private fun statusColors(durum: String): Pair<Color, Color> = when (durum) {
     TicketStatus.YENI -> BrandGold to DarkBg
     TicketStatus.HAZIRLANIYOR -> StatusAmber to DarkBg
-    TicketStatus.HAZIR -> StatusGreen to BrandOffWhite
+    TicketStatus.HAZIR -> StatusGreenText to DarkBg
     TicketStatus.IPTAL -> StatusRed to BrandOffWhite
     else -> DarkSurfaceSecondary to TextPrimary
 }
@@ -363,7 +370,7 @@ private fun MenuOrderRow(item: MenuItem, qty: Int, note: String, flagged: Boolea
                 Text(
                     if (item.tukendiEtkin) "Tükendi"
                     else MenuOptions.priceLabel(item) + if (item.hasOptions) " · seçenekli" else "",
-                    style = MaterialTheme.typography.bodyMedium, color = if (item.tukendiEtkin) StatusRed else TextSecondary
+                    style = MaterialTheme.typography.bodyMedium, color = if (item.tukendiEtkin) StatusRedText else TextSecondary
                 )
                 if (note.isNotBlank()) Text("Not: $note", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             }
@@ -402,7 +409,7 @@ private fun RemoveUnavailableButton(count: Int, onClick: () -> Unit, modifier: M
         onClick = onClick,
         border = BorderStroke(1.dp, StatusRed),
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp).testTag("order_remove_unavailable")
-    ) { Text("Tükenenleri çıkar ($count)", color = StatusRed, style = MaterialTheme.typography.labelLarge) }
+    ) { Text("Tükenenleri çıkar ($count)", color = StatusRedText, style = MaterialTheme.typography.labelLarge) }
 }
 
 @Composable
@@ -449,7 +456,7 @@ private fun OrderSummary(
                     .semantics { if (bad) stateDescription = "Sipariş verilemez" }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(TicketLineText.title(l.adet.toLong(), l.ad, l.porsiyonAd) + if (bad) " — sipariş verilemez" else "",
-                            style = MaterialTheme.typography.bodyMedium, color = if (bad) StatusRed else TextPrimary)
+                            style = MaterialTheme.typography.bodyMedium, color = if (bad) StatusRedText else TextPrimary)
                         TicketLineText.extras(l.ekstralar.map { it.ad })?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, color = BrandGoldLight)
                         }
@@ -490,7 +497,7 @@ private fun OrderSummary(
             onClick = onClear,
             enabled = !sending,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(bottom = 8.dp).testTag("order_clear")
-        ) { Text("Sepeti temizle", color = StatusRed, style = MaterialTheme.typography.labelLarge) }
+        ) { Text("Sepeti temizle", color = StatusRedText, style = MaterialTheme.typography.labelLarge) }
     }
 }
 
@@ -568,6 +575,7 @@ fun StationMenuPanel(viewModel: AppViewModel, branchId: String, istasyon: String
             value = query,
             onValueChange = { query = it.take(40) },
             singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             placeholder = { Text("Ürün ara", style = MaterialTheme.typography.bodyLarge) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("station_menu_search")
         )
@@ -610,7 +618,7 @@ private fun MenuSoldOutRow(item: MenuItem, busy: Boolean, onToggle: (Boolean) ->
         }
         // WP'nin kendi tükendisi uygulamadan değiştirilemez: anahtar pasif, etiket açıklar.
         Text(if (item.wpTukendi) "WP'de tükendi" else "Tükendi", style = MaterialTheme.typography.labelMedium,
-            color = if (item.tukendiEtkin) StatusRed else TextSecondary,
+            color = if (item.tukendiEtkin) StatusRedText else TextSecondary,
             modifier = Modifier.padding(end = 8.dp).testTag("menu_soldout_label_${item.id}"))
         Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), Alignment.Center) {
             if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = BrandGold, strokeWidth = 2.dp)
@@ -636,7 +644,7 @@ private fun EmptyState(text: String) {
 @Composable
 private fun InlineError(text: String) {
     Text(
-        text, style = MaterialTheme.typography.bodyMedium, color = StatusRed,
+        text, style = MaterialTheme.typography.bodyMedium, color = StatusRedText,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("inline_error")
     )
 }

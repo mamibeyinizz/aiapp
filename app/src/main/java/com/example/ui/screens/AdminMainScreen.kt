@@ -131,7 +131,12 @@ fun AdminMainScreen(
                 .padding(paddingValues)
                 .background(DarkBg)
         ) {
-            if (branches.isEmpty()) {
+            val rosterLoaded by viewModel.rosterLoaded.collectAsStateWithLifecycle()
+            if (branches.isEmpty() && !rosterLoaded) {
+                Box(Modifier.fillMaxSize().testTag("branches_loading"), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = BrandGold)
+                }
+            } else if (branches.isEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.Center,
@@ -149,12 +154,19 @@ fun AdminMainScreen(
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodyLarge
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Sağ alttaki + düğmesiyle ilk şubeyi ekleyin.",
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(bottom = 88.dp), // son kart FAB'ın altında kalmasın
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(branches, key = { it.id }) { branch ->
@@ -194,7 +206,7 @@ fun AdminMainScreen(
                                         Text(
                                             text = branch.ad,
                                             color = TextPrimary,
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = MaterialTheme.typography.titleMedium,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -213,37 +225,21 @@ fun AdminMainScreen(
                                         ) {
                                             Text(
                                                 text = if (branch.aktif) "Aktif" else "Pasif",
-                                                color = if (branch.aktif) StatusGreen else TextSecondary,
+                                                color = if (branch.aktif) StatusGreenText else TextSecondary,
                                                 style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(3.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = "@${branch.slug}",
-                                            color = TextSecondary,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("•", color = TextSecondary.copy(alpha = 0.4f), style = MaterialTheme.typography.bodySmall)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (branch.locationCheckEnabled) "GPS Açık" else "GPS Kapalı",
-                                            color = if (branch.locationCheckEnabled) BrandGoldLight.copy(alpha = 0.9f) else TextSecondary.copy(alpha = 0.7f),
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("•", color = TextSecondary.copy(alpha = 0.4f), style = MaterialTheme.typography.bodySmall)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "$personnelCount Personel",
-                                            color = TextSecondary,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
+                                    // Tek metin: dar ekranda / 1.3x yazıda satır sarar, harf harf kırılmaz.
+                                    Text(
+                                        text = "@${branch.slug} · ${if (branch.locationCheckEnabled) "GPS açık" else "GPS kapalı"} · $personnelCount personel",
+                                        color = TextSecondary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.testTag("branch_meta_${branch.id}")
+                                    )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Icon(Icons.Default.ChevronRight, contentDescription = "Detay", tint = TextSecondary.copy(alpha = 0.6f))
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextSecondary)
                             }
                         }
                     }
@@ -514,7 +510,7 @@ fun ManualLocationDialog(
                     modifier = Modifier.fillMaxWidth().testTag("manual_radius_input")
                 )
                 if (errorText != null) {
-                    Text(errorText!!, color = StatusRed, style = MaterialTheme.typography.bodySmall)
+                    Text(errorText!!, color = StatusRedText, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -969,6 +965,8 @@ fun UserPasswordDialog(
                     onValueChange = { newPassword = it },
                     label = { Text("Yeni Şifre") },
                     singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+
                     visualTransformation = if (isNewPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { isNewPasswordVisible = !isNewPasswordVisible }) {
@@ -993,6 +991,8 @@ fun UserPasswordDialog(
                     onValueChange = { confirmPassword = it },
                     label = { Text("Yeni Şifre Tekrar") },
                     singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+
                     visualTransformation = if (isConfirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { isConfirmPasswordVisible = !isConfirmPasswordVisible }) {
@@ -1015,13 +1015,13 @@ fun UserPasswordDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = if (isMinLength) "✓ En az 6 karakter" else "• En az 6 karakter girilmeli",
-                        color = if (isMinLength) StatusGreen else TextSecondary,
+                        color = if (isMinLength) StatusGreenText else TextSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (confirmPassword.isNotEmpty()) {
                         Text(
                             text = if (isMatch) "✓ Şifreler uyuşuyor" else "✗ Şifreler uyuşmuyor",
-                            color = if (isMatch) StatusGreen else StatusRed,
+                            color = if (isMatch) StatusGreenText else StatusRedText,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }

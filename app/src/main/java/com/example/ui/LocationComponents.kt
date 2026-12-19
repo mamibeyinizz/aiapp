@@ -190,7 +190,7 @@ fun BranchLocationAddressCard(
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "GPS Doğrulandı",
-                            color = StatusGreen,
+                            color = StatusGreenText,
                             style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -309,7 +309,7 @@ fun BranchLocationAddressCard(
                                     clipboard.setPrimaryClip(ClipData.newPlainText("Şube Adresi", addressDetails.fullAddress))
                                     Toast.makeText(context, "Adres kopyalandı", Toast.LENGTH_SHORT).show()
                                 },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,

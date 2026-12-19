@@ -339,7 +339,7 @@ fun GarsonShiftDetailContent(
         }
     }
     val totalGrossStr = remember(totalGrossMs) {
-        if (totalGrossMs > 0) ShiftDateTimeUtils.formatTotalDuration(totalGrossMs) else "0 saniye"
+        ShiftDateTimeUtils.formatReportTotal(totalGrossMs)
     }
 
     val totalBreakMs = remember(filteredShifts) {
@@ -354,14 +354,14 @@ fun GarsonShiftDetailContent(
         }
     }
     val totalBreakStr = remember(totalBreakMs) {
-        if (totalBreakMs > 0) ShiftDateTimeUtils.formatTotalDuration(totalBreakMs) else "0 saniye"
+        ShiftDateTimeUtils.formatReportTotal(totalBreakMs)
     }
 
     val totalNetMs = remember(totalGrossMs, totalBreakMs) {
         (totalGrossMs - totalBreakMs).coerceAtLeast(0L)
     }
     val totalNetStr = remember(totalNetMs) {
-        if (totalNetMs > 0) ShiftDateTimeUtils.formatTotalDuration(totalNetMs) else "0 saniye"
+        ShiftDateTimeUtils.formatReportTotal(totalNetMs)
     }
 
     var showGarsonPasswordDialog by remember { mutableStateOf(false) }
@@ -593,7 +593,7 @@ fun GarsonShiftDetailContent(
                                 )
                                 Text(
                                     text = timesDisplay.cikisStr,
-                                    color = if (timesDisplay.issue == ShiftDateTimeUtils.ShiftIssue.NO_EXIT) StatusRed else if (timesDisplay.cikisStr == "Devam ediyor") StatusAmber else TextPrimary,
+                                    color = if (timesDisplay.issue == ShiftDateTimeUtils.ShiftIssue.NO_EXIT) StatusRedText else if (timesDisplay.cikisStr == "Devam ediyor") StatusAmber else TextPrimary,
                                     style = MaterialTheme.typography.labelMedium)
                             }
 
@@ -612,7 +612,7 @@ fun GarsonShiftDetailContent(
                                 )
                                 Text(
                                     text = timesDisplay.durationStr,
-                                    color = if (timesDisplay.issue != ShiftDateTimeUtils.ShiftIssue.NONE) StatusRed else if (timesDisplay.durationStr == "Devam ediyor") StatusAmber else BrandGoldLight,
+                                    color = if (timesDisplay.issue != ShiftDateTimeUtils.ShiftIssue.NONE) StatusRedText else if (timesDisplay.durationStr == "Devam ediyor") StatusAmber else BrandGoldLight,
                                     style = MaterialTheme.typography.labelMedium)
                             }
 
@@ -677,7 +677,7 @@ fun GarsonShiftDetailContent(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(text = "Toplam Çalışma Süresi (Brüt):", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                    Text(text = totalGrossStr, color = TextPrimary, style = MaterialTheme.typography.labelMedium)
+                    Text(text = totalGrossStr, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
@@ -685,7 +685,7 @@ fun GarsonShiftDetailContent(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(text = "Toplam Mola Süresi:", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                    Text(text = totalBreakStr, color = StatusAmber, style = MaterialTheme.typography.labelMedium)
+                    Text(text = totalBreakStr, color = StatusAmber, style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
@@ -693,7 +693,7 @@ fun GarsonShiftDetailContent(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(text = "Net Çalışma Süresi:", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
-                    Text(text = totalNetStr, color = BrandGoldLight, style = MaterialTheme.typography.labelMedium)
+                    Text(text = totalNetStr, color = BrandGoldLight, style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
