@@ -47,6 +47,12 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(remoteMessage)
         timber.log.Timber.tag("FCM").d("FCM mesajı alındı")
 
+        // F8: fiş bildirimleri (type=ticket_*). Bilinmeyen/başka tür → aşağıdaki mevcut duyuru yolu (geriye uyum).
+        if (com.example.utils.TicketPush.isTicketMessage(remoteMessage.data)) {
+            handleTicketMessage(remoteMessage.data)
+            return
+        }
+
         val rawRole = remoteMessage.data["senderRole"] ?: remoteMessage.data["source"] ?: ""
         val targetType = remoteMessage.data["targetType"] ?: ""
         val branchId = remoteMessage.data["branchId"] ?: ""
@@ -65,6 +71,60 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             ?: "Yeni bir operasyon duyurusu var."
 
         showAnnouncementNotification(title, message, remoteMessage.messageId)
+    }
+
+    private fun handleTicketMessage(data: Map<String, String>) {
+        val prefs = getSharedPreferences("qr_servis_prefs", Context.MODE_PRIVATE)
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        val session = if (uid == null) null else com.example.utils.TicketPush.Session(
+            uid = uid, role = prefs.getString("rol", "") ?: "", branchId = prefs.getString("branch_id", "") ?: ""
+        )
+        val decision = com.example.utils.TicketPush.decide(
+            data, session,
+            ordersEnabled = com.example.utils.FeatureFlags.ORDERS_ENABLED,
+            alertsEnabled = com.example.utils.SoundSettingsManager.isTicketAlertsEnabled(this),
+            suppressed = com.example.utils.AppForeground::suppresses,
+        )
+        when (decision) {
+            is com.example.utils.TicketPush.Decision.Show -> showTicketNotification(decision.spec)
+            is com.example.utils.TicketPush.Decision.Ignore -> timber.log.Timber.tag("FCM").d("Fiş bildirimi gösterilmedi: ${decision.reason}")
+            com.example.utils.TicketPush.Decision.NotTicket -> Unit
+        }
+    }
+
+    private fun showTicketNotification(spec: com.example.utils.TicketPush.Spec) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        createTicketChannels(nm)
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(com.example.utils.TicketPush.EXTRA_TARGET, spec.target)
+        }
+        val pi = PendingIntent.getActivity(
+            this, spec.tag.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = NotificationCompat.Builder(this, spec.channelId)
+            .setContentTitle(spec.title)
+            .setContentText(spec.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(spec.text))
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        // Etiket = ticketId: aynı fişin yeni/hazır bildirimleri kanal bazında tek satır.
+        nm.notify(spec.tag, spec.channelId.hashCode(), n)
+    }
+
+    /** "Yeni fiş" / "Hazır fiş": ayrı, yüksek önem, sesli (varsayılan ses; sonrası kullanıcının — Android kanal sesi). */
+    private fun createTicketChannels(nm: NotificationManager) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        nm.createNotificationChannel(NotificationChannel(
+            com.example.utils.TicketPush.CHANNEL_NEW, "Yeni fiş", NotificationManager.IMPORTANCE_HIGH
+        ).apply { description = "Mutfak/bar: istasyonunuza yeni fiş geldiğinde."; enableVibration(true) })
+        nm.createNotificationChannel(NotificationChannel(
+            com.example.utils.TicketPush.CHANNEL_READY, "Hazır fiş", NotificationManager.IMPORTANCE_HIGH
+        ).apply { description = "Garson/komi: fiş hazır olduğunda."; enableVibration(true) })
     }
 
     private fun showAnnouncementNotification(title: String, message: String, messageId: String?) {

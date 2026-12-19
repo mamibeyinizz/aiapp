@@ -469,7 +469,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
+    private var logoutJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Çıkış (F8 düzeltmesi): signOut'tan ÖNCE users/{uid}.fcmToken = "" ve FirebaseMessaging.deleteToken()
+     * (her biri ≤3 sn; başarısızsa log, çıkış sürer), sonra yerel tercihler (rol/şube dahil) silinir, sonra signOut.
+     * Çift dokunuş tek çıkış. Bu arada başka kullanıcı giriş yaptıysa onun oturumu kapatılmaz.
+     */
     fun logout() {
+        if (logoutJob?.isActive == true) return
         stopForegroundService()
         shiftListenerRegistration?.remove()
         shiftListenerRegistration = null
@@ -478,18 +486,40 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // Clear listeners
         clearAllListeners()
 
-        // Clear preferences
-        val prefs = context.getSharedPreferences("qr_servis_prefs", Context.MODE_PRIVATE)
-        prefs.edit { clear() }
-
-        _userRole.value = ""
-        _userBranchId.value = ""
-        _userAd.value = ""
-        _userKullaniciAdi.value = ""
-        _loginState.value = LoginState.Idle
-
-        auth.signOut()
+        val uid = auth.currentUser?.uid
+        logoutJob = viewModelScope.launch {
+            com.example.utils.LogoutSequence.run(object : com.example.utils.LogoutSequence.Steps {
+                override suspend fun clearRemoteToken() {
+                    if (uid != null) db.collection("users").document(uid).update("fcmToken", "").awaitTask()
+                }
+                override suspend fun deleteLocalToken() {
+                    com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken().awaitTask()
+                }
+                override fun clearLocalSession() {
+                    val prefs = context.getSharedPreferences("qr_servis_prefs", Context.MODE_PRIVATE)
+                    prefs.edit { clear() }
+                    _userRole.value = ""
+                    _userBranchId.value = ""
+                    _userAd.value = ""
+                    _userKullaniciAdi.value = ""
+                    _loginState.value = LoginState.Idle
+                    _pushTarget.value = null
+                }
+                override fun signOut() {
+                    if (uid == null || auth.currentUser?.uid == uid) auth.signOut()
+                }
+            }, log = { timber.log.Timber.tag("Logout").w(it) })
+        }
     }
+
+    // ===================== F8: bildirime dokununca hedef ekran =====================
+    private val _pushTarget = MutableStateFlow<String?>(null)
+    /** TicketPush.TARGET_* — ilgili rol ekranı tüketir ([consumePushTarget]). */
+    val pushTarget: StateFlow<String?> = _pushTarget
+    fun setPushTarget(target: String?) {
+        if (!target.isNullOrBlank() && target != com.example.utils.TicketPush.TARGET_HOME) _pushTarget.value = target
+    }
+    fun consumePushTarget() { _pushTarget.value = null }
 
     private fun startForegroundServiceIfNeeded() {
         val role = _userRole.value
@@ -2966,3 +2996,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
 }
+
+/** Firebase Task → askıya alan bekleme (kotlinx-coroutines-play-services bağımlılığı eklenmeden). */
+private suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitTask(): T =
+    kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        addOnCompleteListener { t ->
+            val e = t.exception
+            if (e != null) cont.resumeWith(Result.failure(e))
+            else if (t.isCanceled) cont.cancel()
+            else @Suppress("UNCHECKED_CAST") cont.resumeWith(Result.success(t.result as T))
+        }
+    }

@@ -1,4 +1,9 @@
-# Bildirimler: dataSync FGS → FCM geçiş planı (UYGULANMADI)
+# Bildirimler: dataSync FGS → FCM geçiş planı
+
+> **Durum (F8):** Fiş bildirimleri (yeni fiş / hazır fiş) **uygulandı** — gönderen Cloud Functions (aşağıda "F8"). Çağrı ve duyuru
+> bildirimlerinin WP'den gönderimi (bu belgenin geri kalanı) hâlâ **UYGULANMADI**. Bu belgedeki "Cloud Function'a gerek yok"
+> varsayımı F2'den beri geçersiz (Functions/Blaze var); çağrılar için WP planı yine de geçerli seçenek olarak duruyor.
+> Çıkışta token silme (Android madde 3) F8'de **uygulandı**.
 
 ## Sorun
 Android 15+ (targetSdk 35+) dataSync FGS 24 saatte toplam 6 saat çalışabiliyor. Restoran vardiyası bunu aşar.
@@ -74,7 +79,7 @@ Gerekçe:
    - type yok (Console kampanyası) → mevcut duyuru gösterimi (geriye uyum).
    - Bilinmeyen type → yok say (ileride eklenecek türler eski sürümde yanlış gösterilmesin).
 2. Kendi branchId'si ile mesajın `branchId`'si uyuşmuyorsa göstermez (hesap değişimi sonrası eski token koruması).
-3. **Çıkışta token silme (ONAYLANDI)**: `users/{uid}.fcmToken = ""` yaz, sonra `FirebaseMessaging.deleteToken()`, sonra signOut.
+3. **Çıkışta token silme (ONAYLANDI; F8'de UYGULANDI, herkes için, ≤3 sn/adım, başarısızsa çıkış sürer)**: `users/{uid}.fcmToken = ""` yaz, sonra `FirebaseMessaging.deleteToken()`, sonra signOut.
    Kural zaten `fcmToken` değişimine izin veriyor (`hasOnly(['fcmToken','passwordUpdatedAt'])`); emülatör testi eklenecek.
 4. FGS ve FCM aynı anda açıkken çift bildirim yok: notification id `callId.hashCode()` ikisinde aynı.
 5. FGS: FCM doğrulandıktan sonra kaldırılır veya "uygulama açıkken" moduna indirilir.
@@ -86,3 +91,75 @@ Gerekçe:
 
 ## Kapsam dışı
 qr-menu-suite tarafı ayrı oturum/branch'te yapılacak. Bu repoda yalnızca Android tarafı.
+
+
+---
+
+## F8 — Fiş bildirimleri (UYGULANDI; deploy YOK; `ORDERS_ENABLED` arkasında)
+
+Sorun: uygulama ön planda değilken mutfak/bar yeni fişi, garson/komi hazır fişi duymuyordu (F3.4 bilinen sınır).
+
+### Gönderim (functions, europe-west1, `functions/src/ticketPush.ts`)
+| Tetikleyici | Koşul | Alıcı |
+|---|---|---|
+| `onTicketCreated` (`tickets/{id}` oluşturuldu) | `durum == "yeni"`, istasyon `mutfak`/`bar` | `users where branchId == b && rol == istasyon`, `aktif != false`, `fcmToken` dolu |
+| `onTicketUpdated` | önceki ≠ `hazir` → sonraki `hazir`; **`teslim→hazir` (teslimi geri alma) HARİÇ** | `olusturanUid` (users belgesi var, aktif, rol garson/müdür/admin, aynı şube; **WP numaralı kimliklerin belgesi yok → gönderim yok**) + şubenin komileri |
+
+Müdüre yeni fiş bildirimi yok (panoyu izliyor). Aynı token birden çok kullanıcıdaysa tek mesaj.
+
+**Mesaj** (yüksek öncelikli DATA; `notification` bloğu YOK; TTL 10 dk; collapse yok):
+```json
+{ "token": "...", "android": { "priority": "high", "ttl": 600000 },
+  "data": { "type": "ticket_new|ticket_ready", "ticketId": "o1_mutfak", "branchId": "b1", "masaAd": "Bahçe 6",
+            "istasyon": "mutfak", "ozet": "2× Lahmacun (Duble), 1× Ayran +1", "hedef": "rol:mutfak|rol:komi|uid:<uid>" } }
+```
+`ozet` ≤100 karakter, en çok 3 kalem. Kalem notu ve müşteri notu YAZILMAZ (kişisel veri yok). `hedef` alıcı kontrolü içindir.
+
+**Geçersiz token:** `messaging/registration-token-not-registered` veya `messaging/invalid-registration-token` → o token'ı tutan her
+kullanıcının `fcmToken = ""` (transaction; yalnızca belge hâlâ aynı token'ı tutuyorsa — yarışta yeni token silinmez). Diğer hatalar
+(ör. `internal-error`) temizlemez. Gönderim hatası yakalanır/loglanır; fiş akışını bozmaz, tetikleyici yeniden denenmez.
+
+**Maliyet [tahmin]:** yeni fiş = 1 sorgu (okuma = o şubede o roldeki kullanıcı sayısı; boşsa 1). Hazır = 1 belge okuması + 1 sorgu
+(komi sayısı). `onTicketUpdated` her fiş güncellemesinde çalışır (hazırlanıyor/teslim/iptal…); hazır geçişi değilse okumadan döner
+(yalnızca çağrı ücreti). Fiş başına kabaca 4–8 okuma. `users (branchId, rol)` eşitlik sorgusu birleşik indeks gerektirmez
+(uygulamanın garson listesi aynı sorguyu bugün indekssiz kullanıyor); indeks eklenmedi.
+
+### Uygulama
+- `MyFirebaseMessagingService.onMessageReceived`: `type` `ticket_*` ise `TicketPush.decide`; değilse mevcut duyuru yolu (geriye uyum).
+  Bilinmeyen `ticket_*` türü yok sayılır.
+- **Gösterme koşulları (hepsi):** `ORDERS_ENABLED`; oturum açık; mesajın `branchId`'si = cihazdaki kullanıcının şubesi; `hedef`
+  eşleşir (`rol:X` → rol X; `uid:X` → uid X) — ortak tablette eski token koruması; "Sipariş fişi sesleri" anahtarı açık; ön plan
+  bastırması yok.
+- **Ön plan bastırması:** uygulama ön planda (MainActivity onStart..onStop) **VE** o tür için uygulama içi ses kaynağı etkin
+  (StationBoard → `ticket_new`; komi ekranı ve garson ana ekranı → `ticket_ready`). Ön planda ama başka ekrandaki kullanıcı
+  (ör. Ayarlar) bildirimi yine alır.
+- **Kanallar:** `orders_new` "Yeni fiş", `orders_ready` "Hazır fiş" — ayrı, `IMPORTANCE_HIGH`, varsayılan ses + titreşim. Kanal
+  sesi oluşturulduktan sonra kullanıcıya aittir; uygulamanın anahtarı yalnızca gösterimi kontrol eder.
+- **Dokununca:** `push_target` ek bilgisi → `station` / `komi` (personel ekranı sekme 0), `my_tickets` (garson: Siparişler →
+  Siparişlerim). Müdür → ana ekran (hedef yok).
+- **İzin:** mevcut giriş isteği + MainActivity banner'ı. İstasyon ve komi ekranında izin kapalıysa kalıcı kırmızı satır ("Ayarlar"
+  düğmesi). İkinci sistem istemi yok.
+- **Token:** girişte `getToken` → `users/{uid}.fcmToken`; `onNewToken` günceller (ikisi F8 öncesinden). **Çıkış (herkes için,
+  bayrak arkasında değil):** `fcmToken = ""` → `deleteToken()` (her biri ≤3 sn, hata/zaman aşımı loglanır, çıkış sürer) → yerel
+  tercihler (rol/şube dahil) → `signOut` (bu arada başka kullanıcı girdiyse onun oturumu kapatılmaz).
+
+### Kurallar
+`users/{uid}` kendi belgesinde `changedKeys().hasOnly(['fcmToken','passwordUpdatedAt'])` — gerçek kurallar ve taslakta mevcut; değişiklik
+yok. Testler: kendi token'ını yazar/boşaltır (garson, mutfak, bar, komi, pasif kullanıcı); başkasınınkini, `rol`/`branchId`/`aktif` ile
+birlikte yazamaz; oturumsuz yazamaz.
+
+### Çağrı bildirimleriyle çakışma
+Yok: çağrıları bugün FGS gösteriyor (FCM ile gönderim yok). Fiş bildirimlerinin etiketi `ticketId`, çağrılarınki `callId.hashCode()`
+kimliği — ayrı.
+
+### Yayın sırası
+1. Uygulama (bu sürüm). **Eski sürümler `type:ticket_*` mesajını "Müdür Duyurusu" olarak gösterir** (eski `onMessageReceived` her mesajı
+   duyuru sayar). Mutfak/bar/komi rolleri yalnız yeni sürümlerde; risk eski sürümdeki garsonun hazır mesajı.
+2. Functions deploy (`onTicketCreated`, `onTicketUpdated`).
+
+### Bilinen sınırlar
+- Kullanıcı başına TEK token: aynı hesap iki cihazda açıksa son giriş yapan cihaz alır.
+- Anahtarı kapalı kullanıcıya giden yüksek öncelikli mesajlar bildirim üretmez; Android ileride bu uygulamanın yüksek öncelikli
+  mesajlarını düşük önceliğe indirebilir [muhtemel].
+- Cihaz/OEM pil kısıtlamaları (uygulamayı "zorla durdur", agresif pil yöneticileri) data mesajını engelleyebilir; doğrulanamadı.
+- Cihazda doğrulanmadı: kilitli tablette ses, dokunma yönlendirmesi, kanal ayarları.

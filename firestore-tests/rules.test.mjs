@@ -221,3 +221,13 @@ test('config: aktif personel okur, yalnızca admin yazar', async () => {
   await assertFails(setDoc(c('g1'), { adminSiteUrl: 'https://kotu.example' }));
   await assertSucceeds(setDoc(c('admin'), { adminSiteUrl: 'https://yonetim.qrmenuofficial.com' }));
 });
+
+// F8: fcmToken — girişte yazım, onNewToken güncellemesi, çıkışta "" (gerçek kurallar ve taslak).
+test('F8 fcmToken: kişi kendi token\'ını yazar ve boşaltır; başkasınınkini yazamaz; rol ile birlikte yazamaz', async () => {
+  await assertSucceeds(updateDoc(doc(as('g1'), 'users', 'g1'), { fcmToken: 'tok-yeni' }));
+  await assertSucceeds(updateDoc(doc(as('g1'), 'users', 'g1'), { fcmToken: '' }));
+  await assertFails(updateDoc(doc(as('g1'), 'users', 'g2'), { fcmToken: 'x' }));
+  await assertFails(updateDoc(doc(as('g1'), 'users', 'g1'), { fcmToken: 'x', rol: 'mudur' }));
+  await assertFails(updateDoc(doc(as('g1'), 'users', 'g1'), { fcmToken: 'x', branchId: 'b2' }));
+  await assertFails(updateDoc(doc(env.unauthenticatedContext().firestore(), 'users', 'g1'), { fcmToken: '' }));
+});

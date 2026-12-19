@@ -210,6 +210,7 @@ fun KomiScreen(viewModel: AppViewModel, branchId: String, modifier: Modifier = M
 
     DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     BranchTicketsEffect(viewModel, branchId, detectReady = true)
+    RegisterInAppTicketSound(com.example.utils.TicketPush.TYPE_READY)
     LaunchedEffect(Unit) {
         viewModel.komiAlerts.collect { text -> SoundSettingsManager.playTicketAlert(context); alert = text }
     }
@@ -220,6 +221,7 @@ fun KomiScreen(viewModel: AppViewModel, branchId: String, modifier: Modifier = M
     val queue = remember(board.tickets) { KomiQueue.order(board.tickets) }
     Box(modifier.fillMaxSize().background(DarkBg)) {
         Column(Modifier.fillMaxSize()) {
+            PushPermissionStrip()
             banner?.let { ErrorStrip(it, "komi_banner") }
             alert?.let { InfoStrip(it, "komi_alert") }
             if (board.truncated) InfoStrip("Liste kısaldı: en eski fişler görünmeyebilir.", "komi_truncated")
