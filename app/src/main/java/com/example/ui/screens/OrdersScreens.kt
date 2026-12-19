@@ -51,6 +51,10 @@ import com.example.viewmodel.AppViewModel
 @Composable
 fun WaiterOrdersTab(viewModel: AppViewModel) {
     var section by rememberSaveable { mutableIntStateOf(0) }
+    val pushTarget by viewModel.pushTarget.collectAsStateWithLifecycle()
+    LaunchedEffect(pushTarget) {
+        if (pushTarget == com.example.utils.TicketPush.TARGET_MY_TICKETS) { section = 0; viewModel.consumePushTarget() }
+    }
     // Dinleyici WaiterMainScreen'de (ön plandayken, sekmeden bağımsız): hazır fişler her sekmede duyulur.
     Column(Modifier.fillMaxSize()) {
         FilterButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

@@ -2,7 +2,9 @@ import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { onCall, onRequest } from "firebase-functions/v2/https";
-import { onDocumentUpdated } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
+import { getMessaging } from "firebase-admin/messaging";
+import { onTicketCreatedCore, onTicketUpdatedCore, type PushMessenger } from "./ticketPush";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as logger from "firebase-functions/logger";
 import { tableBillCore, closeTableCore, cleanupOrdersCore, type TableBillInput, type CloseTableInput } from "./bill";
@@ -98,4 +100,15 @@ export const closeTable = onCall(OPTS, (request) =>
 export const cleanupOrders = onSchedule({ schedule: "every 60 minutes", region: "europe-west1", maxInstances: 1, timeoutSeconds: 120 }, async () => {
   const r = await cleanupOrdersCore(getFirestore(), Date.now());
   if (r.zamanAsimi || r.acikKaldi) logger.info("cleanupOrders", r);
+});
+
+/** F8: yeni fiş → istasyon rolüne FCM data mesajı. Hata fiş akışını bozmaz (yakalanır, loglanır). */
+const messenger = (): PushMessenger => getMessaging() as unknown as PushMessenger;
+export const onTicketCreated = onDocumentCreated({ document: "tickets/{ticketId}", region: "europe-west1", maxInstances: 5 }, async (event) => {
+  await onTicketCreatedCore(getFirestore(), messenger(), event.params.ticketId, event.data?.data());
+});
+
+/** F8: fiş X→hazir (teslim→hazir hariç) → oluşturan + komiler. */
+export const onTicketUpdated = onDocumentUpdated({ document: "tickets/{ticketId}", region: "europe-west1", maxInstances: 5 }, async (event) => {
+  await onTicketUpdatedCore(getFirestore(), messenger(), event.params.ticketId, event.data?.before.data(), event.data?.after.data());
 });

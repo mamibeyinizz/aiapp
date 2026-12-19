@@ -617,3 +617,13 @@ test('F7 orders: istemci kapandi/zaman_asimi/acikKaldi yazamaz (müdür/admin da
     await assertFails(setDoc(doc(as(uid), 'table_closes', 'close_y_1234'), { branchId: 'b1' }));
   }
 });
+
+// F8: sipariş rolleri (mutfak/bar/komi) de kendi fcmToken'ını yazar/boşaltır; pasif kullanıcı çıkışta boşaltabilir.
+test('F8 fcmToken: mutfak/komi kendi token\'ı; pasif kullanıcı boşaltır; başkasınınki ve aktif alanı hayır', async () => {
+  for (const uid of ['k1', 'bar1', 'komi1', 'pasif']) {
+    await assertSucceeds(updateDoc(doc(as(uid), 'users', uid), { fcmToken: `tok-${uid}` }));
+    await assertSucceeds(updateDoc(doc(as(uid), 'users', uid), { fcmToken: '' }));
+  }
+  await assertFails(updateDoc(doc(as('k1'), 'users', 'komi1'), { fcmToken: 'x' }));
+  await assertFails(updateDoc(doc(as('pasif'), 'users', 'pasif'), { fcmToken: '', aktif: true }));
+});

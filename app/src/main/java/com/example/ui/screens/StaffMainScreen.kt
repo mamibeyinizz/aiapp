@@ -42,6 +42,14 @@ fun StaffMainScreen(
     val role by viewModel.userRole.collectAsStateWithLifecycle()
     val branchId by viewModel.userBranchId.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // F8: fiş bildirimine dokunuldu → istasyon / komi ekranı (sekme 0).
+    val pushTarget by viewModel.pushTarget.collectAsStateWithLifecycle()
+    LaunchedEffect(pushTarget) {
+        if (pushTarget != null && com.example.utils.FeatureFlags.ORDERS_ENABLED) {
+            selectedTab = 0; showSettings = false; showAnnouncementsScreen = false
+        }
+        if (pushTarget != null) viewModel.consumePushTarget()
+    }
 
     if (showSettings) {
         BackHandler { showSettings = false }

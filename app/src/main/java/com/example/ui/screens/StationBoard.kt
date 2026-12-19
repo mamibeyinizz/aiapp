@@ -88,6 +88,8 @@ fun StationBoardScreen(viewModel: AppViewModel, branchId: String, istasyon: Stri
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
     // Hazır sorgusu 15 dk'da bir yeni sınırla yeniden kurulur.
     LaunchedEffect(branchId, istasyon) { while (true) { delay(HazirWindow.REQUERY_MS); viewModel.restartReady(branchId, istasyon) } }
+    // F8: bu ekran kompozisyondayken yeni fiş FCM bildirimi ön planda bastırılır (uygulama içi ses çalıyor).
+    RegisterInAppTicketSound(com.example.utils.TicketPush.TYPE_NEW)
     // Yeni fiş(ler): TEK ses + "N yeni fiş".
     LaunchedEffect(istasyon) {
         viewModel.stationAlerts.collect { (ist, n) ->
@@ -123,6 +125,7 @@ fun StationBoardScreen(viewModel: AppViewModel, branchId: String, istasyon: Stri
     Box(modifier.fillMaxSize().background(DarkBg)) {
         Column(Modifier.fillMaxSize()) {
             banner?.let { (text, isError) -> BannerStrip(text, isError) }
+            if (FeatureFlags.ORDERS_ENABLED) PushPermissionStrip()
             if (FeatureFlags.ORDERS_ENABLED) {
                 FilterButtonRow(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     FilterTabButton("Fişler", !showMenu, { showMenu = false }, "station_view_tickets")

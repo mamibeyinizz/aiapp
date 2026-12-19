@@ -81,6 +81,14 @@ fun WaiterMainScreen(
             onDispose { ownerLifecycle.lifecycle.removeObserver(observer); viewModel.stopMyTicketsListener() }
         }
         val alertContext = LocalContext.current
+        // F8: garson ekranı ön plandayken hazır fiş FCM bildirimi bastırılır (uygulama içi ses + snackbar var).
+        RegisterInAppTicketSound(com.example.utils.TicketPush.TYPE_READY)
+        // F8: "Hazır fiş" bildirimine dokunuldu → Siparişler sekmesi (Siparişlerim bölümünü WaiterOrdersTab açar).
+        val pushTarget by viewModel.pushTarget.collectAsStateWithLifecycle()
+        LaunchedEffect(pushTarget) {
+            if (pushTarget == com.example.utils.TicketPush.TARGET_MY_TICKETS) selectedTab = 1
+            else if (pushTarget != null) viewModel.consumePushTarget()
+        }
         LaunchedEffect(Unit) {
             viewModel.readyAlerts.collect { text ->
                 com.example.utils.SoundSettingsManager.playTicketAlert(alertContext)

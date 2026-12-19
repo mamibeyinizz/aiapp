@@ -43,8 +43,19 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: AppViewModel by viewModels()
 
+    override fun onStart() { super.onStart(); com.example.utils.AppForeground.onStart() }
+    override fun onStop() { com.example.utils.AppForeground.onStop(); super.onStop() }
+
+    /** F8: fiş bildirimine dokunuldu → hedef ekran (rol ekranı tüketir). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.setPushTarget(intent.getStringExtra(com.example.utils.TicketPush.EXTRA_TARGET))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) viewModel.setPushTarget(intent?.getStringExtra(com.example.utils.TicketPush.EXTRA_TARGET))
         // MapLibre artık yalnızca harita ekranı açılınca başlatılıyor (LocationComponents).
         // Uygulama her zaman koyu tema: sistem açık temadayken de durum ve navigasyon çubuğu simgeleri açık renk olsun.
         enableEdgeToEdge(
