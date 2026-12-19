@@ -199,7 +199,14 @@ export async function syncMenuCore(
   // Masa tam eşitlemesi (yalnızca `masalar` gönderildiyse). Silme yok: listede olmayan kaynak:"wp" masa aktif=false.
   // kaynak'ı olmayan (elle eklenmiş) masalara dokunulmaz.
   let masalarSonuc: Record<string, unknown> | undefined;
-  if (Array.isArray(payload.masalar)) {
+  // F6/F7 koruması: boş liste + şubede aktif WP masası + onay yok → masa eşitlemesi atlanır (ürünler işlenir).
+  let masalarAtlandi = false;
+  if (Array.isArray(payload.masalar) && payload.masalar.length === 0 && payload.masalarBosOnay !== true) {
+    const aktifWp = await db.collection("tables").where("branchId", "==", branchId).where("kaynak", "==", TABLE_SOURCE_WP)
+      .where("aktif", "==", true).limit(1).get();
+    if (!aktifWp.empty) { masalarAtlandi = true; masalarSonuc = { atlandi: "bos-liste-onaysiz" }; }
+  }
+  if (Array.isArray(payload.masalar) && !masalarAtlandi) {
     const parsed = parseTables(payload.masalar);
     const tc: SyncCounts = { eklenen: 0, guncellenen: 0, pasiflesen: 0, degismeyen: 0 };
     const tatlanan: Array<{ sira: number; slug: string; neden: string }> = [...parsed.atlanan];
@@ -251,7 +258,7 @@ export async function syncMenuCore(
     action: "Menü Senkronlandı",
     details: `eklenen: ${counts.eklenen}, güncellenen: ${counts.guncellenen}, pasifleşen: ${counts.pasiflesen}` +
       (atlanan.length ? `, atlanan: ${atlanan.length}` : "") +
-      (masalarSonuc ? `; masalar eklenen: ${masalarSonuc.eklenen}, güncellenen: ${masalarSonuc.guncellenen}, pasifleşen: ${masalarSonuc.pasiflesen}` : ""),
+      (masalarAtlandi ? "; masalar: boş liste onaysız, atlandı" : masalarSonuc ? `; masalar eklenen: ${masalarSonuc.eklenen}, güncellenen: ${masalarSonuc.guncellenen}, pasifleşen: ${masalarSonuc.pasiflesen}` : ""),
   }));
 
   return { status: 200, body: { ok: true, branchId, ...counts, atlanan, menuSurum: status.surum, ...(masalarSonuc ? { masalar: masalarSonuc } : {}) } };
@@ -268,14 +275,16 @@ export const menuRateKey = (uid: string) => `menu_${uid}`;
 
 export interface SetItemSoldOutInput { branchId?: unknown; itemId?: unknown; tukendi?: unknown }
 
-/** Müdür kendi şubesi, admin her şube. audit_logs'a YAZILMAZ (sık değişir). */
+/** Müdür kendi şubesi, admin her şube, mutfak/bar kendi şubesinde kendi istasyonu (F6). audit_logs'a YAZILMAZ (sık değişir). */
 export async function setItemSoldOutCore(
   deps: Deps, callerUid: string | undefined, data: SetItemSoldOutInput | undefined,
 ): Promise<{ success: true; itemId: string; tukendi: boolean }> {
   const { db } = deps;
   const nowMs = (deps.now ?? Date.now)();
   if (!callerUid) throw new HttpsError("unauthenticated", "Oturum bulunamadı. Lütfen tekrar giriş yapın.");
-  const actor = await loadActor(db, callerUid, ["admin", "mudur"], "Yönetici");
+  // F6: mutfak/bar yalnızca kendi istasyonunun ürünlerini (transaction içinde ürünün istasyonu denetlenir).
+  const actor = await loadActor(db, callerUid, ["admin", "mudur", "mutfak", "bar"], "Personel");
+  const stationRole = actor.role === "mutfak" || actor.role === "bar" ? actor.role : null;
   const reqBranch = str(data?.branchId);
   const branchId = actor.role === "admin" ? reqBranch : actor.branchId;
   if (actor.role !== "admin" && reqBranch && reqBranch !== actor.branchId) {
@@ -296,6 +305,9 @@ export async function setItemSoldOutCore(
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError("not-found", "Ürün bulunamadı.");
+    if (stationRole && snap.data()?.istasyon !== stationRole) {
+      throw new HttpsError("permission-denied", "Yalnızca kendi istasyonunuzun ürünlerini değiştirebilirsiniz.");
+    }
     const meta = await tx.get(metaRef);
     const ids = new Set<string>(meta.exists ? (meta.data()?.tukendiItemIds ?? []) : await soldOutIds(tx, menuCol));
     const before = ids.has(itemId);

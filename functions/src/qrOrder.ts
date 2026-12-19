@@ -228,6 +228,7 @@ export async function onCallUpdatedCore(
     });
     tx.update(orderRef, {
       durum: "acik", fisler: ticketIds(snap.id, kalemler), olusturanUid: uid, olusturanAd: ad, onaylandiAt: FieldValue.serverTimestamp(),
+      acikKaldi: false,
     });
     return "fis-olustu";
   });

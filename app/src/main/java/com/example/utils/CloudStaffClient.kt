@@ -106,6 +106,31 @@ class CloudStaffClient(
         else CloudUserCreate.Result.Error(CloudUserCreate.networkErrorMessage())
     }
 
+    /** F7: masanın hesabı (salt okuma; sunucu hesaplar). */
+    fun tableBill(idToken: String, branchId: String, tableId: String): BillApi.BillResult {
+        val r = post(BillApi.TABLE_BILL, idToken, mapOf("branchId" to branchId, "tableId" to tableId))
+            ?: return BillApi.BillResult.Error(BillApi.MSG_BILL_UNKNOWN)
+        return if (r is TransportResult.Response) BillApi.parseBill(r.code, r.body)
+        else BillApi.BillResult.Error(CloudUserCreate.networkErrorMessage())
+    }
+
+    /** F7: masayı kapatır. [closeId] ekran başına sabit: yeniden deneme/çift dokunuş aynı kapanışı döndürür. */
+    fun closeTable(
+        idToken: String, branchId: String, tableId: String, closeId: String, hesapOzeti: String,
+        odemeler: List<Map<String, Any>>, force: Boolean,
+    ): BillApi.CloseResult {
+        val r = post(
+            BillApi.CLOSE_TABLE, idToken,
+            mapOf("branchId" to branchId, "tableId" to tableId, "closeId" to closeId, "hesapOzeti" to hesapOzeti,
+                "odemeler" to odemeler, "force" to force),
+        ) ?: return BillApi.CloseResult.Error(BillApi.MSG_CLOSE_UNKNOWN)
+        return when (r) {
+            is TransportResult.Response -> BillApi.parseClose(r.code, r.body)
+            is TransportResult.ConnectFailure -> BillApi.CloseResult.Error(CloudUserCreate.networkErrorMessage())
+            is TransportResult.Failure -> BillApi.CloseResult.Uncertain(BillApi.MSG_CLOSE_UNCERTAIN)
+        }
+    }
+
     private fun call(
         function: String, idToken: String, fields: Map<String, String>, requireUid: Boolean,
     ): CloudUserCreate.Result {

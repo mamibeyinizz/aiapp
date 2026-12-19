@@ -87,13 +87,16 @@ test("syncMenu masalar: listeden çıkan wp masası aktif=false (silinmez), geri
   assert.equal((await tbl("b1__b").get()).data()!.aktif, true);
 });
 
-test("syncMenu masalar: alan yoksa masalara hiç dokunulmaz; [] gönderilirse wp masaları pasifleşir", async () => {
+test("syncMenu masalar: alan yoksa masalara hiç dokunulmaz; [] + masalarBosOnay:true gönderilirse wp masaları pasifleşir", async () => {
   await sync({ masalar: [{ slug: "a", ad: "A" }] });
   const r = await sync({});
   assert.equal(r.status, 200);
   assert.equal(r.body.masalar, undefined);
   assert.equal((await tbl("b1__a").get()).data()!.aktif, true);
-  const empty = await sync({ masalar: [] });
+  const guarded = await sync({ masalar: [] });
+  assert.deepEqual(guarded.body.masalar, { atlandi: "bos-liste-onaysiz" });
+  assert.equal((await tbl("b1__a").get()).data()!.aktif, true);
+  const empty = await sync({ masalar: [], masalarBosOnay: true });
   assert.equal(masalar(empty).pasiflesen, 1);
   assert.equal((await tbl("b1__a").get()).data()!.aktif, false);
 });

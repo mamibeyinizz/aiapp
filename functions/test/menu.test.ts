@@ -151,11 +151,13 @@ test("setItemSoldOut: müdür kendi şubesi, admin her şube; tukendi+tukendiAt+
   assert.equal((await db().collection("audit_logs").get()).size, auditBefore);
 });
 
-test("setItemSoldOut reddeder: garson/mutfak, başka şube, şubesiz müdür, olmayan ürün, hatalı tukendi", async () => {
-  await sync({ branchId: "b1", items: [item("1")] });
+test("setItemSoldOut reddeder: garson, mutfak başka istasyonun ürünü (F6), başka şube, şubesiz müdür, olmayan ürün, hatalı tukendi", async () => {
+  await sync({ branchId: "b1", items: [item("1"), item("b", { istasyon: "bar" })] });
   await sync({ branchId: "b2", items: [item("9")] });
   await rejects(setItemSoldOutCore(deps(), undefined, { itemId: "1", tukendi: true }), "unauthenticated");
-  for (const uid of ["g1", "k1"]) await rejects(setItemSoldOutCore(deps(), uid, { itemId: "1", tukendi: true }), "permission-denied");
+  await rejects(setItemSoldOutCore(deps(), "g1", { itemId: "1", tukendi: true }), "permission-denied");
+  // F6: mutfak yalnızca kendi istasyonunun ürününü; bar ürünü "b" reddedilir.
+  await rejects(setItemSoldOutCore(deps(), "k1", { itemId: "b", tukendi: true }), "permission-denied");
   await rejects(setItemSoldOutCore(deps(), "m1", { branchId: "b2", itemId: "9", tukendi: true }), "permission-denied");
   await rejects(setItemSoldOutCore(deps(), "m1", { itemId: "9", tukendi: true }), "not-found"); // b2 ürünü b1'de yok
   await rejects(setItemSoldOutCore(deps(), "mSubesiz", { itemId: "1", tukendi: true }), "failed-precondition");

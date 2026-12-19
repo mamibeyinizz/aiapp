@@ -232,6 +232,15 @@ export interface TicketSource {
   olusturanUid: string; olusturanAd: string; kaynak?: string; musteriNotu?: string;
 }
 
+/** Sipariş belgesindeki kalem: fiş kalemi + istasyon (iptal fişini düşmek için) + seçenek kimlikleri. */
+export const orderLine = (l: ResolvedLine): Record<string, unknown> => {
+  const k = toTicketLine(l);
+  k.istasyon = l.istasyon;
+  if (l.porsiyonId) k.porsiyonId = l.porsiyonId;
+  if (l.ekstralar?.length) k.ekstralar = l.ekstralar;
+  return k;
+};
+
 const toTicketLine = (l: ResolvedLine): Record<string, unknown> => {
   const k: Record<string, unknown> = { itemId: l.itemId, ad: l.ad, adet: l.adet, fiyatKurus: l.fiyatKurus };
   if (l.porsiyonAd) k.porsiyonAd = l.porsiyonAd;
@@ -327,6 +336,8 @@ export async function createOrderCore(
     tx.create(orderRef, {
       branchId, tableId, masaAd, kaynak: "garson", olusturanUid: callerUid, olusturanAd: actor.actorName,
       createdAt: FieldValue.serverTimestamp(), durum: "acik", araToplamKurus: total, fisler, istekOzeti: digest,
+      // F7: gün sonu/hesap için kalem anlık görüntüsü (QR'daki gibi); temizlik sorgusu için acikKaldi:false.
+      kalemler: resolved.map(orderLine), acikKaldi: false,
     });
     return { success: true, orderId, tekrar: false, fisler, araToplamKurus: total } as CreateOrderResult;
   });

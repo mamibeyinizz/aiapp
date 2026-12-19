@@ -357,3 +357,13 @@ object OrderApi {
         )
     }
 }
+
+/** F6: istasyon menüsü — yalnız kendi istasyonunun ürünleri, ada göre arama (Türkçe, harf duyarsız). */
+object MenuSearch {
+    private fun norm(s: String) = s.trim().lowercase(java.util.Locale.forLanguageTag("tr"))
+
+    fun filter(items: List<com.example.data.MenuItem>, istasyon: String?, query: String): List<com.example.data.MenuItem> {
+        val q = norm(query)
+        return items.filter { (istasyon == null || it.istasyon == istasyon) && (q.isEmpty() || norm(it.ad).contains(q) || norm(it.kategori).contains(q)) }
+    }
+}

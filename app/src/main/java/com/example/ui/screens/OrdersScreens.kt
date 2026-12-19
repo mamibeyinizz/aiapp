@@ -37,6 +37,7 @@ import com.example.data.Ticket
 import com.example.ui.theme.*
 import com.example.utils.Money
 import com.example.utils.OrderCart
+import com.example.utils.MenuSearch
 import com.example.utils.TableLabels
 import com.example.utils.QrTicket
 import com.example.utils.MenuOptions
@@ -537,6 +538,49 @@ fun MenuScreen(viewModel: AppViewModel, branchId: String, onBack: () -> Unit, mo
                             busyItem = item.id; error = null
                             viewModel.setItemSoldOut(branchId, item.id, value) { err -> busyItem = null; error = err }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * F6: istasyon "Menü" paneli (mutfak/bar): yalnız kendi istasyonunun ürünleri, arama, tükendi anahtarı.
+ * Sunucu da denetler (setItemSoldOut: mutfak/bar yalnız kendi istasyonu). WP'de tükendi → anahtar pasif.
+ */
+@Composable
+fun StationMenuPanel(viewModel: AppViewModel, branchId: String, istasyon: String, modifier: Modifier = Modifier) {
+    val menu by viewModel.menuState.collectAsStateWithLifecycle()
+    var busyItem by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(branchId) { viewModel.loadMenu(branchId) }
+    val all = if (menu.branchId == branchId) menu.items else emptyList()
+    val items = remember(all, istasyon, query) { MenuSearch.filter(all, istasyon, query) }
+
+    Column(modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it.take(40) },
+            singleLine = true,
+            placeholder = { Text("Ürün ara", style = MaterialTheme.typography.bodyLarge) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("station_menu_search")
+        )
+        error?.let { InlineError(it) }
+        menu.error?.takeIf { menu.branchId == branchId }?.let { InlineError(it) }
+        when {
+            menu.loading && all.isEmpty() -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(color = BrandGold) }
+            items.isEmpty() -> EmptyState(if (all.isEmpty()) MENU_EMPTY_MESSAGE else "Eşleşen ürün yok.")
+            else -> LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("station_menu_list")
+            ) {
+                items(items, key = { it.id }) { item ->
+                    MenuSoldOutRow(item, busy = busyItem == item.id) { value ->
+                        busyItem = item.id; error = null
+                        viewModel.setItemSoldOut(branchId, item.id, value) { err -> busyItem = null; error = err }
                     }
                 }
             }

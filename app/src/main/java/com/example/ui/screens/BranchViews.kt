@@ -52,21 +52,25 @@ import kotlinx.coroutines.launch
 
 /** Şube fişleri dinleyicisi: yalnızca bileşen kompozisyondayken VE ön plandayken (ON_START/ON_STOP); 15 dk'da pencere yenilenir. */
 @Composable
-private fun BranchTicketsEffect(viewModel: AppViewModel, branchId: String, detectReady: Boolean, withPendingQr: Boolean = false) {
+private fun BranchTicketsEffect(
+    viewModel: AppViewModel, branchId: String, detectReady: Boolean, withPendingQr: Boolean = false, withOpenOrders: Boolean = false
+) {
     val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner, branchId, detectReady, withPendingQr) {
+    DisposableEffect(owner, branchId, detectReady, withPendingQr, withOpenOrders) {
+        val close = { viewModel.closeBranchTickets(); viewModel.closePendingQr(); viewModel.closeOpenOrders() }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
                     viewModel.openBranchTickets(branchId, detectReady)
                     if (withPendingQr) viewModel.openPendingQr(branchId)
+                    if (withOpenOrders) viewModel.openOpenOrders(branchId)
                 }
-                Lifecycle.Event.ON_STOP -> { viewModel.closeBranchTickets(); viewModel.closePendingQr() }
+                Lifecycle.Event.ON_STOP -> close()
                 else -> Unit
             }
         }
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer); viewModel.closeBranchTickets(); viewModel.closePendingQr() }
+        onDispose { owner.lifecycle.removeObserver(observer); close() }
     }
     LaunchedEffect(branchId, detectReady, withPendingQr) {
         while (true) {
@@ -241,7 +245,8 @@ fun KomiScreen(viewModel: AppViewModel, branchId: String, modifier: Modifier = M
 
 /** Masa satırları (garson LazyColumn'u ve müdür panosu paylaşır). */
 fun LazyListScope.tableItems(
-    summaries: List<TableSummary>, expanded: Set<String>, onToggle: (String) -> Unit, now: Long, onDeliver: (Ticket) -> Unit
+    summaries: List<TableSummary>, expanded: Set<String>, onToggle: (String) -> Unit, now: Long, onDeliver: (Ticket) -> Unit,
+    onBill: ((TableSummary) -> Unit)? = null
 ) {
     items(summaries, key = { "table_${it.key}" }) { t ->
         val open = t.key in expanded
@@ -274,6 +279,17 @@ fun LazyListScope.tableItems(
                         style = MaterialTheme.typography.labelMedium, color = TextSecondary
                     )
                 }
+                if (t.acikKaldi) {
+                    Text("⚠ 24 saatten uzun açık sipariş", style = MaterialTheme.typography.labelMedium, color = StatusAmber,
+                        modifier = Modifier.testTag("table_forgotten_${t.key}"))
+                }
+                if (onBill != null && t.canBill) {
+                    OutlinedButton(
+                        onClick = { onBill(t) },
+                        border = BorderStroke(1.dp, BrandGold),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("table_bill_${t.key}")
+                    ) { Text("Hesap (${t.acikSiparis} sipariş)", style = MaterialTheme.typography.labelLarge, color = BrandGold) }
+                }
                 if (open) t.tickets.forEach { tk -> DeliverTicketCard(tk, now, onDeliver) }
             }
         }
@@ -288,10 +304,18 @@ fun TablesView(viewModel: AppViewModel, branchId: String, modifier: Modifier = M
     var banner by remember { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
     val now = rememberNow()
-    BranchTicketsEffect(viewModel, branchId, detectReady = false)
+    val ordersOn = com.example.utils.FeatureFlags.ORDERS_ENABLED
+    BranchTicketsEffect(viewModel, branchId, detectReady = false, withOpenOrders = ordersOn)
     LaunchedEffect(banner) { if (banner != null) { delay(6000); banner = null } }
     val deliver = rememberDeliver(viewModel, snackbar) { banner = it }
-    val summaries = remember(board.tickets, now / 5000) { TableSummaries.build(board.tickets, now) }
+    val summaries = remember(board.tickets, board.openOrders, now / 5000) { TableSummaries.build(board.tickets, now, board.openOrders) }
+    var billFor by remember { mutableStateOf<TableSummary?>(null) }
+    val scope = rememberCoroutineScope()
+
+    billFor?.let { t ->
+        BillScreen(viewModel, branchId, t.tableId, t.masaAd, onBack = { billFor = null }, onClosed = { msg -> billFor = null; banner = null; scope.launch { snackbar.showSnackbar(msg) } }, modifier = modifier)
+        return
+    }
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -300,13 +324,14 @@ fun TablesView(viewModel: AppViewModel, branchId: String, modifier: Modifier = M
             when {
                 !board.loaded -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = BrandGold) }
                 summaries.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.TopCenter) {
-                    Text("Açık fiş yok", style = MaterialTheme.typography.bodyLarge, color = TextSecondary, modifier = Modifier.testTag("tables_empty"))
+                    Text("Açık masa yok", style = MaterialTheme.typography.bodyLarge, color = TextSecondary, modifier = Modifier.testTag("tables_empty"))
                 }
                 else -> LazyColumn(
                     modifier = Modifier.testTag("tables_list"),
                     contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    tableItems(summaries, expanded, { k -> expanded = if (k in expanded) expanded - k else expanded + k }, now, deliver)
+                    tableItems(summaries, expanded, { k -> expanded = if (k in expanded) expanded - k else expanded + k }, now, deliver,
+                        onBill = if (ordersOn) ({ billFor = it }) else null)
                 }
             }
         }
@@ -325,13 +350,21 @@ fun ManagerBoardScreen(viewModel: AppViewModel, branchId: String, onBack: () -> 
     var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
     val now = rememberNow()
     BackHandler { onBack() }
-    BranchTicketsEffect(viewModel, branchId, detectReady = false, withPendingQr = true)
+    BranchTicketsEffect(viewModel, branchId, detectReady = false, withPendingQr = true, withOpenOrders = true)
     LaunchedEffect(banner) { if (banner != null) { delay(6000); banner = null } }
     val deliver = rememberDeliver(viewModel, snackbar) { banner = it }
 
     val counts = remember(board.tickets, now / 5000) { ManagerBoard.counts(board.tickets, now) }
     val overdue = remember(board.tickets, now / 5000) { ManagerBoard.overdue(board.tickets, now) }
-    val summaries = remember(board.tickets, now / 5000) { TableSummaries.build(board.tickets, now) }
+    val summaries = remember(board.tickets, board.openOrders, now / 5000) { TableSummaries.build(board.tickets, now, board.openOrders) }
+    val forgotten = remember(board.openOrders) { TableSummaries.forgotten(board.openOrders) }
+    var billFor by remember { mutableStateOf<TableSummary?>(null) }
+    val scope = rememberCoroutineScope()
+
+    billFor?.let { t ->
+        BillScreen(viewModel, branchId, t.tableId, t.masaAd, onBack = { billFor = null }, onClosed = { msg -> billFor = null; scope.launch { snackbar.showSnackbar(msg) } }, modifier = modifier)
+        return
+    }
 
     Scaffold(
         modifier = modifier.background(DarkBg),
@@ -390,11 +423,22 @@ fun ManagerBoardScreen(viewModel: AppViewModel, branchId: String, onBack: () -> 
                 } else {
                     items(board.pendingQr, key = { "qr_${it.id}" }) { o -> PendingQrCard(o, now) }
                 }
+                if (forgotten.isNotEmpty()) {
+                    item {
+                        val text = "Unutulmuş masalar (24 sa+): " + forgotten.joinToString { (ad, n) -> if (n > 1) "$ad ($n)" else ad }
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                            border = BorderStroke(2.dp, StatusAmber), shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("board_forgotten")
+                        ) { Text(text, style = MaterialTheme.typography.bodyLarge, color = StatusAmber, modifier = Modifier.padding(16.dp).semantics { contentDescription = text }) }
+                    }
+                }
                 item { Text("Masalar (${summaries.size})", style = MaterialTheme.typography.titleMedium, color = TextPrimary) }
                 if (summaries.isEmpty()) {
-                    item { Text("Açık fiş yok", style = MaterialTheme.typography.bodyLarge, color = TextSecondary) }
+                    item { Text("Açık masa yok", style = MaterialTheme.typography.bodyLarge, color = TextSecondary) }
                 } else {
-                    tableItems(summaries, expanded, { k -> expanded = if (k in expanded) expanded - k else expanded + k }, now, deliver)
+                    tableItems(summaries, expanded, { k -> expanded = if (k in expanded) expanded - k else expanded + k }, now, deliver,
+                        onBill = { billFor = it })
                 }
             }
         }
