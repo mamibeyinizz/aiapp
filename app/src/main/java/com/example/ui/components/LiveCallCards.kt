@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LongState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTag as semanticsTestTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.Call
 import com.example.ui.theme.*
@@ -75,12 +77,29 @@ fun LiveCallGroupCard(
         border = BorderStroke(1.dp, BorderColor),
         shape = RoundedCornerShape(16.dp)
     ) {
-        Text(
-            text = FormatUtils.formatMasaTitle(masaNo),
-            color = TextPrimary,
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)
-        )
+        // Toplu onay yalnızca sipariş DIŞI çağrılar için (sipariş onayı fiş üretir; tek tek bakılmalı).
+        // Her çağrı mevcut onay yoluyla ayrı yazılır; çift dokunma koruması onApprove'daki kümede.
+        val bulk = remember(calls) { LiveCalls.bulkApprovable(calls) }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = FormatUtils.formatMasaTitle(masaNo),
+                color = TextPrimary,
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.weight(1f)
+            )
+            if (bulk.size >= 2) {
+                TextButton(
+                    onClick = { bulk.forEach(onApprove) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = BrandGoldLight),
+                    modifier = Modifier.heightIn(min = ActionMinHeight).testTag("approve_all_$masaNo")
+                ) {
+                    Text("Tümünü onayla", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
         calls.forEach { call ->
             HorizontalDivider(color = BorderColor, thickness = 1.dp, modifier = Modifier.padding(top = 12.dp))
             PendingCallContent(
@@ -129,7 +148,7 @@ private fun PendingCallContent(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                 }
-                CallTypeLine(call)
+                CallTypeLine(call, emphasized = true)
             }
             Spacer(modifier = Modifier.width(8.dp))
             WaitBadge(createdAtMs = call.createdAt?.toDate()?.time, now = now)
@@ -162,10 +181,10 @@ private fun PendingCallContent(
                 }
             }
             // Birincil eylem: geniş Onayla.
+            // Altın dolgu: kartın tek birincil eylemi, yüzeyden net ayrışır (koyu yeşil metin ~7:1 kontrast).
             Button(
                 onClick = { onApprove(call) },
-                colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f)),
+                colors = ButtonDefaults.buttonColors(containerColor = BrandGold, contentColor = BrandDeepForest),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 modifier = Modifier
@@ -173,21 +192,28 @@ private fun PendingCallContent(
                     .heightIn(min = ActionMinHeight)
                     .testTag("approve_button_${call.id}")
             ) {
-                Text("Onayla", style = MaterialTheme.typography.labelLarge, color = BrandOffWhite)
+                Text("Onayla", style = MaterialTheme.typography.labelLarge, color = BrandDeepForest)
             }
         }
     }
 }
 
+/** [emphasized]: bekleyen çağrıda masanın ne istediği kartın ana bilgisidir (süre rozetinden baskın). */
 @Composable
-private fun CallTypeLine(call: Call) {
+private fun CallTypeLine(call: Call, emphasized: Boolean = false) {
     val count = if (call.tip == "siparis") LiveCalls.productCount(call) else 0L
     val text = if (call.tip == "siparis" && count > 0) "${LiveCalls.typeLabel(call.tip)} · $count ürün"
     else LiveCalls.typeLabel(call.tip)
+    val color = if (emphasized) TextPrimary else TextSecondary
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(typeIcon(call.tip), contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+        Icon(typeIcon(call.tip), contentDescription = null, tint = color, modifier = Modifier.size(if (emphasized) 20.dp else 16.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text(text = text, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = text,
+            color = color,
+            style = if (emphasized) MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+            else MaterialTheme.typography.bodyMedium
+        )
     }
 }
 
