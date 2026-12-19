@@ -181,14 +181,6 @@ fun ManagerAnnouncementsScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
                     }
                 },
-                actions = {
-                    IconButton(
-                        onClick = onSendNewAnnouncement,
-                        modifier = Modifier.testTag("manager_announcements_top_send_button")
-                    ) {
-                        Icon(Icons.Default.Campaign, contentDescription = "Duyuru Gönder", tint = BrandGoldLight)
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg)
             )
         },
@@ -373,7 +365,7 @@ fun ManagerAnnouncementsContent(
                             unread = false,
                             extraChip = targetDesc,
                             footerEnd = if (item.readUids.isEmpty()) "Henüz okunmadı" else "✓ ${item.readUids.size} personel okudu",
-                            footerEndColor = if (item.readUids.isEmpty()) TextSecondary else StatusGreen,
+                            footerEndColor = if (item.readUids.isEmpty()) TextSecondary else StatusGreenText,
                             modifier = Modifier.testTag("manager_sent_card_${item.id}")
                         )
                     }
@@ -382,6 +374,10 @@ fun ManagerAnnouncementsContent(
         }
     }
 }
+
+/** Duyuru uzunluk üst sınırları: bildirim gövdesi ve kart okunabilirliği için (sunucuda sınır yok). */
+internal const val ANNOUNCEMENT_TITLE_MAX = 80
+internal const val ANNOUNCEMENT_MESSAGE_MAX = 1000
 
 // --- ANNOUNCEMENT SEND DIALOG (Admin & Manager) ---
 @Composable
@@ -897,6 +893,8 @@ fun SendAnnouncementDialog(
                                                     .selectedChip(isAllSelected)
                                                     .clickable {
                                                         selectedBranchId = "all"
+                                                        selectedPersonnelUid = ""
+                                                        selectedPersonnelName = ""
                                                     },
                                                 color = if (isAllSelected) BrandGreenHover else DarkBg,
                                                 shape = RoundedCornerShape(8.dp),
@@ -930,10 +928,9 @@ fun SendAnnouncementDialog(
                                                     .selectedChip(isSelected)
                                                     .clickable {
                                                         selectedBranchId = b.id
-                                                        if (targetScope == "branch") {
-                                                            selectedPersonnelUid = ""
-                                                            selectedPersonnelName = ""
-                                                        }
+                                                        // Süzgeç değişince listede görünmeyen eski seçim sessizce kalmasın.
+                                                        selectedPersonnelUid = ""
+                                                        selectedPersonnelName = ""
                                                     }
                                                     .testTag("branch_chip_${b.id}"),
                                                 color = if (isSelected) BrandGreenHover else DarkBg,
@@ -1109,7 +1106,16 @@ fun SendAnnouncementDialog(
                                 style = MaterialTheme.typography.labelMedium)
                             OutlinedTextField(
                                 value = title,
-                                onValueChange = { title = it },
+                                onValueChange = { title = it.take(ANNOUNCEMENT_TITLE_MAX) },
+                                supportingText = {
+                                    Text(
+                                        text = "${title.length} / $ANNOUNCEMENT_TITLE_MAX",
+                                        color = TextSecondary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                },
                                 placeholder = {
                                     Text(
                                         "Örn: Akşam Servisi Hazırlığı ve Görev Dağılımı",
@@ -1151,7 +1157,7 @@ fun SendAnnouncementDialog(
                             }
                             OutlinedTextField(
                                 value = message,
-                                onValueChange = { message = it },
+                                onValueChange = { message = it.take(ANNOUNCEMENT_MESSAGE_MAX) },
                                 placeholder = {
                                     Text(
                                         "Personelin ekranında ve anlık bildiriminde görünecek duyuru metnini buraya rahatça yazabilirsiniz...",
@@ -1161,7 +1167,7 @@ fun SendAnnouncementDialog(
                                 },
                                 supportingText = {
                                     Text(
-                                        text = "${message.length} karakter",
+                                        text = "${message.length} / $ANNOUNCEMENT_MESSAGE_MAX",
                                         color = TextSecondary,
                                         style = MaterialTheme.typography.bodySmall,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.End,

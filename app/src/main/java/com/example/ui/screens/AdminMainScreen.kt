@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -464,7 +466,10 @@ fun ManualLocationDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 Text(
                     "Haritadan aldığınız koordinatları ve vardiya yarıçapını manuel olarak belirleyin.",
                     color = TextSecondary,
@@ -502,6 +507,8 @@ fun ManualLocationDialog(
                     label = { Text("Vardiya İzin Yarıçapı (Metre)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = radiusProblem(radiusText) != null,
+                    supportingText = radiusProblem(radiusText)?.let { msg -> { Text(msg) } },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = BrandGold,
                         focusedLabelColor = BrandGoldLight,
@@ -520,6 +527,7 @@ fun ManualLocationDialog(
                     val lat = latText.replace(',', '.').toDoubleOrNull()
                     val lng = lngText.replace(',', '.').toDoubleOrNull()
                     val radius = radiusText.toDoubleOrNull() ?: 150.0
+                    radiusProblem(radiusText)?.let { errorText = it; return@Button }
                     if (lat == null || lat < -90.0 || lat > 90.0) {
                         errorText = "Geçerli bir enlem değeri girin (-90 ile +90 arası)"
                         return@Button

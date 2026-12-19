@@ -189,7 +189,7 @@ fun BranchLocationAddressCard(
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "GPS Doğrulandı",
+                            text = "Konum Kayıtlı",
                             color = StatusGreenText,
                             style = MaterialTheme.typography.labelMedium)
                     }
@@ -238,7 +238,7 @@ fun BranchLocationAddressCard(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Adres bilgisi çözümleniyor (Reverse Geocoding)...",
+                        text = "Adres bilgisi alınıyor…",
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -417,6 +417,8 @@ fun MapLocationPickerDialog(
     var selectedLng by remember { mutableStateOf(initialLng ?: 28.9784) }
     var liveAddress by remember { mutableStateOf(AddressDetails(isLoading = true)) }
     var isLocatingCurrent by remember { mutableStateOf(false) }
+    // Şube için kayıtlı konum yoksa varsayılan nokta (İstanbul) yanlışlıkla kaydedilmesin: kullanıcı seçene kadar onay kapalı.
+    var pointChosen by remember { mutableStateOf(initialLat != null && initialLng != null) }
     var isMapReady by remember { mutableStateOf(false) }
     var mapLoadError by remember { mutableStateOf<String?>(null) }
 
@@ -515,6 +517,7 @@ fun MapLocationPickerDialog(
             applyMapStyle(map)
 
             map.addOnMapClickListener { point ->
+                pointChosen = true
                 selectedLat = point.latitude
                 selectedLng = point.longitude
                 if (markerRef != null) {
@@ -534,6 +537,7 @@ fun MapLocationPickerDialog(
     // Handler when real device GPS location is obtained
     fun onLocationObtainedFromGps(loc: android.location.Location) {
         isLocatingCurrent = false
+        pointChosen = true
         selectedLat = loc.latitude
         selectedLng = loc.longitude
         val target = LatLng(loc.latitude, loc.longitude)
@@ -597,7 +601,7 @@ fun MapLocationPickerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 imageVector = Icons.Default.Close,
@@ -605,15 +609,19 @@ fun MapLocationPickerDialog(
                                 tint = TextPrimary
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Haritadan Konum Seç",
                                 color = TextPrimary,
-                                style = MaterialTheme.typography.titleMedium)
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
                             Text(
                                 text = "Şube noktasını haritadan işaretleyin",
                                 color = TextSecondary,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -647,6 +655,7 @@ fun MapLocationPickerDialog(
                                 )
                             }
                         },
+                        enabled = !isLocatingCurrent,
                         modifier = Modifier
                             .size(48.dp)
                             .background(BrandGreenHover, CircleShape)
@@ -849,9 +858,13 @@ fun MapLocationPickerDialog(
                             text = "Koordinat: ${String.format(Locale.US, "%.5f, %.5f", selectedLat, selectedLng)}",
                             color = BrandGoldLight,
                             style = MaterialTheme.typography.labelMedium)
+                    }
+
+                    if (!pointChosen) {
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Asıl Kaynak",
-                            color = TextSecondary,
+                            text = "Henüz nokta seçilmedi: haritaya dokunun veya “Konumuma Git” düğmesini kullanın.",
+                            color = StatusAmber,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -884,6 +897,7 @@ fun MapLocationPickerDialog(
                                 }
                                 onConfirm(selectedLat, selectedLng, fullAddr)
                             },
+                            enabled = pointChosen,
                             modifier = Modifier.weight(1.5f).heightIn(min = 48.dp).testTag("confirm_map_location_button"),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = BrandGreenHover,

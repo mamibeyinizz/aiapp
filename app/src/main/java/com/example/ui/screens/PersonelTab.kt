@@ -71,12 +71,14 @@ fun PersonelListContent(
     val context = LocalContext.current
     val branchActiveShifts by viewModel.branchActiveShifts.collectAsStateWithLifecycle()
     var waiters by remember { mutableStateOf<List<User>>(emptyList()) }
+    var waitersLoaded by remember(branchId) { mutableStateOf(false) }
 
     DisposableEffect(branchId) {
         if (branchId.isNotEmpty()) {
             viewModel.startBranchActiveShiftsListener(branchId)
             val reg = viewModel.getWaitersForBranch(branchId) { loaded ->
                 waiters = loaded
+                waitersLoaded = true
             }
             onDispose {
                 reg.remove()
@@ -99,7 +101,11 @@ fun PersonelListContent(
             modifier = Modifier.padding(bottom = 12.dp)
         )
 
-        if (waiters.isEmpty()) {
+        if (!waitersLoaded && waiters.isEmpty() && branchId.isNotEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = BrandGold)
+            }
+        } else if (waiters.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -191,14 +197,14 @@ fun PersonelListContent(
                                         StatusGreen.copy(alpha = 0.15f),
                                         StatusGreen,
                                         "Vardiyada",
-                                        StatusGreen
+                                        StatusGreenText
                                     )
                                 }
                                 else -> {
                                     Quadruple(
                                         DarkBg,
                                         TextSecondary.copy(alpha = 0.3f),
-                                        "Çevrimdışı",
+                                        "Vardiyada değil",
                                         TextSecondary
                                     )
                                 }
@@ -212,7 +218,7 @@ fun PersonelListContent(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     // Emoji/⚫ Inter'de yok: durum noktası vektör daire (renk + metin birlikte).
-                                    Box(modifier = Modifier.size(8.dp).background(badgeIcon, CircleShape))
+                                    Box(modifier = Modifier.size(8.dp).background(badgeBorder.copy(alpha = 1f), CircleShape))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = badgeText,
@@ -542,7 +548,7 @@ fun GarsonShiftDetailContent(
                                 }
 
                                 val (badgeBg, badgeTextColor) = when {
-                                    timesDisplay.issue != ShiftDateTimeUtils.ShiftIssue.NONE -> Pair(StatusRed.copy(alpha = 0.15f), StatusRed)
+                                    timesDisplay.issue != ShiftDateTimeUtils.ShiftIssue.NONE -> Pair(StatusRed.copy(alpha = 0.15f), StatusRedText)
                                     timesDisplay.durationStr == "Devam ediyor" -> Pair(StatusAmber.copy(alpha = 0.15f), StatusAmber)
                                     else -> Pair(BrandGreenHover, BrandGoldLight)
                                 }
@@ -570,7 +576,7 @@ fun GarsonShiftDetailContent(
                                     text = "Giriş: ",
                                     color = TextSecondary,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.width(55.dp)
+                                    modifier = Modifier.widthIn(min = 55.dp)
                                 )
                                 Text(
                                     text = timesDisplay.girisStr,
@@ -589,7 +595,7 @@ fun GarsonShiftDetailContent(
                                     text = "Çıkış: ",
                                     color = TextSecondary,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.width(55.dp)
+                                    modifier = Modifier.widthIn(min = 55.dp)
                                 )
                                 Text(
                                     text = timesDisplay.cikisStr,
@@ -608,7 +614,7 @@ fun GarsonShiftDetailContent(
                                     text = "Toplam: ",
                                     color = TextSecondary,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.width(55.dp)
+                                    modifier = Modifier.widthIn(min = 55.dp)
                                 )
                                 Text(
                                     text = timesDisplay.durationStr,
@@ -672,6 +678,15 @@ fun GarsonShiftDetailContent(
                     color = BrandOffWhite,
                     style = MaterialTheme.typography.labelLarge)
                 Spacer(modifier = Modifier.height(8.dp))
+                val excludedShifts = filteredShifts.size - validShifts.size
+                if (excludedShifts > 0) {
+                    Text(
+                        text = "$excludedShifts kayıt (devam eden veya süresi hatalı) toplama dahil edilmedi.",
+                        color = StatusAmber,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(bottom = 6.dp).testTag("summary_excluded_note")
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween

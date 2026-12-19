@@ -68,4 +68,45 @@ class UxAuditGuardTest {
         }
         assertTrue("Şifre alanı gizli + klavye tipi ayarlı olmalı:\n" + v.joinToString("\n"), v.isEmpty())
     }
+
+    @Test fun `Switch etiketli toggleable satirinda veya contentDescription ile`() {
+        val v = ktFiles(root("ui")).flatMap { f ->
+            val lines = f.readLines()
+            lines.indices.filter { Regex("""(^|[^A-Za-z.])Switch\(""").containsMatchIn(lines[it]) && !lines[it].trim().startsWith("//") }.mapNotNull { i ->
+                val block = lines.subList(i, minOf(i + 10, lines.size)).joinToString("\n")
+                val ok = block.contains("onCheckedChange = null") || block.contains("contentDescription")
+                if (!ok) "${f.name}:${i + 1}" else null
+            }
+        }
+        assertTrue("Switch'in erişilebilir adı yok (toggleable satırı + onCheckedChange=null ya da contentDescription):\n" + v.joinToString("\n"), v.isEmpty())
+        val detail = File(root("ui"), "screens/BranchDetailScreen.kt").readLines()
+        val toggles = detail.indices.filter { detail[it].contains(".toggleable(") }
+        assertTrue("BranchDetailScreen'de 3 toggleable anahtar satırı bekleniyor (bulunan: ${toggles.size})", toggles.size >= 3)
+        toggles.forEach { i ->
+            val block = detail.subList(i, minOf(i + 14, detail.size)).joinToString("\n")
+            assertTrue("toggleable satırında Role.Switch + ad içeren contentDescription olmalı (satır ${i + 1})",
+                block.contains("Role.Switch") && block.contains("contentDescription = \"\${"))
+        }
+    }
+
+    @Test fun `menu ekraninda hata varken bos menu metni gosterilmez`() {
+        val src = File(root("ui"), "screens/OrdersScreens.kt").readText()
+        assertTrue("MenuScreen hata/yeniden dene ayrımı yok", src.contains("menuError") && src.contains("menu_retry"))
+        assertTrue("StationMenuPanel hata/yeniden dene ayrımı yok", src.contains("panelError") && src.contains("station_menu_retry"))
+    }
+
+    @Test fun `yaricap girdisi dogrulanir`() {
+        assertTrue(com.example.ui.radiusProblem("") != null)
+        assertTrue(com.example.ui.radiusProblem("0") != null)
+        assertTrue(com.example.ui.radiusProblem("19") != null)
+        assertTrue(com.example.ui.radiusProblem("20") == null)
+        assertTrue(com.example.ui.radiusProblem("150") == null)
+        assertTrue(com.example.ui.radiusProblem("5000") == null)
+        assertTrue(com.example.ui.radiusProblem("5001") != null)
+    }
+
+    @Test fun `haritada nokta secilmeden konum onaylanmaz`() {
+        val src = File(root("ui"), "LocationComponents.kt").readText()
+        assertTrue("pointChosen olmadan onay açık", src.contains("enabled = pointChosen"))
+    }
 }

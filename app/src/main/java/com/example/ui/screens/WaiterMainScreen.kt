@@ -957,6 +957,7 @@ fun WaiterProfileTab(
     val userKullaniciAdi by viewModel.userKullaniciAdi.collectAsStateWithLifecycle()
     val userRole by viewModel.userRole.collectAsStateWithLifecycle()
     val currentBranch by viewModel.currentBranch.collectAsStateWithLifecycle()
+    val profileActiveShift by viewModel.activeShift.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
     val currentUserId = remember { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: "" }
     val unreadAnnouncementsCount = remember(announcements, currentUserId) {
@@ -977,7 +978,11 @@ fun WaiterProfileTab(
                 Text("Çıkış Yap", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
             },
             text = {
-                Text("Oturumunuzu kapatmak istediğinize emin misiniz?", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (profileActiveShift != null) "Oturumunuzu kapatmak istediğinize emin misiniz? Vardiyanız açık; çıkış vardiyayı bitirmez. Önce Vardiyam sekmesinden bitirmeniz önerilir."
+                    else "Oturumunuzu kapatmak istediğinize emin misiniz?",
+                    color = TextSecondary, style = MaterialTheme.typography.bodyMedium
+                )
             },
             confirmButton = {
                 Button(
@@ -1067,11 +1072,13 @@ fun WaiterProfileTab(
 
                 Spacer(modifier = Modifier.width(14.dp))
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = userAd.ifEmpty { com.example.utils.Roles.label(userRole) },
                         color = TextPrimary,
-                        style = MaterialTheme.typography.titleMedium)
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(
                         text = "@$userKullaniciAdi",
                         color = TextSecondary,
@@ -1108,7 +1115,9 @@ fun WaiterProfileTab(
                                     Text(
                                         text = currentBranch?.ad ?: "",
                                         color = BrandOffWhite,
-                                        style = MaterialTheme.typography.bodySmall)
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
                             }
                         }
