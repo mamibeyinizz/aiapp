@@ -576,7 +576,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         knownCallStates.clear()
         _handledSeenAt.value = emptyMap()
         stopMyTicketsListener()
-        closeAllStations()
+        closeAllStations(); closeBranchTickets(); closePendingQr()
         _myTickets.value = emptyList()
         menuCache.clear()
         _menuState.value = MenuUiState()
@@ -1976,6 +1976,138 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             com.example.utils.StationAction.HAZIR -> com.example.utils.StationActions.hazirFields(ts, uid, ad)
         }
         db.collection("tickets").document(ticketId).update(fields)
+            .addOnFailureListener { e -> onFail(stationFailMessage(e)) }
+    }
+
+    // ===================== F4: şube geneli fişler (komi, masa görünümü, müdür panosu) =====================
+
+    data class BranchBoardState(
+        val tickets: List<Ticket> = emptyList(),
+        val loaded: Boolean = false,
+        /** Sorgu limitine ulaşıldı: eski fişler listede olmayabilir. */
+        val truncated: Boolean = false,
+        val pendingQr: List<com.example.utils.PendingQrOrder> = emptyList(),
+        val pendingQrLoaded: Boolean = false
+    )
+
+    private val _branchBoard = MutableStateFlow(BranchBoardState())
+    val branchBoard: StateFlow<BranchBoardState> = _branchBoard
+    private var branchTicketsListener: ListenerRegistration? = null
+    private var branchTicketsKey: String? = null
+    private var pendingQrListener: ListenerRegistration? = null
+    private var komiDetector: com.example.utils.ReadyTicketDetector? = null
+
+    /** Komi: yeni hazır fiş(ler) → UI tek ses + "N fiş hazır". */
+    private val _komiAlerts = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
+    val komiAlerts: kotlinx.coroutines.flow.Flow<String> = _komiAlerts.receiveAsFlow()
+
+    /**
+     * Şube geneli AKTİF fişler (yeni/hazirlaniyor/hazir), TEK dinleyici: createdAt >= şimdi−12 sa, en yeni önce, limit 200.
+     * `olusturanUid`'e bağlı DEĞİL: WP panelinden onaylanan QR fişleri (olusturanUid = WP numarası) dahil hepsi gelir.
+     * İdempotent; [closeBranchTickets] ile kapatılır (ekran ön planda değilken okuma yok). [detectReady]: komi sesi.
+     */
+    fun openBranchTickets(branchId: String, detectReady: Boolean = false) {
+        if (branchId.isBlank()) return
+        val key = "$branchId|$detectReady"
+        if (branchTicketsListener != null && branchTicketsKey == key) return
+        closeBranchTickets()
+        branchTicketsKey = key
+        val uid = auth.currentUser?.uid.orEmpty()
+        if (detectReady && uid.isNotBlank()) {
+            // Garsonun "kendi fişlerim" tabanıyla çakışmasın diye ayrı anahtar.
+            komiDetector = com.example.utils.ReadyTicketDetector(lastSeenStore, branchId, "komi_$uid")
+        }
+        val cutoff = com.google.firebase.Timestamp(java.util.Date(com.example.utils.BranchWindow.cutoffMs(System.currentTimeMillis())))
+        branchTicketsListener = db.collection("tickets")
+            .whereEqualTo("branchId", branchId)
+            .whereIn("durum", listOf(
+                com.example.utils.TicketStatus.YENI, com.example.utils.TicketStatus.HAZIRLANIYOR, com.example.utils.TicketStatus.HAZIR
+            ))
+            .whereGreaterThanOrEqualTo("createdAt", cutoff)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(com.example.utils.BranchWindow.TICKET_LIMIT.toLong())
+            .addSnapshotListener { snap, error ->
+                if (error != null) { reportListenerError("branchTickets", error, { closeBranchTickets(); openBranchTickets(branchId, detectReady) }); return@addSnapshotListener }
+                if (snap == null) return@addSnapshotListener
+                clearListenerError("branchTickets")
+                val list = snap.documents.map(::ticketFrom)
+                _branchBoard.value = _branchBoard.value.copy(
+                    tickets = list, loaded = true, truncated = list.size >= com.example.utils.BranchWindow.TICKET_LIMIT
+                )
+                val det = komiDetector
+                if (det != null) {
+                    val ready = det.onSnapshot(list.map {
+                        com.example.utils.SeenReady(it.masaAd, it.istasyon, it.durum, it.hazirAt?.toDate()?.time)
+                    })
+                    if (ready.isNotEmpty()) _komiAlerts.trySend(com.example.utils.ReadyTicketDetector.message(ready))
+                }
+            }
+    }
+
+    /** Pencere sınırını yenilemek için (15 dk'da bir, ön plana dönüşte) dinleyiciyi aynı ayarla yeniden kurar. */
+    fun restartBranchTickets(branchId: String) {
+        val key = branchTicketsKey ?: return
+        if (branchTicketsListener == null) return
+        val detect = key.substringAfter('|') == "true"
+        closeBranchTickets()
+        openBranchTickets(branchId, detect)
+    }
+
+    fun closeBranchTickets() {
+        branchTicketsListener?.remove(); branchTicketsListener = null
+        branchTicketsKey = null
+        komiDetector = null
+    }
+
+    /** Müdür panosu: onay bekleyen QR siparişleri (createdAt >= şimdi−12 sa, limit 50; indeks branchId, durum, createdAt). */
+    fun openPendingQr(branchId: String) {
+        if (branchId.isBlank() || pendingQrListener != null) return
+        val cutoff = com.google.firebase.Timestamp(java.util.Date(com.example.utils.BranchWindow.cutoffMs(System.currentTimeMillis())))
+        pendingQrListener = db.collection("orders")
+            .whereEqualTo("branchId", branchId)
+            .whereEqualTo("durum", "onay_bekliyor")
+            .whereGreaterThanOrEqualTo("createdAt", cutoff)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(com.example.utils.BranchWindow.PENDING_QR_LIMIT.toLong())
+            .addSnapshotListener { snap, error ->
+                if (error != null) { reportListenerError("pendingQr", error, { closePendingQr(); openPendingQr(branchId) }); return@addSnapshotListener }
+                if (snap == null) return@addSnapshotListener
+                clearListenerError("pendingQr")
+                val list = snap.documents.map { d ->
+                    @Suppress("UNCHECKED_CAST")
+                    val kalemler = d.get("kalemler") as? List<Map<String, Any?>> ?: emptyList()
+                    com.example.utils.PendingQrOrder(
+                        id = d.id,
+                        masaAd = d.getString("masaAd") ?: "",
+                        createdAtMs = d.getTimestamp("createdAt")?.toDate()?.time,
+                        kalemSayisi = kalemler.size,
+                        uyariliSayisi = kalemler.count { !(it["uyari"] as? String).isNullOrBlank() },
+                        musteriNotu = d.getString("musteriNotu") ?: ""
+                    )
+                }
+                _branchBoard.value = _branchBoard.value.copy(pendingQr = list, pendingQrLoaded = true)
+            }
+    }
+
+    fun closePendingQr() {
+        pendingQrListener?.remove(); pendingQrListener = null
+        _branchBoard.value = _branchBoard.value.copy(pendingQr = emptyList(), pendingQrLoaded = false)
+    }
+
+    /** hazir → teslim (komi/garson/müdür/admin). Reddedilirse yarış mesajı. */
+    fun deliverTicket(ticketId: String, onFail: (String) -> Unit) {
+        val uid = auth.currentUser?.uid ?: run { onFail(com.example.utils.CloudUserCreate.MSG_UNAUTHENTICATED); return }
+        val ad = com.example.utils.StationActions.actorName(_userAd.value, _userKullaniciAdi.value, _userRole.value)
+        db.collection("tickets").document(ticketId)
+            .update(com.example.utils.StationActions.teslimFields(com.google.firebase.firestore.FieldValue.serverTimestamp(), uid, ad))
+            .addOnFailureListener { e -> onFail(stationFailMessage(e)) }
+    }
+
+    /** Teslimi geri al: teslim → hazir (kural: teslim eden aynı uid, 60 sn). */
+    fun undoDeliver(ticketId: String, onFail: (String) -> Unit) {
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("tickets").document(ticketId)
+            .update(com.example.utils.StationActions.teslimGeriAlFields(com.google.firebase.firestore.FieldValue.serverTimestamp(), uid))
             .addOnFailureListener { e -> onFail(stationFailMessage(e)) }
     }
 

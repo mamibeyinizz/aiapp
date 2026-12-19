@@ -129,6 +129,8 @@ fun StaffMainScreen(
                 // F3: mutfak/bar istasyon ekranı (bayrak açıkken); komi F4'e kadar, bayrak kapalıyken herkes "Yakında".
                 0 -> if (com.example.utils.FeatureFlags.ORDERS_ENABLED && (role == Roles.MUTFAK || role == Roles.BAR) && branchId.isNotBlank())
                     StationBoardScreen(viewModel, branchId, role)
+                else if (com.example.utils.FeatureFlags.ORDERS_ENABLED && role == Roles.KOMI && branchId.isNotBlank())
+                    KomiScreen(viewModel, branchId)
                 else StaffComingSoon(role)
                 1 -> WaiterShiftTab(viewModel)
                 else -> WaiterProfileTab(

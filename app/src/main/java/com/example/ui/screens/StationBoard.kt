@@ -33,7 +33,7 @@ import com.example.utils.LiveCalls
 import com.example.utils.SoundSettingsManager
 import com.example.utils.StationAction
 import com.example.utils.StationActions
-import com.example.utils.StationUrgency
+import com.example.utils.TicketUrgency
 import com.example.utils.TicketStatus
 import com.example.utils.UrgencyLevel
 import com.example.viewmodel.AppViewModel
@@ -200,11 +200,13 @@ private fun TicketList(
 @Composable
 fun StationTicketCard(
     ticket: Ticket, istasyon: String, nowMs: Long, readOnly: Boolean,
-    onAction: (Ticket, StationAction) -> Unit
+    onAction: (Ticket, StationAction) -> Unit,
+    /** F4 panosu: salt okunur kartta da aciliyet rengi (hazır fiş için 5/10 dk teslim eşiği). */
+    showUrgency: Boolean = !readOnly
 ) {
     val created = ticket.createdAt?.toDate()?.time
     val waitMs = if (created != null) (nowMs - created).coerceAtLeast(0L) else 0L
-    val level = if (readOnly) UrgencyLevel.NORMAL else StationUrgency.level(istasyon, waitMs)
+    val level = if (!showUrgency) UrgencyLevel.NORMAL else TicketUrgency.level(ticket, nowMs)
     val borderColor = when (level) {
         UrgencyLevel.URGENT -> StatusRed
         UrgencyLevel.ATTENTION -> StatusAmber

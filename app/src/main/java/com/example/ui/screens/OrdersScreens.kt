@@ -48,9 +48,11 @@ fun WaiterOrdersTab(viewModel: AppViewModel) {
         FilterButtonRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             FilterTabButton("Siparişlerim", section == 0, { section = 0 }, "orders_section_mine")
             FilterTabButton("Yeni Sipariş", section == 1, { section = 1 }, "orders_section_new")
+            FilterTabButton("Masalar", section == 2, { section = 2 }, "orders_section_tables")
         }
         when (section) {
             0 -> MyTicketsList(viewModel)
+            2 -> TablesView(viewModel, viewModel.userBranchId.collectAsStateWithLifecycle().value, Modifier.weight(1f))
             else -> NewOrderFlow(viewModel, onSent = { section = 0 })
         }
     }
