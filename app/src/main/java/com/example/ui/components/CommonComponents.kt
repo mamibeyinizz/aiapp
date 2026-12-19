@@ -607,11 +607,7 @@ fun CustomDateRangePickerDialog(
                         onConfirm(finalStart, finalEnd)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BrandGreenHover,
-                    contentColor = BrandOffWhite
-                ),
-                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f)),
+                colors = dialogPrimaryButtonColors(),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text("Uygula", style = MaterialTheme.typography.titleMedium)
@@ -677,5 +673,59 @@ fun FilterTabButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/**
+ * Tüm onay pencerelerinin ORTAK birincil düğme renkleri (Oluştur, Kaydet, Uygula, Gönder…): dolu altın zemin, koyu orman yazı.
+ * Yıkıcı eylemler (Sil, Çıkış) bunu KULLANMAZ; kırmızı kalır. "Vazgeç" her yerde TextButton.
+ */
+@Composable
+fun dialogPrimaryButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+    containerColor = BrandGold,
+    contentColor = BrandDeepForest,
+    disabledContainerColor = BrandGold.copy(alpha = 0.35f),
+    disabledContentColor = BrandDeepForest.copy(alpha = 0.7f)
+)
+
+/**
+ * Ortak boş durum (garson + müdür ekranları): ikon + başlık + isteğe bağlı açıklama.
+ * Yatay 24dp boşluk ve ortalı metin: uzun açıklama ekran kenarına yapışmaz, satır sarar.
+ */
+@Composable
+fun EmptyStateMessage(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 24.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = TextSecondary.copy(alpha = 0.5f),
+                modifier = Modifier.size(56.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = title,
+                color = TextPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
+            )
+            if (description != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = description,
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
     }
 }

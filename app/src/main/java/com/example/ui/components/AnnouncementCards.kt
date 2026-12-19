@@ -175,26 +175,11 @@ private fun AnnouncementChip(
     }
 }
 
-/** Boş durum: ikon + başlık + tek satır açıklama. */
+/** Boş durum: ikon + başlık + tek satır açıklama (ortak [EmptyStateMessage]). */
 @Composable
 fun AnnouncementEmptyState(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     description: String,
     modifier: Modifier = Modifier,
-) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 24.dp)) {
-            androidx.compose.material3.Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = TextSecondary.copy(alpha = 0.35f),
-                modifier = Modifier.size(56.dp)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(text = title, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = description, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
+) = EmptyStateMessage(icon = icon, title = title, description = description, modifier = modifier)

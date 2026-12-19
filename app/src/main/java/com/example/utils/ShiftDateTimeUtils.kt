@@ -352,6 +352,26 @@ object ShiftDateTimeUtils {
         }
     }
 
+    /**
+     * Müdür > Personel listesi, "Vardiyada" rozetinin altındaki geçen süre ("2 sa 15 dk"; saniyesiz, [formatMinutesShort]).
+     * Başlangıç yok / ileride (cihaz saati geri) / 30 saatten uzun (hatalı kayıt) → null: süre gösterilmez, rozet yeter.
+     */
+    fun staffShiftElapsed(start: Timestamp?, nowMs: Long): String? {
+        val diff = nowMs - (start?.toDate()?.time ?: return null)
+        if (diff < 0 || diff > MAX_VALID_SHIFT_DURATION_MS) return null
+        return formatMinutesShort(diff)
+    }
+
+    /**
+     * Personel listesinde mola rozeti metni: "Molada · 5 dk"; mola başlangıcı okunamıyorsa yalnız "Molada".
+     * 24 saatten uzun mola hatalı sayılır (BREAK_TOO_LONG_MESSAGE ile aynı eşik) → "Molada".
+     */
+    fun staffBreakLabel(breakStart: Timestamp?, nowMs: Long): String {
+        val diff = nowMs - (breakStart?.toDate()?.time ?: return "Molada")
+        if (diff < 0 || diff > 24 * 3600 * 1000L) return "Molada"
+        return "Molada · ${formatMinutesShort(diff)}"
+    }
+
     /** Rapor toplamı (personel özeti): saniyesiz; 0 → "0 dk", 1 dk altı → "1 dk'dan kısa". */
     fun formatReportTotal(ms: Long): String = when {
         ms <= 0L -> "0 dk"

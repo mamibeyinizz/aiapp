@@ -127,18 +127,13 @@ fun CallHistoryTab(viewModel: AppViewModel) {
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        Column(modifier = Modifier.padding(bottom = 12.dp)) {
-            Text(
-                text = "Çağrı Geçmişi",
-                style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary
-            )
-            Text(
-                text = "Seçilen filtredeki tüm onaylanmış ve iptal edilmiş çağrılar saklanır",
-                color = TextSecondary,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
+        // Bölüm başlığı yok: üst çubuk zaten "Çağrı Geçmişi" yazıyor (tekrar etmesin).
+        Text(
+            text = "Onaylanan ve iptal edilen çağrılar",
+            color = TextSecondary,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
 
         // Date Filter Buttons
         FilterButtonRow(modifier = Modifier, spacing = 4.dp) {

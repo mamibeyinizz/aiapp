@@ -325,13 +325,12 @@ fun AdminMainScreen(
                         )
                     },
                     enabled = !isSubmittingBranch,
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
+                    colors = dialogPrimaryButtonColors()
                 ) {
                     if (isSubmittingBranch) {
                         CircularProgressIndicator(color = BrandGold, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
-                        Text("Oluştur", style = MaterialTheme.typography.titleMedium)
+                        Text("Oluştur", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             },
@@ -424,13 +423,12 @@ fun EditBranchDialog(
                     )
                 },
                 enabled = !isSaving,
-                colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f))
+                colors = dialogPrimaryButtonColors()
             ) {
                 if (isSaving) {
                     CircularProgressIndicator(color = BrandGold, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Kaydet", style = MaterialTheme.typography.titleMedium)
+                    Text("Kaydet", style = MaterialTheme.typography.labelLarge)
                 }
             }
         },
@@ -538,10 +536,9 @@ fun ManualLocationDialog(
                     }
                     onConfirm(lat, lng, radius)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
+                colors = dialogPrimaryButtonColors()
             ) {
-                Text("Kaydet", style = MaterialTheme.typography.titleMedium)
+                Text("Kaydet", style = MaterialTheme.typography.labelLarge)
             }
         },
         dismissButton = {
@@ -637,11 +634,10 @@ fun ConfirmRenewApiKeyDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)),
+                colors = dialogPrimaryButtonColors(),
                 modifier = Modifier.testTag("confirm_renew_api_key_btn")
             ) {
-                Text("Yenile", style = MaterialTheme.typography.titleMedium)
+                Text("Yenile", style = MaterialTheme.typography.labelLarge)
             }
         },
         dismissButton = {
@@ -664,7 +660,7 @@ fun EditUserDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DarkSurface,
-        title = { Text("Personel Bilgilerini Düzenle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+        title = { Text("Kullanıcıyı Düzenle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -680,53 +676,29 @@ fun EditUserDialog(
                     modifier = Modifier.fillMaxWidth().testTag("edit_user_name_input")
                 )
 
-                Text("Rol Seçimi:", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("Rol", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 if (user.rol in com.example.utils.Roles.STATION_ROLES) {
-                    // F1: yalnızca etiket. Mutfak/bar/komi rolü bu pencerede değiştirilmez; kayıt mevcut rolü korur.
+                    // F1: yalnızca etiket. Mutfak/bar/komi rolü bu pencerede değiştirilemez; kayıt mevcut rolü korur.
                     Text(
                         "Mevcut rol: ${com.example.utils.Roles.label(user.rol)}",
                         color = TextPrimary,
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { role = "mudur" },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (role == "mudur") BrandGreenHover else DarkSurfaceSecondary,
-                            contentColor = if (role == "mudur") BrandGoldLight else TextSecondary
-                        ),
-                        border = BorderStroke(1.dp, if (role == "mudur") BrandGold.copy(alpha = 0.6f) else BorderColor.copy(alpha = 0.3f)),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("Müdür", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Button(
-                        onClick = { role = "garson" },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (role == "garson") BrandGreenHover else DarkSurfaceSecondary,
-                            contentColor = if (role == "garson") BrandOffWhite else TextSecondary
-                        ),
-                        border = BorderStroke(1.dp, if (role == "garson") BrandGold.copy(alpha = 0.6f) else BorderColor.copy(alpha = 0.3f)),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("Garson", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
+                // Kullanıcı Ekle ile AYNI ortak seçici (eşit genişlikte segmentler).
+                RoleSelector(
+                    roles = listOf(com.example.utils.Roles.MUDUR, com.example.utils.Roles.GARSON),
+                    selected = role,
+                    onSelect = { role = it }
+                )
             }
         },
         confirmButton = {
             Button(
                 onClick = { onConfirm(name.trim(), role) },
-                colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f))
+                colors = dialogPrimaryButtonColors()
             ) {
-                Text("Kaydet", style = MaterialTheme.typography.titleMedium)
+                Text("Kaydet", style = MaterialTheme.typography.labelLarge)
             }
         },
         dismissButton = {
@@ -764,6 +736,12 @@ fun ConfirmDeleteUserDialog(
                     text = "Bu işlem kullanıcının hesabını ve sisteme erişimini tamamen sonlandırır. Geri alınamaz.",
                     color = TextSecondary,
                     style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "Kullanıcı girişi engellenir. Aynı kullanıcı adı tekrar kullanılamayabilir; geçici ayrılıklarda pasife alın.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("delete_user_note")
                 )
             }
         },
@@ -841,10 +819,9 @@ fun UserPasswordDialog(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f))
+                    colors = dialogPrimaryButtonColors()
                 ) {
-                    Text("Evet, Güncelle", style = MaterialTheme.typography.titleMedium)
+                    Text("Evet, Güncelle", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {
@@ -881,10 +858,9 @@ fun UserPasswordDialog(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
+                    colors = dialogPrimaryButtonColors()
                 ) {
-                    Text("Gönder", style = MaterialTheme.typography.titleMedium)
+                    Text("Gönder", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {
@@ -1054,14 +1030,13 @@ fun UserPasswordDialog(
                     }
                 },
                 enabled = isValid && !isSubmitting,
-                colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                border = BorderStroke(1.dp, if (isValid) BrandGold.copy(alpha = 0.6f) else BorderColor.copy(alpha = 0.3f)),
+                colors = dialogPrimaryButtonColors(),
                 modifier = Modifier.testTag("submit_change_password_btn")
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(color = BrandGold, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Şifreyi Güncelle", style = MaterialTheme.typography.titleMedium)
+                    Text("Şifreyi Güncelle", style = MaterialTheme.typography.labelLarge)
                 }
             }
         },

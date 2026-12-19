@@ -153,7 +153,7 @@ fun ManagerMainScreen(
                 title = {
                     Text(
                         text = when (selectedTab) {
-                            0 -> "Bildirimler"
+                            0 -> "Çağrılar"
                             1 -> "Çağrı Geçmişi"
                             2 -> "Garsonlar"
                             else -> "Personel"
@@ -180,7 +180,7 @@ fun ManagerMainScreen(
         },
         bottomBar = {
             val tabs = listOf(
-                Triple(0, "Bildirimler", Icons.Default.Notifications),
+                Triple(0, "Çağrılar", Icons.Default.Notifications),
                 Triple(1, "Geçmiş", Icons.Default.History),
                 Triple(2, "Garsonlar", Icons.Default.People),
                 Triple(3, "Personel", Icons.Default.Badge)
@@ -337,14 +337,14 @@ fun ManagerTopBarActions(
     onLogout: () -> Unit,
 ) {
     val context = LocalContext.current
-    IconButton(onClick = onAnnouncements, modifier = Modifier.testTag("manager_announcement_button")) {
-        AnnouncementsBellIcon(
-            unreadCount = unreadCount,
-            badgeColor = StatusAmber,
-            badgeContentColor = DarkBg,
-            badgeTag = "manager_announcements_badge"
-        )
-    }
+    AnnouncementsBellButton(
+        unreadCount = unreadCount,
+        onClick = onAnnouncements,
+        modifier = Modifier.testTag("manager_announcement_button"),
+        badgeColor = StatusAmber,
+        badgeContentColor = DarkBg,
+        badgeTag = "manager_announcements_badge"
+    )
     if (ordersEnabled) {
         IconButton(onClick = onBoard, modifier = Modifier.testTag("manager_board_button")) {
             Icon(Icons.Default.Dashboard, contentDescription = "Pano", tint = TextSecondary)

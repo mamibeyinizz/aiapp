@@ -548,12 +548,11 @@ fun SendAnnouncementDialog(
                             }
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)),
+                    colors = dialogPrimaryButtonColors(),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.testTag("confirm_send_announcement_button")
                 ) {
-                    Text("Onayla ve Gönder", style = MaterialTheme.typography.titleMedium)
+                    Text("Onayla ve Gönder", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {

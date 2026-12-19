@@ -140,7 +140,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
     val isShiftActive = activeShift != null
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Clear Button for Manager/Admin at top right
+        // Müdür/Admin: onaylananları gizle düğmesi (sağ üst)
         if (!isWaiter) {
             Row(
                 modifier = Modifier
@@ -149,17 +149,14 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "Canlı Bildirimler",
-                        color = TextPrimary,
-                        style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Aktif bekleyen ve son ${CallStatus.HANDLED_VISIBLE_SECONDS}sn onaylanan çağrılar",
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+                // Başlık yok: üst çubuk zaten "Çağrılar" yazıyor (tekrar etmesin); yalnız açıklama + gizle düğmesi.
+                Text(
+                    text = "Bekleyen ve son ${CallStatus.HANDLED_VISIBLE_SECONDS} saniyede onaylanan çağrılar",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp)
+                )
+                // Davranış değişmedi: yalnızca bu cihazda, o ana kadar onaylanan/iptal edilen çağrıları canlı listeden gizler.
                 Button(
                     onClick = { showClearDialog = true },
                     colors = ButtonDefaults.buttonColors(
@@ -169,16 +166,16 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                     border = BorderStroke(1.dp, BorderColor),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    modifier = Modifier.testTag("clear_approved_button")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("clear_approved_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.CleaningServices,
+                        imageVector = Icons.Default.VisibilityOff,
                         contentDescription = null,
                         tint = TextSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Temizle", style = MaterialTheme.typography.labelMedium)
+                    Text("Onaylananları gizle", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -370,31 +367,12 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 }
             }
         } else if (visibleCalls.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.NotificationsNone,
-                        contentDescription = null,
-                        tint = TextSecondary.copy(alpha = 0.5f),
-                        modifier = Modifier.size(64.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "Bekleyen çağrı yok",
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Masalardan gelen garson, hesap ve sipariş çağrıları anında burada belirir.",
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+            EmptyStateMessage(
+                icon = Icons.Default.NotificationsNone,
+                title = "Bekleyen çağrı yok",
+                description = "Masalardan gelen garson, hesap ve sipariş çağrıları anında burada belirir.",
+                modifier = Modifier.fillMaxWidth().weight(1f).testTag("calls_empty_state")
+            )
         } else {
             LazyColumn(
                 modifier = Modifier
@@ -542,26 +520,33 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             containerColor = DarkSurface,
-            title = { Text("Bildirimleri Temizle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
-            text = { Text("Onaylanmış bildirimler temizlensin mi?", color = TextSecondary) },
+            title = { Text("Onaylananları gizle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    "Onaylanan ve iptal edilen çağrılar bu listeden gizlensin mi? Çağrı Geçmişi'nde görünmeye devam eder.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
-                        ErrorUtils.safeUiAction(context, "Bildirimler temizlenemedi") {
+                        ErrorUtils.safeUiAction(context, "Çağrılar gizlenemedi") {
                             viewModel.clearApprovedNotifications()
                             showClearDialog = false
-                            Toast.makeText(context, "Onaylanmış bildirimler temizlendi.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Onaylanan çağrılar gizlendi.", Toast.LENGTH_SHORT).show()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
+                    colors = dialogPrimaryButtonColors(),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_clear_approved_button")
                 ) {
-                    Text("Temizle", style = MaterialTheme.typography.titleMedium)
+                    Text("Gizle", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text("Vazgeç", color = TextSecondary)
+                TextButton(onClick = { showClearDialog = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Vazgeç", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
                 }
             }
         )

@@ -56,7 +56,7 @@ class BottomNavFontScaleTest {
 
     private val waiter = listOf("Çağrılar" to Icons.Default.Notifications, "Geçmiş" to Icons.Default.History,
         "Vardiyam" to Icons.Default.AccessTime, "Profilim" to Icons.Default.Person)
-    private val manager = listOf("Bildirimler" to Icons.Default.Notifications, "Geçmiş" to Icons.Default.History,
+    private val manager = listOf("Çağrılar" to Icons.Default.Notifications, "Geçmiş" to Icons.Default.History,
         "Garsonlar" to Icons.Default.People, "Personel" to Icons.Default.Badge)
 
     private fun layout(node: SemanticsNode): TextLayoutResult {

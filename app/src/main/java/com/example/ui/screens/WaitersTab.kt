@@ -147,7 +147,7 @@ fun WaitersTab(viewModel: AppViewModel) {
                                         color = TextPrimary,
                                         style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        text = waiter.kullaniciAdi,
+                                        text = "@${waiter.kullaniciAdi}",
                                         color = TextSecondary,
                                         style = MaterialTheme.typography.bodyMedium
                                     )
@@ -245,7 +245,7 @@ fun WaitersTab(viewModel: AppViewModel) {
                     modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
                 ) {
                     if (creatableRoles.size > 1) {
-                        RolePicker(roles = creatableRoles, selected = waiterRol, onSelect = { waiterRol = it })
+                        RoleSelector(roles = creatableRoles, selected = waiterRol, onSelect = { waiterRol = it })
                     }
                     OutlinedTextField(
                         value = waiterAd,
@@ -265,13 +265,16 @@ fun WaitersTab(viewModel: AppViewModel) {
                         value = waiterUsername,
                         onValueChange = { waiterUsername = it.lowercase().trim() },
                         label = { Text("Kullanıcı Adı") },
+                        supportingText = { Text(com.example.utils.CredentialRules.USERNAME_HINT) },
                         singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None, keyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
 
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = TealPrimary,
                             focusedLabelColor = TealPrimary,
-                            unfocusedBorderColor = TextSecondary.copy(alpha = 0.5f)
+                            unfocusedBorderColor = TextSecondary.copy(alpha = 0.5f),
+                            focusedSupportingTextColor = TextSecondary,
+                            unfocusedSupportingTextColor = TextSecondary
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("dialog_waiter_username_input")
                     )
@@ -279,6 +282,7 @@ fun WaitersTab(viewModel: AppViewModel) {
                         value = waiterSifre,
                         onValueChange = { waiterSifre = it },
                         label = { Text("Şifre") },
+                        supportingText = { Text(com.example.utils.CredentialRules.PASSWORD_HINT) },
                         singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                         visualTransformation = if (waiterSifreVisible) androidx.compose.ui.text.input.VisualTransformation.None
@@ -296,7 +300,9 @@ fun WaitersTab(viewModel: AppViewModel) {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = TealPrimary,
                             focusedLabelColor = TealPrimary,
-                            unfocusedBorderColor = TextSecondary.copy(alpha = 0.5f)
+                            unfocusedBorderColor = TextSecondary.copy(alpha = 0.5f),
+                            focusedSupportingTextColor = TextSecondary,
+                            unfocusedSupportingTextColor = TextSecondary
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("dialog_waiter_password_input")
                     )
@@ -331,10 +337,10 @@ fun WaitersTab(viewModel: AppViewModel) {
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
+                    colors = dialogPrimaryButtonColors(),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Oluştur", style = MaterialTheme.typography.titleMedium)
+                    Text("Oluştur", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {
@@ -343,7 +349,7 @@ fun WaitersTab(viewModel: AppViewModel) {
                         showAddDialog = false
                     }
                 }) {
-                    Text("İptal", color = TextSecondary)
+                    Text("Vazgeç", color = TextSecondary)
                 }
             }
         )
