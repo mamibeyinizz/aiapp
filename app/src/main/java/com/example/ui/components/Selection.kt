@@ -12,6 +12,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -25,7 +27,7 @@ import com.example.ui.theme.BrandGoldLight
  */
 fun Modifier.selectedTab(selected: Boolean, color: Color = BrandGoldLight): Modifier =
     this
-        .semantics { this.selected = selected }
+        .semantics { this.selected = selected; this.role = Role.Tab }
         .drawWithContent {
             drawContent()
             if (selected) {
@@ -34,7 +36,12 @@ fun Modifier.selectedTab(selected: Boolean, color: Color = BrandGoldLight): Modi
             }
         }
 
-fun Modifier.selectedChip(selected: Boolean): Modifier = this.semantics { this.selected = selected }
+/**
+ * Seçili/seçili değil + rol: sekme benzeri satırlar [Role.Tab] ("Sekme, seçili"), çoklu seçenek satırları
+ * (rol seçici, gün çipi) [Role.RadioButton] verir; TalkBack "seçili"yi ve rolü duyurur.
+ */
+fun Modifier.selectedChip(selected: Boolean, role: Role = Role.Tab): Modifier =
+    this.semantics { this.selected = selected; this.role = role }
 
 /** Seçili çipte metnin önüne ✓ koyar; seçili değilse hiçbir şey çizmez. */
 @Composable

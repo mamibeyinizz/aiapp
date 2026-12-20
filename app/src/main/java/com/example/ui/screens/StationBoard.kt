@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.screenHeading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -330,7 +331,7 @@ fun StationPickerScreen(viewModel: AppViewModel, fixedBranchId: String, onBack: 
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("İstasyonlar", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                title = { Text("İstasyonlar", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(), color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("stations_back")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextPrimary)

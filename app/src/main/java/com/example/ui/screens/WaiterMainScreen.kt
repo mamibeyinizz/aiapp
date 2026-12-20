@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.ui.navIconDescription
+import com.example.ui.screenHeading
 import com.example.ui.NavLabel
 import com.example.ui.CappedNavFontScale
 import com.example.utils.CallStatus
@@ -175,7 +177,7 @@ fun WaiterMainScreen(
                             2 -> "Vardiyam"
                             else -> "Profilim"
                         },
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(),
                         color = TextPrimary
                     )
                 },
@@ -218,7 +220,7 @@ fun WaiterMainScreen(
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     // Okunmamış sayısı burada gösterilmez (yalnızca üst megafon + Profilim > Duyurular).
-                                    Icon(icon, contentDescription = label)
+                                    Icon(icon, contentDescription = navIconDescription(label, isSelected, labelsOnlySelected))
                                 }
                             },
                             label = { NavLabel(label, Modifier.testTag("waiter_nav_label_$index")) },
@@ -278,7 +280,7 @@ fun WaiterHistoryScreen(viewModel: AppViewModel, onBackClick: () -> Unit, modifi
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("İşlem Geçmişim", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                title = { Text("İşlem Geçmişim", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(), color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick, modifier = Modifier.testTag("history_back")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextPrimary)
@@ -549,7 +551,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
         AlertDialog(
             onDismissRequest = { showShortBreakConfirm = false },
             containerColor = DarkSurface,
-            title = { Text("Moladan Dön", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+            title = { Text("Moladan Dön", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
             text = {
                 Text(
                     text = "Mola 30 saniyeden kısa, yine de bitirilsin mi?",
@@ -585,7 +587,8 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                 Text(
                     text = "Vardiyayı Bitir",
                     color = TextPrimary,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.screenHeading()
                 )
             },
             text = {
@@ -945,7 +948,7 @@ fun WaiterProfileTab(
             onDismissRequest = { showLogoutConfirmDialog = false },
             containerColor = DarkSurface,
             title = {
-                Text("Çıkış Yap", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                Text("Çıkış Yap", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading())
             },
             text = {
                 Text(
@@ -986,7 +989,7 @@ fun WaiterProfileTab(
             onDismissRequest = { showAboutDialog = false },
             containerColor = DarkSurface,
             title = {
-                Text("Uygulama Hakkında", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                Text("Uygulama Hakkında", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading())
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

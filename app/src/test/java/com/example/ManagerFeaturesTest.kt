@@ -53,7 +53,7 @@ class ManagerFeaturesTest {
         assertEquals("TeamTab'da tam 1 zamanlayıcı döngüsü", 1, Regex("""while\s*\(\s*true\s*\)""").findAll(src).count())
         assertTrue(src.contains("delay(TEAM_TICK_MS)"))
         assertEquals(30_000L, com.example.ui.TEAM_TICK_MS)
-        val card = src.substring(src.indexOf("private fun TeamMemberCard("))
+        val card = src.substring(src.indexOf("fun TeamMemberCard("))
         assertFalse("satır/yaprak kendi ticker'ını açmamalı", card.contains("LaunchedEffect") || card.contains("delay("))
         assertFalse("sıralama saatten bağımsız", Regex("""remember\([^)]*now""").containsMatchIn(src))
         assertFalse("eski sekme dosyası kaldırıldı", File("src/main/java/com/example/ui/screens/WaitersTab.kt").exists())

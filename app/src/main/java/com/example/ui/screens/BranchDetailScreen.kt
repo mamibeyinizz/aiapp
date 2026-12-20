@@ -1,6 +1,7 @@
 package com.example.ui
 
 
+import com.example.ui.screenHeading
 import com.example.ui.SelectedCheck
 import com.example.ui.selectedChip
 import android.Manifest
@@ -49,6 +50,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
+import com.example.utils.ActiveToggle
+import com.example.ui.ActiveSwitchRow
+import com.example.ui.labeledSwitch
 import com.example.utils.LocationUtils
 import com.example.utils.ErrorUtils
 import com.example.utils.Roles
@@ -92,15 +96,13 @@ fun BranchDetailScreen(
             viewModel.updateUserActiveStatus(
                 uid = u.uid,
                 aktif = newStatus,
-                onSuccess = { Toast.makeText(context, if (newStatus) "Kullanıcı aktif yapıldı" else "Kullanıcı pasife alındı", Toast.LENGTH_SHORT).show() },
+                onSuccess = { Toast.makeText(context, ActiveToggle.userResultMessage(newStatus), Toast.LENGTH_SHORT).show() },
                 onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
             )
         }
-        if (newStatus) apply() else pendingConfirm = PendingConfirm(
-            "Kullanıcı pasife alınsın mı?",
-            "${u.ad.ifEmpty { u.kullaniciAdi }} artık giriş yapamaz ve çağrı almaz. İstediğiniz zaman tekrar aktif yapabilirsiniz.",
-            "Pasife al", "user_deactivate", apply
-        )
+        // Pasife alma onaylı, aktifleştirme onaysız (müdür ekranıyla aynı karar: ActiveToggle).
+        val c = ActiveToggle.userConfirmation(u.ad.ifEmpty { u.kullaniciAdi }, newStatus)
+        if (c == null) apply() else pendingConfirm = PendingConfirm(c.title, c.message, c.confirmLabel, "user_deactivate", apply)
     }
     var showSendAnnouncementDialog by remember { mutableStateOf(false) }
     var showEditBranchDialog by remember { mutableStateOf(false) }
@@ -161,7 +163,7 @@ fun BranchDetailScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(branch?.ad ?: "Şube Detayı", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
+                        Text(branch?.ad ?: "Şube Detayı", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(), color = TextPrimary)
                         // Alt satır ad ile aynıysa (Plus / plus) gizlenir.
                         com.example.utils.BranchLabels.subtitle(branch?.ad, branch?.slug)?.let {
                             Text(it, color = TextSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("branch_subtitle"))
@@ -329,6 +331,8 @@ fun BranchDetailScreen(
                                                         .fillMaxWidth()
                                                         .padding(14.dp)
                                                 ) {
+                                                    // Kullanıcı bilgisi TEK odak (ad, rol, kullanıcı adı); anahtar ve düğmeler ayrı odak.
+                                                    Column(modifier = Modifier.semantics(mergeDescendants = true) {}.testTag("user_info_${u.uid}")) {
                                                     // Top Row: Ad Soyad, Rol Rozeti (durum yalnızca alttaki anahtar + etiketinde)
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
@@ -372,6 +376,7 @@ fun BranchDetailScreen(
                                                         )
                                                     }
 
+                                                    }
                                                     Spacer(modifier = Modifier.height(10.dp))
                                                     HorizontalDivider(color = BorderColor.copy(alpha = 0.25f), thickness = 0.5.dp)
                                                     Spacer(modifier = Modifier.height(6.dp))
@@ -382,32 +387,15 @@ fun BranchDetailScreen(
                                                         horizontalArrangement = Arrangement.SpaceBetween,
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
-                                                        // Toggle Switch
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            modifier = Modifier
-                                                                .heightIn(min = 48.dp)
-                                                                .toggleable(value = u.aktif, role = Role.Switch, onValueChange = { setUserActive(u, it) })
-                                                                .semantics { contentDescription = "${u.ad.ifEmpty { u.kullaniciAdi }} hesabı aktif" }
-                                                                .testTag("user_active_switch_${u.uid}")
-                                                        ) {
-                                                            Switch(
-                                                                checked = u.aktif,
-                                                                onCheckedChange = null,
-                                                                colors = SwitchDefaults.colors(
-                                                                    checkedThumbColor = BrandOffWhite,
-                                                                    checkedTrackColor = StatusGreen,
-                                                                    uncheckedThumbColor = TextSecondary,
-                                                                    uncheckedTrackColor = DarkSurfaceSecondary
-                                                                ),
-                                                            )
-                                                            Spacer(modifier = Modifier.width(4.dp))
-                                                            Text(
-                                                                text = if (u.aktif) "Aktif" else "Pasif",
-                                                                color = TextSecondary,
-                                                                style = MaterialTheme.typography.bodySmall
-                                                            )
-                                                        }
+                                                        // Aktif/Pasif anahtarı (müdür Ekip sekmesiyle aynı bileşen)
+                                                        ActiveSwitchRow(
+                                                            name = u.ad.ifEmpty { u.kullaniciAdi },
+                                                            checked = u.aktif,
+                                                            onChange = { setUserActive(u, it) },
+                                                            tag = "user_active_switch_${u.uid}",
+                                                            textStyle = MaterialTheme.typography.bodySmall,
+                                                            gap = 4.dp
+                                                        )
 
                                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                                             // Password management for both Manager and Garson
@@ -1042,7 +1030,7 @@ fun BranchDetailScreen(
                                             ) {
                                                 Icon(
                                                     if (isApiKeyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                                    contentDescription = if (isApiKeyVisible) "Gizle" else "Göster",
+                                                    contentDescription = if (isApiKeyVisible) "API anahtarını gizle" else "API anahtarını göster",
                                                     tint = TextSecondary,
                                                     modifier = Modifier.size(18.dp)
                                                 )
@@ -1095,18 +1083,14 @@ fun BranchDetailScreen(
                                                     onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
                                                 )
                                             }
-                                            if (newStatus) apply() else pendingConfirm = PendingConfirm(
-                                                "Şube pasife alınsın mı?",
-                                                "${branch.ad} pasife alınınca personel çağrı alamaz ve işlemler durur. Tekrar aktif yapana kadar böyle kalır.",
-                                                "Pasife al", "branch_deactivate", apply
-                                            )
+                                            val c = ActiveToggle.branchConfirmation(branch.ad, newStatus)
+                                            if (c == null) apply() else pendingConfirm = PendingConfirm(c.title, c.message, c.confirmLabel, "branch_deactivate", apply)
                                         }
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 48.dp)
-                                                .toggleable(value = branch.aktif, role = Role.Switch, onValueChange = setBranchActive)
-                                                .semantics { contentDescription = "${branch.ad} şubesi aktif" }
+                                                .labeledSwitch("${branch.ad} şubesi aktif", branch.aktif, onChange = setBranchActive)
                                                 .testTag("branch_active_switch"),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
@@ -1258,7 +1242,7 @@ fun BranchDetailScreen(
                 }
             },
             containerColor = DarkSurface,
-            title = { Text("Kullanıcı Ekle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+            title = { Text("Kullanıcı Ekle", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1609,7 +1593,7 @@ fun SetBranchLocationDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = BrandGoldLight)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Şube Konumu & GPS Ayarı", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                Text("Şube Konumu & GPS Ayarı", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading())
             }
         },
         text = {

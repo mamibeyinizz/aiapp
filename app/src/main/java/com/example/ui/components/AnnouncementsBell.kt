@@ -31,6 +31,10 @@ import com.example.ui.theme.*
 /** Rozet metni: 9'dan büyük sayılar "9+" (rozet dar kalır, ikonla çakışmaz). */
 fun unreadBadgeText(count: Int): String = if (count > 9) "9+" else count.toString()
 
+/** TalkBack adı: rozet sayısı metin olarak duyulur ("Duyurular, 3 okunmamış"). */
+fun announcementsDescription(unreadCount: Int): String =
+    if (unreadCount > 0) "Duyurular, $unreadCount okunmamış" else "Duyurular"
+
 /**
  * Üst çubuktaki duyuru megafonu + okunmamış rozeti (M3 BadgedBox + Badge). Rozet 13dp sağa kaydırılır (BadgedBox varsayılanı ikona 12dp biner): sınırları ikonla KESİŞMEZ.
  * Okunmamış sayısı yalnızca burada ve Profilim > Duyurular satırında gösterilir.
@@ -43,11 +47,13 @@ fun AnnouncementsBellIcon(
     modifier: Modifier = Modifier,
     badgeColor: Color = BrandGold,
     badgeContentColor: Color = BrandDeepForest,
-    badgeTag: String = "announcements_badge"
+    badgeTag: String = "announcements_badge",
+    /** false: ad/birleştirme KAPSAYAN tıklanabilir öğeye bırakılır (iç içe birleşen iki düğüm oluşmaz). */
+    ownSemantics: Boolean = true
 ) {
-    val description = if (unreadCount > 0) "Duyurular, $unreadCount okunmamış" else "Duyurular"
+    val description = announcementsDescription(unreadCount)
     BadgedBox(
-        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = description },
+        modifier = if (ownSemantics) modifier.semantics(mergeDescendants = true) { contentDescription = description } else modifier,
         badge = {
             if (unreadCount > 0) {
                 Badge(
@@ -93,14 +99,17 @@ fun AnnouncementsBellButton(
                     indication = ripple(bounded = false, radius = 24.dp),
                     role = Role.Button,
                     onClick = onClick
-                ),
+                )
+                // Ad + rozet sayısı TIKLANABİLİR düğümün kendisinde: TalkBack tek odak, "Duyurular, 4 okunmamış, düğme"
+                .semantics(mergeDescendants = true) { contentDescription = announcementsDescription(unreadCount) },
             contentAlignment = Alignment.Center
         ) {
             AnnouncementsBellIcon(
                 unreadCount = unreadCount,
                 badgeColor = badgeColor,
                 badgeContentColor = badgeContentColor,
-                badgeTag = badgeTag
+                badgeTag = badgeTag,
+                ownSemantics = false
             )
         }
     }

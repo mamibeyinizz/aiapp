@@ -73,7 +73,7 @@ fun SettingsScreen(
                 title = {
                     Text(
                         text = "Bildirim ve Ses Ayarları",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(),
                         color = TextPrimary
                     )
                 },

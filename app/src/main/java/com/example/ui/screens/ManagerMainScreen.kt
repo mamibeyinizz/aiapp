@@ -1,6 +1,8 @@
 package com.example.ui
 
 
+import com.example.ui.navIconDescription
+import com.example.ui.screenHeading
 import com.example.ui.LogoutConfirmDialog
 import com.example.ui.NavLabel
 import com.example.ui.CappedNavFontScale
@@ -163,7 +165,7 @@ fun ManagerMainScreen(
                             1 -> "Çağrı Geçmişi"
                             else -> "Ekip"
                         },
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(),
                         color = TextPrimary
                     )
                 },
@@ -220,7 +222,7 @@ fun ManagerMainScreen(
                                     } else {
                                         Spacer(modifier = Modifier.height(2.dp))
                                     }
-                                    Icon(icon, contentDescription = label)
+                                    Icon(icon, contentDescription = navIconDescription(label, isSelected, labelsOnlySelected))
                                 }
                             },
                             label = { NavLabel(label, Modifier.testTag("manager_nav_label_$index")) },
@@ -255,7 +257,7 @@ fun ManagerMainScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
-                            .clickable { showAnnouncementsScreen = true }
+                            .clickable(onClickLabel = "Duyuruları aç", role = androidx.compose.ui.semantics.Role.Button) { showAnnouncementsScreen = true }
                             .testTag("manager_unread_announcement_banner"),
                         color = BrandSecondaryForest,
                         shape = RoundedCornerShape(10.dp),

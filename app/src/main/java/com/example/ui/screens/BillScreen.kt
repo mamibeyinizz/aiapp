@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.screenHeading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -80,7 +81,7 @@ fun BillScreen(
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("Hesap · $masaAd", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                title = { Text("Hesap · $masaAd", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(), color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = { if (!sending) onBack() }, modifier = Modifier.testTag("bill_back")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextPrimary)
@@ -137,7 +138,7 @@ fun BillScreen(
     confirm?.let { ws ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text("Yine de kapatılsın mı?", style = MaterialTheme.typography.titleMedium) },
+            title = { Text("Yine de kapatılsın mı?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ws.forEach { Text("• " + BillApi.warningText(it), style = MaterialTheme.typography.bodyLarge) }

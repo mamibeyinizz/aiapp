@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.screenHeading
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -96,7 +97,7 @@ fun StaffMainScreen(
                             1 -> "Vardiyam"
                             else -> "Profilim"
                         },
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(),
                         color = TextPrimary
                     )
                 },
