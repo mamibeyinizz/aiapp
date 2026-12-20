@@ -652,7 +652,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             radius = doc.getDouble("radius") ?: 150.0,
                             locationCheckEnabled = doc.getBoolean("locationCheckEnabled") ?: true,
                             aktif = doc.getBoolean("aktif") ?: true,
-                            createdAt = doc.getTimestamp("createdAt")
+                            createdAt = doc.getTimestamp("createdAt"),
+                            siteUrl = doc.getString("siteUrl"),
+                            sonEslesme = doc.getTimestamp("sonEslesme"),
+                            sonAnahtarYenileme = doc.getTimestamp("sonAnahtarYenileme"),
+                            siparisAkisi = doc.getString("siparisAkisi")
                         )
                     }
                     _branches.value = list
@@ -2186,6 +2190,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun closeOpenOrders() {
         openOrdersListener?.remove(); openOrdersListener = null
         _branchBoard.value = _branchBoard.value.copy(openOrders = emptyList(), openOrdersLoaded = false, openOrdersTruncated = false)
+    }
+
+    /** B2: eşleştirme kodu (callable, yalnız admin). Kod YALNIZ çağırana döner; ViewModel'de saklanmaz. Sonuç Main'de. */
+    fun createPairingCode(branchId: String, onResult: (com.example.utils.SitePairing.CodeResult) -> Unit) {
+        if (_userRole.value != "admin") { onResult(com.example.utils.SitePairing.CodeResult.Error(com.example.utils.CloudUserCreate.MSG_FORBIDDEN)); return }
+        withIdToken({ err -> onResult(com.example.utils.SitePairing.CodeResult.Error(err ?: com.example.utils.SitePairing.MSG_CODE_UNKNOWN)) }) { client, idToken ->
+            val r = client.createPairingCode(idToken, branchId)
+            withContext(Dispatchers.Main) { onResult(r) }
+        }
+    }
+
+    /** B2: site anahtarını yenile (callable, yalnız admin). hemen=false → 24 sa geçiş. Sonuç Main'de. */
+    fun rotateSiteKey(branchId: String, hemen: Boolean, onResult: (com.example.utils.SitePairing.RotateResult) -> Unit) {
+        if (_userRole.value != "admin") { onResult(com.example.utils.SitePairing.RotateResult.Error(com.example.utils.CloudUserCreate.MSG_FORBIDDEN)); return }
+        withIdToken({ err -> onResult(com.example.utils.SitePairing.RotateResult.Error(err ?: com.example.utils.SitePairing.MSG_ROTATE_UNKNOWN)) }) { client, idToken ->
+            val r = client.rotateSiteKey(idToken, branchId, hemen)
+            withContext(Dispatchers.Main) {
+                if (r is com.example.utils.SitePairing.RotateResult.Success) {
+                    logAuditEvent(branchId, "Site Anahtarı Yenilendi", if (hemen) "Hemen koparıldı" else "24 saat geçişli")
+                }
+                onResult(r)
+            }
+        }
+    }
+
+    /** B2: sipariş akışı (yalnız admin; kural yalnız "wp" | "uygulama" kabul eder). */
+    fun setSiparisAkisi(branchId: String, akis: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        if (_userRole.value != "admin") { onError("Bu ayarı değiştirme yetkiniz yok."); return }
+        if (akis != com.example.utils.SitePairing.AKIS_WP && akis != com.example.utils.SitePairing.AKIS_UYGULAMA) {
+            onError(com.example.utils.SitePairing.MSG_AKIS_FAILED); return
+        }
+        db.collection("branches").document(branchId).update("siparisAkisi", akis)
+            .addOnSuccessListener {
+                logAuditEvent(branchId, "Sipariş Akışı Değiştirildi", com.example.utils.SitePairing.akisLabel(akis))
+                onSuccess()
+            }
+            .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, com.example.utils.SitePairing.MSG_AKIS_FAILED)) }
     }
 
     /** F7: tableBill (callable). Sonuç Main'de. */

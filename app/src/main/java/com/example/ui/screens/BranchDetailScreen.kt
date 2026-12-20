@@ -1064,6 +1064,9 @@ fun BranchDetailScreen(
                                     }
                                 }
 
+                                // 3b. WEB SİTESİ (B2: eşleştirme, anahtar yenileme, sipariş akışı) — yalnız admin, bayrak arkasında
+                                if (com.example.utils.FeatureFlags.SITE_PAIRING_ENABLED && currentUserRole == "admin") SitePairingCard(viewModel, branch)
+
                                 // 4. ŞUBE DURUMU
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),

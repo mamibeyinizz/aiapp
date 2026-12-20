@@ -14,7 +14,12 @@ data class Branch(
     val locationCheckEnabled: Boolean = true,
     val aktif: Boolean = true,
     val createdAt: Timestamp? = null,
-    val address: String? = null
+    val address: String? = null,
+    // B2 (yalnız sunucu yazar): bağlı WP sitesi, son eşleşme, son anahtar yenileme. siparisAkisi: "wp" | "uygulama".
+    val siteUrl: String? = null,
+    val sonEslesme: Timestamp? = null,
+    val sonAnahtarYenileme: Timestamp? = null,
+    val siparisAkisi: String? = null
 )
 
 data class User(

@@ -212,13 +212,28 @@ service cloud.firestore {
     }
 
     // ───────── branches ─────────
+    // B2: site eşleştirme/anahtar dönemi alanları YALNIZ sunucunun (rotateSiteKey, pairSite; Admin SDK) — admin dahil
+    // istemci yazamaz. siparisAkisi yalnız admin ve yalnız 'wp' | 'uygulama' (silinemez).
+    function serverOnlyBranchKeys() {
+      return ['keyEpoch', 'keyEpochOncekiBitis', 'siteUrl', 'sonEslesme', 'sonAnahtarYenileme'];
+    }
+
+    function siparisAkisiValid() {
+      return request.resource.data.get('siparisAkisi', '') in ['wp', 'uygulama'];
+    }
+
     match /branches/{branchId} {
       allow read: if isAdmin() || (isAnyStaff() && branchId == myBranch());
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (
-        isManager() &&
-        branchId == myBranch() &&
-        changedKeys().hasOnly(['locationCheckEnabled', 'lat', 'lng', 'radius', 'address'])
+      allow create: if isAdmin() &&
+        !request.resource.data.keys().hasAny(serverOnlyBranchKeys()) &&
+        (!('siparisAkisi' in request.resource.data) || siparisAkisiValid());
+      allow delete: if isAdmin();
+      allow update: if !changedKeys().hasAny(serverOnlyBranchKeys()) && (
+        (isAdmin() && (!('siparisAkisi' in changedKeys()) || siparisAkisiValid())) || (
+          isManager() &&
+          branchId == myBranch() &&
+          changedKeys().hasOnly(['locationCheckEnabled', 'lat', 'lng', 'radius', 'address'])
+        )
       );
 
       // Menü (F1, KARAR 2/e): yalnızca sunucu (Admin SDK: WP senkronu / Cloud Functions) yazar.
@@ -227,6 +242,21 @@ service cloud.firestore {
         allow read: if isAdmin() || (isAnyStaff() && branchId == myBranch());
         allow write: if false;
       }
+    }
+
+    // B2: eşleştirme kodları (sha256 kimlikli), çağrı tekilleştirme kilitleri — yalnız sunucu. Admin dahil okuma/yazma YOK.
+    match /pairings/{pairingId} {
+      allow read, write: if false;
+    }
+
+    match /call_dedup/{lockId} {
+      allow read, write: if false;
+    }
+
+    // B2: site anahtarı olay kaydı (yenileme, kod, eşleştirme). Yalnız admin OKUR (Faz D: sahip kendi şubesi); yazan sunucu.
+    match /siteAnahtarOlaylari/{eventId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Oran sınırı sayaçları (createStaffUser): yalnızca Cloud Functions (Admin SDK) kullanır.

@@ -92,10 +92,13 @@ export interface SiteAuthInput {
   header: string | undefined;
   nowMs: number;
   /**
-   * "branch": şube belgesi okunur, keyEpoch uygulanır (qr uçları).
-   * "none": okuma YOK, yalnız epoch 0 (menü uçları; B1'de menuStatus'un "tek okuma" sözleşmesi korunur).
+   * "branch": şube belgesi her istekte okunur, keyEpoch uygulanır (qr/çağrı uçları).
+   * "cached": [epochCache] isabetinde OKUMA YOK; ıskada şube belgesi tek okuma (menü uçları, B2).
+   * "none": okuma YOK, yalnız epoch 0 (testler/eski davranış).
    */
-  epochMode: "branch" | "none";
+  epochMode: "branch" | "cached" | "none";
+  /** epochMode "cached" için zorunlu (bellek içi, örnek başına). */
+  epochCache?: SiteEpochCache;
   /** true: şube belgesi yoksa 401 (varlık sızdırmaz). false: yoksa epoch 0 (eski uçların 404 akışı korunur). */
   requireBranch?: boolean;
   /** İstemci IP'si + sınırlayıcı: verilirse şube OKUMASINDAN ÖNCE uygulanır. */
@@ -104,14 +107,52 @@ export interface SiteAuthInput {
 }
 
 export type SiteAuthResult =
-  | { ok: true; branch: DocumentSnapshot | null }
+  /**
+   * branch: bu istekte OKUNAN şube belgesi (önbellek isabetinde null). branchExists: şube var mı
+   * (okunmadıysa önbellekteki değer, en çok [EPOCH_CACHE_TTL_MS] eski; "none" kipinde bilinmez → undefined).
+   */
+  | { ok: true; branch: DocumentSnapshot | null; branchExists?: boolean }
   | { ok: false; res: SyncResponse };
+
+// ───────── Menü uçları: şube başına keyEpoch önbelleği (B2) ─────────
+
+/** Önbellek ömrü. Bilinen sınır: döndürmeden sonra eski dönem bu süre kadar (örnek başına) kabul edilebilir. */
+export const EPOCH_CACHE_TTL_MS = 60_000;
+/** İmza önbellekteki dönemlerle tutmazsa en erken bu kadar eski kayıt tazelenir (yeni anahtar ≤60 sn beklemesin). */
+export const EPOCH_REFRESH_MIN_MS = 10_000;
+
+interface EpochEntry { exists: boolean; keyEpoch: unknown; oncekiBitis: unknown; loadedAt: number }
+
+/**
+ * branchId → {var mı, keyEpoch, keyEpochOncekiBitis}. Kabul edilen dönemler kullanım anında `nowMs` ile hesaplanır
+ * (24 sa geçiş bitişi önbellekte "donmaz"). Yoksa da önbelleğe alınır (aynı olmayan şubeye tekrar okuma yapılmaz).
+ */
+export class SiteEpochCache {
+  private m = new Map<string, EpochEntry>();
+  constructor(public ttlMs = EPOCH_CACHE_TTL_MS, private maxKeys = 5000) {}
+  get(branchId: string, nowMs: number): EpochEntry | undefined {
+    const e = this.m.get(branchId);
+    if (!e || nowMs - e.loadedAt >= this.ttlMs || nowMs < e.loadedAt) return undefined;
+    return e;
+  }
+  put(branchId: string, snap: DocumentSnapshot, nowMs: number): EpochEntry {
+    if (this.m.size >= this.maxKeys) this.m.clear();
+    const d = snap.data();
+    const e: EpochEntry = { exists: snap.exists, keyEpoch: d?.keyEpoch, oncekiBitis: d?.keyEpochOncekiBitis, loadedAt: nowMs };
+    this.m.set(branchId, e);
+    return e;
+  }
+  size(): number { return this.m.size; }
+}
+
+const entryEpochs = (e: EpochEntry, nowMs: number) =>
+  e.exists ? acceptedEpochs({ keyEpoch: e.keyEpoch, keyEpochOncekiBitis: e.oncekiBitis }, nowMs) : [0];
 
 const deny = (status: number, hata: string): SiteAuthResult => ({ ok: false, res: { status, body: { ok: false, hata } } });
 
 /**
  * Sıra (maliyet sırası): ana sır var mı → başlık biçimi + ±5 dk (okumasız) → IP sınırı (okumasız)
- * → [epochMode=branch] şube belgesi TEK okuma → kabul edilen dönemlerin anahtarlarıyla sabit zamanlı karşılaştırma.
+ * → [epochMode=branch] şube belgesi TEK okuma / [cached] önbellek (ıskada tek okuma) → kabul edilen dönemlerin anahtarlarıyla sabit zamanlı karşılaştırma.
  * İmzasız/biçimsiz/eski istek Firestore okuması tetiklemez.
  */
 export async function verifySiteRequest(i: SiteAuthInput): Promise<SiteAuthResult> {
@@ -136,8 +177,44 @@ export async function verifySiteRequest(i: SiteAuthInput): Promise<SiteAuthResul
       }
       epochs = e;
     }
+  } else if (i.epochMode === "cached") {
+    return verifyCached(i, sig);
   }
   const keys = epochs.map((e) => deriveSiteKey(i.masterSecret, i.prefix, i.branchId, e));
   if (!macMatchesAny(keys, i.signed, sig)) return deny(401, "İmza geçersiz.");
-  return { ok: true, branch };
+  return { ok: true, branch, branchExists: i.epochMode === "branch" ? branch!.exists : undefined };
+}
+
+/**
+ * "cached": isabet → okuma yok. Iskada şube belgesi TEK okuma (snapshot sonuçta döner; çağıran yeniden okumaz).
+ * İsabette imza tutmazsa ve kayıt ≥[EPOCH_REFRESH_MIN_MS] eskiyse bir kez tazelenir (döndürme sonrası yeni anahtar
+ * ≤60 sn reddedilmesin); geçersiz imza seli şube+örnek başına en çok 10 sn'de bir okuma yapar.
+ */
+async function verifyCached(i: SiteAuthInput, sig: ParsedSignature): Promise<SiteAuthResult> {
+  const cache = i.epochCache;
+  if (!cache) throw new Error("epochMode cached: epochCache gerekli");
+  let branch: DocumentSnapshot | null = null;
+  let entry = cache.get(i.branchId, i.nowMs);
+  const load = async () => {
+    branch = await i.db.collection("branches").doc(i.branchId).get();
+    entry = cache.put(i.branchId, branch, i.nowMs);
+  };
+  if (!entry) await load();
+  const check = (): SiteAuthResult | "mismatch" => {
+    const e = entry!;
+    if (!e.exists && i.requireBranch) return "mismatch";
+    const epochs = entryEpochs(e, i.nowMs);
+    if (!epochs) {
+      logger.warn("siteAuth: geçersiz keyEpoch", { branchId: i.branchId });
+      return deny(500, "Şube anahtar dönemi geçersiz.");
+    }
+    const keys = epochs.map((x) => deriveSiteKey(i.masterSecret, i.prefix, i.branchId, x));
+    return macMatchesAny(keys, i.signed, sig) ? { ok: true, branch, branchExists: e.exists } : "mismatch";
+  };
+  let r = check();
+  if (r === "mismatch" && !branch && i.nowMs - entry!.loadedAt >= EPOCH_REFRESH_MIN_MS) {
+    await load();
+    r = check();
+  }
+  return r === "mismatch" ? deny(401, "İmza geçersiz.") : r;
 }

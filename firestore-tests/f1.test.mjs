@@ -749,3 +749,64 @@ test('F8 fcmToken: mutfak/komi kendi token\'ı; pasif kullanıcı boşaltır; ba
   await assertFails(updateDoc(doc(as('k1'), 'users', 'komi1'), { fcmToken: 'x' }));
   await assertFails(updateDoc(doc(as('pasif'), 'users', 'pasif'), { fcmToken: '', aktif: true }));
 });
+
+// ───────── Faz B2: site eşleştirme / anahtar dönemi ─────────
+test('B2 pairings, call_dedup: hiçbir rol (admin dahil) okuyamaz/yazamaz; siteAnahtarOlaylari yalnız admin okur, kimse yazamaz', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'pairings', 'h1'), { branchId: 'b1', used: false, expiresAt: T0, createdBy: 'admin', createdAt: T0 });
+    await setDoc(doc(db, 'call_dedup', 'b1__7__garson'), { callId: 'c1', createdAt: T0 });
+    await setDoc(doc(db, 'siteAnahtarOlaylari', 'e1'), { branchId: 'b1', olay: 'kod-olusturuldu', epoch: 0, yapanUid: 'admin', zaman: T0 });
+  });
+  for (const uid of ['admin', 'm1', 'g1', 'k1', 'bar1', 'komi1']) {
+    for (const [col, id] of [['pairings', 'h1'], ['call_dedup', 'b1__7__garson']]) {
+      await assertFails(getDoc(doc(as(uid), col, id)));
+      await assertFails(getDocs(collection(as(uid), col)));
+      await assertFails(setDoc(doc(as(uid), col, `yeni_${uid}`), { branchId: 'b1' }));
+      await assertFails(updateDoc(doc(as(uid), col, id), { used: true }));
+      await assertFails(deleteDoc(doc(as(uid), col, id)));
+    }
+    await assertFails(setDoc(doc(as(uid), 'siteAnahtarOlaylari', `e_${uid}`), { branchId: 'b1', olay: 'sahte' }));
+    await assertFails(updateDoc(doc(as(uid), 'siteAnahtarOlaylari', 'e1'), { olay: 'sahte' }));
+    await assertFails(deleteDoc(doc(as(uid), 'siteAnahtarOlaylari', 'e1')));
+  }
+  await assertSucceeds(getDoc(doc(as('admin'), 'siteAnahtarOlaylari', 'e1')));
+  await assertSucceeds(getDocs(collection(as('admin'), 'siteAnahtarOlaylari')));
+  for (const uid of ['m1', 'g1', 'k1', 'pasif']) await assertFails(getDoc(doc(as(uid), 'siteAnahtarOlaylari', 'e1')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'pairings', 'h1')));
+});
+
+test('B2 branches: keyEpoch/keyEpochOncekiBitis/siteUrl/sonEslesme/sonAnahtarYenileme istemciden yazılamaz (admin dahil; oluşturmada da)', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), 'branches', 'b1'), { keyEpoch: 1, siteUrl: 'https://a.example', sonEslesme: T0 });
+  });
+  const T1 = Timestamp.fromMillis(T0.toMillis() + 1000); // mevcut değerden FARKLI (aynı değer değişiklik sayılmaz)
+  const yasak = { keyEpoch: 2, keyEpochOncekiBitis: T1, siteUrl: 'https://kotu.example', sonEslesme: T1, sonAnahtarYenileme: T1 };
+  for (const [k, v] of Object.entries(yasak)) {
+    await assertFails(updateDoc(doc(as('admin'), 'branches', 'b1'), { [k]: v }));
+    await assertFails(updateDoc(doc(as('m1'), 'branches', 'b1'), { [k]: v }));
+    await assertFails(setDoc(doc(as('admin'), 'branches', `yeni_${k}`), { ad: 'Yeni', [k]: v }));
+  }
+  const { deleteField } = await import('firebase/firestore');
+  await assertFails(updateDoc(doc(as('admin'), 'branches', 'b1'), { keyEpoch: deleteField() }));
+  await assertFails(updateDoc(doc(as('admin'), 'branches', 'b1'), { siteUrl: deleteField() }));
+  // Korunan alanlar dururken diğer alanlar eskisi gibi
+  await assertSucceeds(updateDoc(doc(as('admin'), 'branches', 'b1'), { ad: 'Şube 1 yeni', aktif: false }));
+  await assertSucceeds(updateDoc(doc(as('m1'), 'branches', 'b1'), { radius: 200, locationCheckEnabled: false }));
+  await assertSucceeds(setDoc(doc(as('admin'), 'branches', 'b9'), { ad: 'Şube 9', slug: 'sube-9', aktif: true }));
+});
+
+test('B2 siparisAkisi: yalnız admin, yalnız wp|uygulama; müdür/garson hayır; geçersiz değer/silme hayır', async () => {
+  await assertSucceeds(updateDoc(doc(as('admin'), 'branches', 'b1'), { siparisAkisi: 'uygulama' }));
+  await assertSucceeds(updateDoc(doc(as('admin'), 'branches', 'b1'), { siparisAkisi: 'wp' }));
+  for (const v of ['UYGULAMA', '', 'baska', 1, true, null]) {
+    await assertFails(updateDoc(doc(as('admin'), 'branches', 'b1'), { siparisAkisi: v }));
+  }
+  const { deleteField } = await import('firebase/firestore');
+  await assertFails(updateDoc(doc(as('admin'), 'branches', 'b1'), { siparisAkisi: deleteField() }));
+  await assertFails(updateDoc(doc(as('m1'), 'branches', 'b1'), { siparisAkisi: 'uygulama' }));
+  await assertFails(updateDoc(doc(as('g1'), 'branches', 'b1'), { siparisAkisi: 'uygulama' }));
+  await assertFails(updateDoc(doc(as('pasif'), 'branches', 'b1'), { siparisAkisi: 'uygulama' }));
+  await assertSucceeds(setDoc(doc(as('admin'), 'branches', 'b8'), { ad: 'Şube 8', siparisAkisi: 'wp' }));
+  await assertFails(setDoc(doc(as('admin'), 'branches', 'b7'), { ad: 'Şube 7', siparisAkisi: 'x' }));
+});
