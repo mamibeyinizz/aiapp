@@ -12,6 +12,9 @@ import { defineSecret } from "firebase-functions/params";
 import { createStaffUserCore, type CreateStaffUserInput } from "./staffUser";
 import { createOrderCore, type CreateOrderInput } from "./order";
 import { syncMenuCore, setItemSoldOutCore, menuStatusCore, SIGNATURE_HEADER, type SetItemSoldOutInput } from "./menu";
+import {
+  callStatusCore, createCallCore, CALL_STATUS_BRANCH_LIMITER, CREATE_CALL_BRANCH_LIMITER, SITE_IP_LIMITER,
+} from "./siteCalls";
 import { createQrOrderCore, onCallUpdatedCore } from "./qrOrder";
 import { updateStaffPasswordCore, type UpdateStaffPasswordInput } from "./staffPassword";
 
@@ -77,7 +80,37 @@ const QR_ORDER_SECRET = defineSecret("QR_ORDER_SECRET");
 /** createQrOrder (HTTPS): WP, çağrıyı yazdıktan SONRA siparişi gönderir (şube başına türetilmiş anahtarla HMAC). Fiş YAZMAZ. */
 export const createQrOrder = onRequest({ ...OPTS, secrets: [QR_ORDER_SECRET] }, async (req, res) => {
   const raw = req.rawBody ? req.rawBody.toString("utf8") : "";
-  const r = await createQrOrderCore(getFirestore(), QR_ORDER_SECRET.value(), raw, req.get(SIGNATURE_HEADER), Date.now(), req.method);
+  const r = await createQrOrderCore(
+    getFirestore(), QR_ORDER_SECRET.value(), raw, req.get(SIGNATURE_HEADER), Date.now(), req.method, req.ip, SITE_IP_LIMITER,
+  );
+  res.status(r.status).json(r.body);
+});
+
+/**
+ * Site uçları (sunucudan sunucuya): yalnız POST, CORS KAPALI (tarayıcıdan çağrılmaz), gövde sınırı çekirdekte.
+ * maxInstances 10: gen2'de 256MiB → CPU < 1 → örnek başına eşzamanlılık 1; 10 örnek ≈ 10 eşzamanlı istek. Bir şubenin
+ * tepe yükü (dakikada onlarca çağrı / birkaç yüz durum sorgusu) için yeterli; kötüye kullanımda maliyet ve bellek içi
+ * sınırlayıcıların toplamı (örnek × sınır) bununla tavanlanır.
+ */
+const SITE_OPTS = { region: "europe-west1", maxInstances: 10, memory: "256MiB", timeoutSeconds: 15, cors: false } as const;
+
+/** createCall (HTTPS POST, imzalı "qr:" anahtarı): garson/hesap çağrısı; sunucu tarafı tekilleştirme + idempotency. */
+export const createCall = onRequest({ ...SITE_OPTS, secrets: [QR_ORDER_SECRET] }, async (req, res) => {
+  const r = await createCallCore(getFirestore(), {
+    masterSecret: QR_ORDER_SECRET.value(), rawBody: req.rawBody ? req.rawBody.toString("utf8") : "",
+    signatureHeader: req.get(SIGNATURE_HEADER), nowMs: Date.now(), method: req.method, ip: req.ip,
+    ipLimiter: SITE_IP_LIMITER, branchLimiter: CREATE_CALL_BRANCH_LIMITER,
+  });
+  res.status(r.status).json(r.body);
+});
+
+/** callStatus (HTTPS POST, imzalı): çağrının yalnız durum/tip/güncellenme bilgisi. */
+export const callStatus = onRequest({ ...SITE_OPTS, secrets: [QR_ORDER_SECRET] }, async (req, res) => {
+  const r = await callStatusCore(getFirestore(), {
+    masterSecret: QR_ORDER_SECRET.value(), rawBody: req.rawBody ? req.rawBody.toString("utf8") : "",
+    signatureHeader: req.get(SIGNATURE_HEADER), nowMs: Date.now(), method: req.method, ip: req.ip,
+    ipLimiter: SITE_IP_LIMITER, branchLimiter: CALL_STATUS_BRANCH_LIMITER,
+  });
   res.status(r.status).json(r.body);
 });
 

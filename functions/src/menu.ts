@@ -1,45 +1,19 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { buildAuditDoc, consumeRateLimit, loadActor, str, type Deps, type RateLimit } from "./staffUser";
-import { deriveSiteKey, MENU_KEY_PREFIX } from "./siteKey";
+import { MENU_KEY_PREFIX } from "./siteKey";
+import { MemoryRateLimiter, verifySiteRequest, type SyncResponse } from "./siteAuth";
 import { MAX_TABLES, TABLE_SOURCE_WP, isTableActive, parseTables, tableDocId } from "./tables";
 import { effectiveSoldOut, parseOptions, MAX_EKSTRA, MAX_PORSIYON, type MenuOption } from "./menuOptions";
 
 // ═════════ syncMenu (WP → Firestore, HMAC) ═════════
 
-export const SIGNATURE_HEADER = "x-qrs-signature";
-export const MAX_SKEW_MS = 5 * 60 * 1000;
+export { SIGNATURE_HEADER, MAX_SKEW_MS, signBody, verifySignature, MemoryRateLimiter } from "./siteAuth";
+export type { SyncResponse } from "./siteAuth";
 export const MAX_ITEMS = 2000;
 const BATCH_LIMIT = 450;
 
-/** HTTP cevabı (onRequest sarmalayıcısı yazar). */
-export interface SyncResponse { status: number; body: Record<string, unknown> }
-
 export interface SyncCounts { eklenen: number; guncellenen: number; pasiflesen: number; degismeyen: number }
-
-/** İmza başlığı: `t=<unix saniye>,v1=<hex HMAC-SHA256(secret, "<t>.<ham gövde>")>`. */
-export function signBody(secret: string, rawBody: string, tSeconds: number): string {
-  const v1 = createHmac("sha256", secret).update(`${tSeconds}.${rawBody}`).digest("hex");
-  return `t=${tSeconds},v1=${v1}`;
-}
-
-/** İmza doğrulama: biçim, ±5 dk zaman penceresi, sabit zamanlı karşılaştırma. Hata metni döner, geçerliyse null. */
-export function verifySignature(secret: string, rawBody: string, header: string | undefined, nowMs: number): string | null {
-  if (!secret) return "Sunucu yapılandırılmamış.";
-  if (!header) return "İmza yok.";
-  const parts = Object.fromEntries(
-    header.split(",").map((p) => p.trim().split("=", 2)).filter((kv) => kv.length === 2) as [string, string][],
-  );
-  const t = Number(parts.t);
-  const v1 = parts.v1 ?? "";
-  if (!Number.isInteger(t) || !/^[0-9a-f]{64}$/.test(v1)) return "İmza biçimi geçersiz.";
-  if (Math.abs(nowMs - t * 1000) > MAX_SKEW_MS) return "İmza zaman damgası geçersiz (±5 dk).";
-  const expected = createHmac("sha256", secret).update(`${t}.${rawBody}`).digest();
-  const given = Buffer.from(v1, "hex");
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return "İmza geçersiz.";
-  return null;
-}
 
 interface MenuRow {
   id: string; ad: string; fiyatKurus: number; istasyon: "mutfak" | "bar";
@@ -129,10 +103,10 @@ export async function syncMenuCore(
   }
   const branchId = typeof payload?.branchId === "string" ? payload.branchId.trim() : "";
   if (!branchId || branchId.includes("/")) return { status: 400, body: { ok: false, hata: "branchId gerekli." } };
-  const sigErr = masterSecret
-    ? verifySignature(deriveSiteKey(masterSecret, MENU_KEY_PREFIX, branchId), rawBody, signatureHeader, nowMs)
-    : "Sunucu yapılandırılmamış.";
-  if (sigErr) return { status: 401, body: { ok: false, hata: sigErr } };
+  const auth = await verifySiteRequest({
+    db, masterSecret, prefix: MENU_KEY_PREFIX, branchId, signed: rawBody, header: signatureHeader, nowMs, epochMode: "none",
+  });
+  if (!auth.ok) return auth.res;
   if (!Array.isArray(payload.items)) return { status: 400, body: { ok: false, hata: "items listesi gerekli." } };
   if (payload.items.length > MAX_ITEMS) return { status: 400, body: { ok: false, hata: `En fazla ${MAX_ITEMS} ürün.` } };
 
@@ -354,19 +328,6 @@ export async function reconcileMenuStatus(db: Firestore, branchId: string): Prom
 }
 
 /** Bellek içi şube başına sayaç (Firestore'a yazmaz → tek okuma korunur). Instance başına; soğuk başlatmada sıfırlanır. */
-export class MemoryRateLimiter {
-  private hits = new Map<string, { start: number; count: number }>();
-  constructor(public max = 30, public windowMs = 60_000, private maxKeys = 2000) {}
-  take(key: string, nowMs: number): boolean {
-    if (this.hits.size > this.maxKeys) this.hits.clear();
-    const h = this.hits.get(key);
-    if (!h || nowMs - h.start >= this.windowMs) { this.hits.set(key, { start: nowMs, count: 1 }); return true; }
-    if (h.count >= this.max) return false;
-    h.count++;
-    return true;
-  }
-}
-
 export const MENU_STATUS_LIMITER = new MemoryRateLimiter();
 export const menuStatusSignedString = (branchId: string) => `menuStatus:${branchId}`;
 
@@ -382,10 +343,11 @@ export async function menuStatusCore(
   if (method !== "GET") return { status: 405, body: { ok: false, hata: "Yalnızca GET." } };
   const branchId = typeof branchIdRaw === "string" ? branchIdRaw.trim() : "";
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(branchId)) return { status: 400, body: { ok: false, hata: "branchId gerekli." } };
-  const sigErr = masterSecret
-    ? verifySignature(deriveSiteKey(masterSecret, MENU_KEY_PREFIX, branchId), menuStatusSignedString(branchId), signatureHeader, nowMs)
-    : "Sunucu yapılandırılmamış.";
-  if (sigErr) return { status: 401, body: { ok: false, hata: sigErr } };
+  const auth = await verifySiteRequest({
+    db, masterSecret, prefix: MENU_KEY_PREFIX, branchId, signed: menuStatusSignedString(branchId), header: signatureHeader, nowMs,
+    epochMode: "none",
+  });
+  if (!auth.ok) return auth.res;
   if (!limiter.take(branchId, nowMs)) return { status: 429, body: { ok: false, hata: "Çok fazla istek. Lütfen bir dakika sonra tekrar deneyin." } };
 
   const meta = await menuStatusRef(db, branchId).get();

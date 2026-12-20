@@ -38,3 +38,21 @@ test("betik: sunucuyla aynı çıktı; sır yalnızca ortam değişkeninden; dos
   assert.equal(arg.stdout, "");
   assert.equal(run(["qr", "b/1"], { QR_ORDER_SECRET: "ana" }, dir).status, 1);
 });
+
+test("betik --epoch: sunucuyla aynı çıktı; epoch 0 = eski anahtar; geçersiz epoch / ikinci bayrak → kullanım hatası", () => {
+  const dir = mkdtempSync(join(tmpdir(), "dsk-"));
+  const e0 = run(["qr", "b1", "--epoch=0"], { QR_ORDER_SECRET: "ana" }, dir);
+  assert.equal(e0.stdout.trim(), deriveSiteKey("ana", QR_KEY_PREFIX, "b1"));
+  const e1 = run(["qr", "b1", "--epoch=1"], { QR_ORDER_SECRET: "ana" }, dir);
+  assert.equal(e1.status, 0);
+  assert.equal(e1.stdout.trim(), deriveSiteKey("ana", QR_KEY_PREFIX, "b1", 1));
+  assert.notEqual(e1.stdout.trim(), e0.stdout.trim());
+  const m3 = run(["menu", "b1", "--epoch=3"], { MENU_SYNC_SECRET: "ana" }, dir);
+  assert.equal(m3.stdout.trim(), deriveSiteKey("ana", MENU_KEY_PREFIX, "b1", 3));
+  for (const bad of [["qr", "b1", "--epoch=-1"], ["qr", "b1", "--epoch=x"], ["qr", "b1", "--epoch=01"], ["qr", "b1", "--epoch=1", "--epoch=2"], ["qr", "b1", "--sir=ana"]]) {
+    const r = run(bad, { QR_ORDER_SECRET: "ana" }, dir);
+    assert.equal(r.status, 1, bad.join(" "));
+    assert.equal(r.stdout, "");
+  }
+  assert.deepEqual(readdirSync(dir), []);
+});
