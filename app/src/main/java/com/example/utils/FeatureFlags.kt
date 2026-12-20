@@ -33,4 +33,19 @@ object FeatureFlags {
      * kuralları yalnızca firestore.rules.f1-taslak'ta. `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
      */
     val SITE_PAIRING_ENABLED: Boolean = false
+
+    /**
+     * Faz D: işletme kodu YÖNETİMİ (şube ekranında kod atama kartı + kodsuz şube uyarıları + girişte "İşletme kodu" alanı).
+     * Neden kapalı: kod atandıktan sonra DEĞİŞTİRİLEMEZ; isletmeKodlari kuralları yalnız firestore.rules.f1-taslak'ta ve
+     * WP eklentisi kodlu kullanıcı açmayı henüz desteklemiyor (kodlu şubede WP yolu "eklentiyi güncelleyin" der).
+     * Kapalıyken de: kullanıcı adı alanında "ad@kod" çözülür, kodlu hesaplar doğru e-postayla gösterilir.
+     * `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
+     */
+    val ISLETME_KODU_ENABLED: Boolean = false
+
+    /**
+     * Faz D: admin "Yeni işletme" sihirbazı (şube + kod → ilk müdür → özet/siteyi bağla → kurulum listesi).
+     * [ISLETME_KODU_ENABLED] de açık olmalı. `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
+     */
+    val ONBOARDING_WIZARD_ENABLED: Boolean = false
 }

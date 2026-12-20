@@ -368,7 +368,7 @@ internal fun TeamMemberCard(
                 ) {
                     Text(name, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("@${user.kullaniciAdi}", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        Text(com.example.utils.IsletmeKodu.kartEtiketi(user.kullaniciAdi, user.isletmeKodu), color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                         Text(
                             Roles.label(user.rol), color = BrandGoldLight, style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.border(1.dp, BrandGold.copy(alpha = 0.5f), RoundedCornerShape(6.dp))

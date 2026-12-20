@@ -87,6 +87,13 @@ fun AdminMainScreen(
 
     var branchName by remember { mutableStateOf("") }
     var branchSlug by remember { mutableStateOf("") }
+    // Faz D: "Yeni işletme" sihirbazı (iki bayrak da açıkken + düğmesi sihirbazı açar; kapalıyken eski diyalog AYNEN).
+    val wizardOn = com.example.utils.FeatureFlags.ONBOARDING_WIZARD_ENABLED && com.example.utils.FeatureFlags.ISLETME_KODU_ENABLED
+    var wizardStart by remember { mutableStateOf<com.example.utils.KurulumSihirbazi.Durum?>(null) }
+    var showWizard by remember { mutableStateOf(false) }
+    if (showWizard) {
+        OnboardingWizardDialog(viewModel, wizardStart, onDismiss = { showWizard = false; wizardStart = null })
+    }
 
     Scaffold(
         modifier = modifier.background(DarkBg),
@@ -114,6 +121,11 @@ fun AdminMainScreen(
             FloatingActionButton(
                 onClick = {
                     ErrorUtils.safeUiAction(context) {
+                        if (wizardOn) {
+                            wizardStart = null
+                            showWizard = true
+                            return@safeUiAction
+                        }
                         branchName = ""
                         branchSlug = ""
                         showAddDialog = true
@@ -184,6 +196,18 @@ fun AdminMainScreen(
                             personnelCount = personnelCount,
                             onClick = { ErrorUtils.safeUiAction(context) { onBranchClick(branch.id) } }
                         )
+                        // Faz D: yarıda kalan kurulum (kodlu, müdürsüz şube) listede görünür ve sürdürülür.
+                        if (wizardOn && com.example.utils.KurulumSihirbazi.yarimKaldi(branch, allUsers)) {
+                            OutlinedButton(
+                                onClick = {
+                                    wizardStart = com.example.utils.KurulumSihirbazi.devam(branch, allUsers)
+                                    showWizard = true
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("resume_wizard_${branch.id}")
+                            ) {
+                                Text("${branch.ad}: kurulumu sürdür (müdür eksik)", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
                     }
                 }
             }
@@ -744,7 +768,7 @@ fun ConfirmDeleteUserDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "\"${user.ad.ifBlank { user.kullaniciAdi }}\" (@${user.kullaniciAdi}) kullanıcısını silmek istediğinize emin misiniz?",
+                    text = "\"${user.ad.ifBlank { user.kullaniciAdi }}\" (${com.example.utils.IsletmeKodu.kartEtiketi(user.kullaniciAdi, user.isletmeKodu)}) kullanıcısını silmek istediğinize emin misiniz?",
                     color = TextPrimary,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -811,7 +835,7 @@ fun UserPasswordDialog(
             title = { Text("Şifreyi Güncelle", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
             text = {
                 Text(
-                    text = "\"${user.ad.ifBlank { user.kullaniciAdi }}\" (@${user.kullaniciAdi}) hesabının şifresini güncellemek istediğinize emin misiniz?",
+                    text = "\"${user.ad.ifBlank { user.kullaniciAdi }}\" (${com.example.utils.IsletmeKodu.kartEtiketi(user.kullaniciAdi, user.isletmeKodu)}) hesabının şifresini güncellemek istediğinize emin misiniz?",
                     color = TextPrimary,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -855,7 +879,7 @@ fun UserPasswordDialog(
             title = { Text("Şifre Sıfırlama Bağlantısı", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
             text = {
                 Text(
-                    text = "\"${user.kullaniciAdi}@qrservis.local\" adresine şifre sıfırlama bağlantısı gönderilsin mi?",
+                    text = "\"${com.example.utils.IsletmeKodu.hesapEpostasi(user.kullaniciAdi, user.isletmeKodu)}\" adresine şifre sıfırlama bağlantısı gönderilsin mi?",
                     color = TextPrimary,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -865,7 +889,7 @@ fun UserPasswordDialog(
                     onClick = {
                         showResetConfirmModal = false
                         viewModel.sendPasswordResetForUser(
-                            email = user.kullaniciAdi,
+                            email = com.example.utils.IsletmeKodu.hesapEpostasi(user.kullaniciAdi, user.isletmeKodu),
                             onSuccess = {
                                 Toast.makeText(context, "Sıfırlama bağlantısı iletildi.", Toast.LENGTH_SHORT).show()
                             },
@@ -925,7 +949,7 @@ fun UserPasswordDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(user.ad.ifBlank { user.kullaniciAdi }, color = TextPrimary, style = MaterialTheme.typography.labelLarge)
-                        Text("@${user.kullaniciAdi}", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        Text(com.example.utils.IsletmeKodu.kartEtiketi(user.kullaniciAdi, user.isletmeKodu), color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                     }
                     Surface(
                         color = BrandGreenHover.copy(alpha = 0.5f),

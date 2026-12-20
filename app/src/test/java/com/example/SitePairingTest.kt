@@ -147,6 +147,7 @@ class SitePairingTest {
     }
 
     @Test fun kodHicbirKalıcıAlandaYok() {
-        assertNull("Branch modelinde kod alanı yok", com.example.data.Branch::class.java.declaredFields.firstOrNull { it.name.contains("kod", true) })
+        // Faz D: isletmeKodu (kalıcı, gizli olmayan işletme kodu) eşleştirme kodu değildir; yalnız o muaf.
+        assertNull("Branch modelinde kod alanı yok", com.example.data.Branch::class.java.declaredFields.firstOrNull { it.name.contains("kod", true) && it.name != "isletmeKodu" })
     }
 }

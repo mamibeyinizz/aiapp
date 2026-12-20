@@ -1,0 +1,51 @@
+{
+  "_aciklama": "Faz D ortak test vektörleri. Kotlin (IsletmeKoduTest) ve TS (isletmeKodu.test.ts) aynı dosyayı okur; değiştirilirse iki taraf da yeniden çalıştırılmalı.",
+  "ayrac": "+",
+  "alanAdi": "qrservis.local",
+  "eposta": [
+    { "kullaniciAdi": "mehmet", "kod": "kafeadi", "beklenen": "mehmet+kafeadi@qrservis.local" },
+    { "kullaniciAdi": "ali.veli", "kod": "kafe-12", "beklenen": "ali.veli+kafe-12@qrservis.local" },
+    { "kullaniciAdi": "u_1-x", "kod": "abc", "beklenen": "u_1-x+abc@qrservis.local" },
+    { "kullaniciAdi": "mehmet", "kod": "", "beklenen": "mehmet@qrservis.local" },
+    { "kullaniciAdi": "mehmet", "kod": null, "beklenen": "mehmet@qrservis.local" },
+    { "kullaniciAdi": " Mehmet ", "kod": " KafeAdi ", "beklenen": "mehmet+kafeadi@qrservis.local" },
+    { "kullaniciAdi": "mehmet", "kod": "-kafe", "hata": true },
+    { "kullaniciAdi": "mehmet", "kod": "admin", "hata": true },
+    { "kullaniciAdi": "meh+met", "kod": "kafe", "hata": true },
+    { "kullaniciAdi": "meh+met", "kod": "", "hata": true },
+    { "kullaniciAdi": "", "kod": "kafe", "hata": true }
+  ],
+  "kodGecerli": ["abc", "kafeadi", "kafe-adi", "a1b", "123", "kafe-2", "abcdefghij0123456789", "a--b"],
+  "kodGecersiz": ["", "ab", "abcdefghij01234567890", "-abc", "abc-", "Kafe", "kafe_adi", "kafe.adi", "kafe adi", "kafe+x", "kafé", "ka@fe"],
+  "ayrilmis": ["admin", "test", "qrservis", "root", "system", "destek", "support", "api", "www", "demo", "null", "undefined", "yonetim", "panel", "app", "mail", "isletme", "sube"],
+  "ayristir": [
+    { "girdi": "mehmet@kafeadi", "kullaniciAdi": "mehmet", "kod": "kafeadi" },
+    { "girdi": "mehmet @kafeadi", "kullaniciAdi": "mehmet", "kod": "kafeadi" },
+    { "girdi": " Mehmet @ KafeAdi ", "kullaniciAdi": "mehmet", "kod": "kafeadi" },
+    { "girdi": "mehmet", "kullaniciAdi": "mehmet", "kod": null },
+    { "girdi": "mehmet@", "kullaniciAdi": "mehmet", "kod": null },
+    { "girdi": "mehmet+kafeadi@qrservis.local", "kullaniciAdi": "mehmet", "kod": "kafeadi" },
+    { "girdi": "mehmet@qrservis.local", "kullaniciAdi": "mehmet", "kod": null },
+    { "girdi": "a@b@c", "kullaniciAdi": "a", "kod": "b@c" }
+  ],
+  "gosterim": [
+    { "kullaniciAdi": "mehmet", "kod": "kafeadi", "beklenen": "mehmet @kafeadi" },
+    { "kullaniciAdi": "mehmet", "kod": "", "beklenen": "mehmet" },
+    { "kullaniciAdi": "mehmet", "kod": null, "beklenen": "mehmet" }
+  ],
+  "oneri": [
+    { "ad": "Kafe Adı", "beklenen": "kafe-adi" },
+    { "ad": "Çınaraltı & Şişçi", "beklenen": "cinaralti-sisci" },
+    { "ad": "Çınaraltı Şişçi Güveççi", "beklenen": "cinaralti-sisci-guve" },
+    { "ad": "  İSTANBUL  Bistro!! ", "beklenen": "istanbul-bistro" },
+    { "ad": "Öğle Ünlü Kahvecisi Çok Uzun İsim", "beklenen": "ogle-unlu-kahvecisi" },
+    { "ad": "Ab", "beklenen": "ab-1" },
+    { "ad": "Admin", "beklenen": "admin-1" },
+    { "ad": "!!!", "beklenen": "isletme-1" },
+    { "ad": "", "beklenen": "isletme-1" }
+  ],
+  "adaylar": [
+    { "ad": "Kafe Adı", "n": 3, "beklenen": ["kafe-adi", "kafe-adi-2", "kafe-adi-3"] },
+    { "ad": "abcdefghij0123456789xyz", "n": 2, "beklenen": ["abcdefghij0123456789", "abcdefghij01234567-2"] }
+  ]
+}

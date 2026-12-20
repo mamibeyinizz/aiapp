@@ -177,7 +177,7 @@ fun PersonelListContent(
                                     color = TextPrimary,
                                     style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "@${u.kullaniciAdi}",
+                                    text = com.example.utils.IsletmeKodu.kartEtiketi(u.kullaniciAdi, u.isletmeKodu),
                                     color = TextSecondary,
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -431,7 +431,7 @@ fun GarsonShiftDetailContent(
                         color = TextPrimary,
                         style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "@${garson.kullaniciAdi} — Vardiya Kayıtları",
+                        text = "${com.example.utils.IsletmeKodu.kartEtiketi(garson.kullaniciAdi, garson.isletmeKodu)} — Vardiya Kayıtları",
                         color = TextSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )

@@ -89,6 +89,8 @@ fun LoginScreen(
     modifier: Modifier = Modifier
 ) {
     var username by remember { mutableStateOf("") }
+    // Faz D: opsiyonel işletme kodu; cihazda son başarılı değer hatırlanır, değiştirilebilir.
+    var businessCode by remember { mutableStateOf(viewModel.rememberedBusinessCode()) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
@@ -285,8 +287,8 @@ fun LoginScreen(
             val density = LocalDensity.current
             val isImeVisible = WindowInsets.ime.getBottom(density) > 0
 
-            // Estimated height of the centered form (~320dp) + footer (~36dp)
-            val neededContentHeight = 356.dp
+            // Estimated height of the centered form (~390dp, Faz D işletme kodu alanı dahil) + footer (~36dp)
+            val neededContentHeight = if (com.example.utils.FeatureFlags.ISLETME_KODU_ENABLED) 426.dp else 356.dp
             val freeVerticalSpace = (viewportHeight - neededContentHeight).coerceAtLeast(0.dp)
 
             // When keyboard is visible or screen is compact: keep top spacing tight and stable.
@@ -361,7 +363,7 @@ fun LoginScreen(
                                 imeAction = ImeAction.Next
                             ),
                             keyboardActions = KeyboardActions(
-                                onNext = { passwordFocusRequester.requestFocus() }
+                                onNext = { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
                             ),
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -384,6 +386,43 @@ fun LoginScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
+                        // Faz D: işletme kodu (opsiyonel). "mehmet@kafeadi" kullanıcı adı alanında da çözülür (bayraktan bağımsız).
+                        if (com.example.utils.FeatureFlags.ISLETME_KODU_ENABLED) OutlinedTextField(
+                            value = businessCode,
+                            onValueChange = { businessCode = it.lowercase().filterNot { c -> c.isWhitespace() }.take(com.example.utils.IsletmeKodu.MAX_UZUNLUK) },
+                            label = { Text("İşletme kodu (varsa)") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("business_code_input"),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Ascii,
+                                imeAction = ImeAction.Next
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = { passwordFocusRequester.requestFocus() }
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = BrandGold,
+                                unfocusedBorderColor = BrandInputBorderUnfocused,
+                                focusedLabelColor = BrandGoldLight,
+                                unfocusedLabelColor = BrandTextMuted,
+                                focusedLeadingIconColor = BrandGold,
+                                unfocusedLeadingIconColor = BrandTextMuted,
+                                focusedContainerColor = BrandGreenHover.copy(alpha = 0.50f),
+                                unfocusedContainerColor = BrandSecondaryForest.copy(alpha = 0.40f),
+                                focusedTextColor = BrandOffWhite,
+                                unfocusedTextColor = BrandOffWhite,
+                                cursorColor = BrandGold
+                            ),
+                            leadingIcon = {
+                                Icon(Icons.Default.Store, contentDescription = null)
+                            }
+                        )
+
+                        if (com.example.utils.FeatureFlags.ISLETME_KODU_ENABLED) Spacer(modifier = Modifier.height(14.dp))
+
                         // Password input
                         OutlinedTextField(
                             value = password,
@@ -404,7 +443,7 @@ fun LoginScreen(
                                     ErrorUtils.safeUiAction(context, "Giriş yapılamadı") {
                                         focusManager.clearFocus()
                                         if (loginState !is LoginState.Loading) {
-                                            viewModel.login(username, password)
+                                            viewModel.login(username, password, if (com.example.utils.FeatureFlags.ISLETME_KODU_ENABLED) businessCode else "")
                                         }
                                     }
                                 }
@@ -455,7 +494,7 @@ fun LoginScreen(
                             onClick = {
                                 ErrorUtils.safeUiAction(context, "Giriş yapılamadı") {
                                     focusManager.clearFocus()
-                                    viewModel.login(username, password)
+                                    viewModel.login(username, password, if (com.example.utils.FeatureFlags.ISLETME_KODU_ENABLED) businessCode else "")
                                 }
                             },
                             enabled = loginState !is LoginState.Loading,

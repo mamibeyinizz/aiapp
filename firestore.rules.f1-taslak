@@ -188,11 +188,12 @@ service cloud.firestore {
         (isStaff() && resource.data.branchId == myBranch())
       );
 
-      allow create: if isAdmin() || (isManager() &&
+      // Faz D: isletmeKodu yalnız sunucu (createStaffUser / WP, Admin SDK) yazar; istemci yazamaz, değiştiremez.
+      allow create: if !('isletmeKodu' in request.resource.data) && (isAdmin() || (isManager() &&
         request.resource.data.rol in managedRoles() &&
-        request.resource.data.branchId == myBranch());
+        request.resource.data.branchId == myBranch()));
 
-      allow update: if signedIn() && (
+      allow update: if signedIn() && !('isletmeKodu' in changedKeys()) && (
         // Kendi dokümanında yalnızca bu alanlar
         (request.auth.uid == userId &&
           changedKeys().hasOnly(['fcmToken', 'passwordUpdatedAt'])) ||
@@ -222,13 +223,36 @@ service cloud.firestore {
       return request.resource.data.get('siparisAkisi', '') in ['wp', 'uygulama'];
     }
 
+    // Faz D: işletme kodu (kullanıcı adı ad alanı). Biçim IsletmeKodu.kt / isletmeKodu.ts ile aynı; ayrılmış liste aynı.
+    function isletmeKoduValid(kod) {
+      return kod is string && kod.matches('^[a-z0-9][a-z0-9-]{1,18}[a-z0-9]$') && !(kod in [
+        'admin', 'test', 'qrservis', 'root', 'system', 'destek', 'support', 'api', 'www', 'demo',
+        'null', 'undefined', 'yonetim', 'panel', 'app', 'mail', 'isletme', 'sube']);
+    }
+
+    function kodPath(kod) {
+      return /databases/$(database)/documents/isletmeKodlari/$(kod);
+    }
+
+    // Kod atama: yalnız admin, yalnız bir kez (şubede kod yokken), kod kaydı aynı yazımda oluşturuluyor
+    // (önceden yok, yazım sonrası var ve bu şubeyi gösteriyor). Sonra değiştirilemez/silinemez.
+    function isletmeKoduAtamaOk(branchId) {
+      return isAdmin() &&
+        isletmeKoduValid(request.resource.data.isletmeKodu) &&
+        !exists(kodPath(request.resource.data.isletmeKodu)) &&
+        existsAfter(kodPath(request.resource.data.isletmeKodu)) &&
+        getAfter(kodPath(request.resource.data.isletmeKodu)).data.branchId == branchId;
+    }
+
     match /branches/{branchId} {
       allow read: if isAdmin() || (isAnyStaff() && branchId == myBranch());
       allow create: if isAdmin() &&
         !request.resource.data.keys().hasAny(serverOnlyBranchKeys()) &&
-        (!('siparisAkisi' in request.resource.data) || siparisAkisiValid());
+        (!('siparisAkisi' in request.resource.data) || siparisAkisiValid()) &&
+        (!('isletmeKodu' in request.resource.data) || isletmeKoduAtamaOk(branchId));
       allow delete: if isAdmin();
-      allow update: if !changedKeys().hasAny(serverOnlyBranchKeys()) && (
+      allow update: if !changedKeys().hasAny(serverOnlyBranchKeys()) &&
+        (!('isletmeKodu' in changedKeys()) || (!('isletmeKodu' in resource.data) && isletmeKoduAtamaOk(branchId))) && (
         (isAdmin() && (!('siparisAkisi' in changedKeys()) || siparisAkisiValid())) || (
           isManager() &&
           branchId == myBranch() &&
@@ -242,6 +266,19 @@ service cloud.firestore {
         allow read: if isAdmin() || (isAnyStaff() && branchId == myBranch());
         allow write: if false;
       }
+    }
+
+    // Faz D: isletmeKodlari/{kod} = { branchId, createdAt? } — benzersizlik kaydı. Yalnız admin; yalnız yoksa oluşturulur
+    // (var olan belgeye yazım update sayılır → red), şube aynı yazımda bu kodu almış olmalı. Güncelleme/silme YOK.
+    match /isletmeKodlari/{kod} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() &&
+        isletmeKoduValid(kod) &&
+        request.resource.data.keys().hasOnly(['branchId', 'createdAt']) &&
+        request.resource.data.branchId is string &&
+        (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time) &&
+        getAfter(/databases/$(database)/documents/branches/$(request.resource.data.branchId)).data.get('isletmeKodu', '') == kod;
+      allow update, delete: if false;
     }
 
     // B2: eşleştirme kodları (sha256 kimlikli), çağrı tekilleştirme kilitleri — yalnız sunucu. Admin dahil okuma/yazma YOK.

@@ -65,6 +65,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         /** Gün sonu raporu: tek günde okunacak en fazla çağrı (aşılırsa rapor eksik kalır; UI uyarır). */
         const val DAY_REPORT_CALL_LIMIT = 2000L
         const val CALL_ALERT_SOURCE = "app"
+        /** Faz D: giriş tercihleri (çıkışta silinen qr_servis_prefs'ten ayrı). */
+        const val LOGIN_PREFS = "qr_servis_login"
+        const val KEY_ISLETME_KODU = "isletme_kodu"
     }
 
 
@@ -413,18 +416,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _activeShiftBreaks.value = emptyList()
     }
 
-    fun login(kullaniciAdi: String, sifre: String) {
+    /** Faz D: cihazda son başarılı girişteki işletme kodu (çıkışta silinmez; ayrı tercih dosyası). */
+    fun rememberedBusinessCode(): String =
+        context.getSharedPreferences(LOGIN_PREFS, Context.MODE_PRIVATE).getString(KEY_ISLETME_KODU, "") ?: ""
+
+    /**
+     * Faz D: [isletmeKodu] (ya da kullanıcı adındaki "@kod") doluysa önce kodlu e-posta, kimlik hatasında bir kez
+     * eski biçim (mevcut hesaplar). En çok 2 Auth isteği; kodlu planda hata mesajı hangi denemenin düştüğünü söylemez.
+     */
+    fun login(kullaniciAdi: String, sifre: String, isletmeKodu: String = "") {
         if (kullaniciAdi.isBlank() || sifre.isBlank()) {
-            _loginState.value = LoginState.Error("Kullanıcı adı ve şifre boş olamaz.")
+            _loginState.value = LoginState.Error(com.example.utils.GirisPlani.BOS_HATA)
             return
+        }
+        val plan = when (val p = com.example.utils.GirisPlani.olustur(kullaniciAdi, isletmeKodu)) {
+            is com.example.utils.GirisPlani.Hata -> { _loginState.value = LoginState.Error(p.mesaj); return }
+            is com.example.utils.GirisPlani.Plan -> p
         }
 
         _loginState.value = LoginState.Loading
-        val email = kullaniciAdi.trim().lowercase() + "@qrservis.local"
+        viewModelScope.launch {
+            val r = com.example.utils.GirisPlani.yurut(plan, { (it as? com.google.firebase.auth.FirebaseAuthException)?.errorCode }) { email ->
+                auth.signInWithEmailAndPassword(email, sifre).awaitTask()
+            }
+            when (r) {
+                is com.example.utils.GirisPlani.Basarisiz -> _loginState.value = LoginState.Error(
+                    com.example.utils.GirisPlani.hataMesaji(plan, r.hataKodu, ErrorUtils.parseError(r.hata, "Kullanıcı adı veya şifre hatalı"))
+                )
+                is com.example.utils.GirisPlani.Basarili -> onSignedIn(auth.currentUser?.uid ?: "", plan.kod.orEmpty())
+            }
+        }
+    }
 
-        auth.signInWithEmailAndPassword(email, sifre)
-            .addOnSuccessListener { authResult ->
-                val uid = authResult.user?.uid ?: ""
+    private fun onSignedIn(uid: String, girilenKod: String) {
                 db.collection("users").document(uid).get()
                     .addOnSuccessListener { doc ->
                         if (doc.exists()) {
@@ -453,6 +477,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             _userBranchId.value = branchId
                             _userAd.value = ad
                             _userKullaniciAdi.value = username
+                            context.getSharedPreferences(LOGIN_PREFS, Context.MODE_PRIVATE).edit {
+                                putString(KEY_ISLETME_KODU, girilenKod)
+                            }
 
                             listenShiftForUser(uid)
 
@@ -469,10 +496,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         auth.signOut()
                         _loginState.value = LoginState.Error(ErrorUtils.parseError(e, "Kullanıcı kaydı bulunamadı."))
                     }
-            }
-            .addOnFailureListener { e ->
-                _loginState.value = LoginState.Error(ErrorUtils.parseError(e, "Kullanıcı adı veya şifre hatalı"))
-            }
     }
 
     private var logoutJob: kotlinx.coroutines.Job? = null
@@ -591,7 +614,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     radius = snapshot.getDouble("radius") ?: 150.0,
                     locationCheckEnabled = snapshot.getBoolean("locationCheckEnabled") ?: true,
                     aktif = snapshot.getBoolean("aktif") ?: true,
-                    createdAt = snapshot.getTimestamp("createdAt")
+                    createdAt = snapshot.getTimestamp("createdAt"),
+                    isletmeKodu = snapshot.getString("isletmeKodu")
                 )
             }
     }
@@ -656,7 +680,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             siteUrl = doc.getString("siteUrl"),
                             sonEslesme = doc.getTimestamp("sonEslesme"),
                             sonAnahtarYenileme = doc.getTimestamp("sonAnahtarYenileme"),
-                            siparisAkisi = doc.getString("siparisAkisi")
+                            siparisAkisi = doc.getString("siparisAkisi"),
+                            isletmeKodu = doc.getString("isletmeKodu")
                         )
                     }
                     _branches.value = list
@@ -679,7 +704,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             ad = doc.getString("ad") ?: "",
                             fcmToken = doc.getString("fcmToken") ?: "",
                             aktif = doc.getBoolean("aktif") ?: true,
-                            createdAt = doc.getTimestamp("createdAt")
+                            createdAt = doc.getTimestamp("createdAt"),
+                            isletmeKodu = doc.getString("isletmeKodu") ?: ""
                         )
                     }
                     _allUsers.value = list
@@ -715,7 +741,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             ad = doc.getString("ad") ?: "",
                             fcmToken = doc.getString("fcmToken") ?: "",
                             aktif = doc.getBoolean("aktif") ?: true,
-                            createdAt = doc.getTimestamp("createdAt")
+                            createdAt = doc.getTimestamp("createdAt"),
+                            isletmeKodu = doc.getString("isletmeKodu") ?: ""
                         )
                     }
                     _waiters.value = list
@@ -1366,6 +1393,84 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
+    // ===================== Faz D: işletme kodu =====================
+
+    /** isletmeKodlari/{kod} boş mu? true=boş, false=alınmış, null=okunamadı (yalnız admin okur). */
+    fun checkBusinessCodeAvailable(kod: String, onResult: (Boolean?) -> Unit) {
+        if (_userRole.value != Roles.ADMIN || !com.example.utils.IsletmeKodu.gecerli(kod)) { onResult(if (_userRole.value == Roles.ADMIN) false else null); return }
+        db.collection("isletmeKodlari").document(kod).get()
+            .addOnSuccessListener { onResult(!it.exists()) }
+            .addOnFailureListener { onResult(null) }
+    }
+
+    /** Şube adından ilk boş öneri (en çok 5 aday okunur); bulunamazsa null. */
+    fun suggestBusinessCode(subeAdi: String, onResult: (String?) -> Unit) {
+        if (_userRole.value != Roles.ADMIN) { onResult(null); return }
+        viewModelScope.launch {
+            val bos = com.example.utils.IsletmeKodu.adaylar(subeAdi, 5).firstOrNull { aday ->
+                try { !db.collection("isletmeKodlari").document(aday).get().awaitTask().exists() } catch (_: Exception) { false }
+            }
+            onResult(bos)
+        }
+    }
+
+    private fun kodKaydi(branchId: String) = hashMapOf<String, Any>(
+        "branchId" to branchId,
+        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+    )
+
+    /**
+     * Sihirbaz adım 1: şube + isletmeKodlari/{kod} TEK batch (kural: kod yoksa oluşur, şube aynı yazımda kodu alır).
+     * Kod alınmışsa batch reddedilir, hiçbir kayıt oluşmaz.
+     */
+    fun createBranchWithCode(ad: String, kod: String, onSuccess: (String) -> Unit, onError: (String) -> Unit) {
+        if (_userRole.value != Roles.ADMIN) { onError("Yalnızca yönetici yeni işletme ekleyebilir."); return }
+        val cleanName = ad.trim()
+        val cleanKod = com.example.utils.IsletmeKodu.normalize(kod)
+        com.example.utils.KurulumSihirbazi.subeHatasi(cleanName, cleanKod)?.let { onError(it); return }
+        db.collection("branches").whereEqualTo("ad", cleanName).get()
+            .addOnSuccessListener { same ->
+                if (!same.isEmpty) { onError("Bu isimde ($cleanName) bir şube zaten mevcut."); return@addOnSuccessListener }
+                val ref = db.collection("branches").document()
+                val branchData = hashMapOf(
+                    "ad" to cleanName,
+                    "slug" to cleanKod,
+                    "apiKey" to generateApiKey(),
+                    "locationCheckEnabled" to true,
+                    "aktif" to true,
+                    "isletmeKodu" to cleanKod,
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )
+                db.batch()
+                    .set(ref, branchData)
+                    .set(db.collection("isletmeKodlari").document(cleanKod), kodKaydi(ref.id))
+                    .commit()
+                    .addOnSuccessListener {
+                        logAuditEvent(ref.id, "Şube Oluşturuldu", "Şube: $cleanName (işletme kodu: $cleanKod)")
+                        onSuccess(ref.id)
+                    }
+                    .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Şube oluşturulamadı. Kod alınmış olabilir; başka bir kod deneyin.")) }
+            }
+            .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Şube adı kontrolü yapılamadı.")) }
+    }
+
+    /** Kodsuz mevcut şubeye kod atama (bir kez; sonra değiştirilemez). Şube güncellemesi + kod kaydı tek batch. */
+    fun assignBusinessCode(branchId: String, kod: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        if (_userRole.value != Roles.ADMIN) { onError("Bu ayarı değiştirme yetkiniz yok."); return }
+        val cleanKod = com.example.utils.IsletmeKodu.normalize(kod)
+        com.example.utils.IsletmeKodu.dogrula(cleanKod)?.let { onError(it.mesaj); return }
+        if (!_branches.value.firstOrNull { it.id == branchId }?.isletmeKodu.isNullOrBlank()) { onError("Bu şubenin işletme kodu zaten var; değiştirilemez."); return }
+        db.batch()
+            .update(db.collection("branches").document(branchId), "isletmeKodu", cleanKod)
+            .set(db.collection("isletmeKodlari").document(cleanKod), kodKaydi(branchId))
+            .commit()
+            .addOnSuccessListener {
+                logAuditEvent(branchId, "İşletme Kodu Atandı", "Kod: $cleanKod")
+                onSuccess()
+            }
+            .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Kod atanamadı. Kod alınmış olabilir; başka bir kod deneyin.")) }
+    }
+
     fun updateBranchLocationCheck(
         branchId: String,
         enabled: Boolean,
@@ -1543,7 +1648,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         ad = doc.getString("ad") ?: "",
                         fcmToken = doc.getString("fcmToken") ?: "",
                         aktif = doc.getBoolean("aktif") ?: true,
-                        createdAt = doc.getTimestamp("createdAt")
+                        createdAt = doc.getTimestamp("createdAt"),
+                        isletmeKodu = doc.getString("isletmeKodu") ?: ""
                     )
                 }
                 // Filter out admin
@@ -1605,13 +1711,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
                 viewModelScope.launch(Dispatchers.IO) {
                     try {
+                        // Faz D: kod şube belgesinden taze okunur (önbellekteki liste eksik olabilir).
+                        val isletmeKodu = try {
+                            db.collection("branches").document(finalBranchId).get().awaitTask().getString("isletmeKodu")
+                        } catch (e: Exception) {
+                            withContext(Dispatchers.Main) { onError(ErrorUtils.parseError(e, "Şube bilgisi okunamadı, tekrar deneyin.")) }
+                            return@launch
+                        }
+                        val istek = try {
+                            com.example.utils.WpKullaniciSozlesmesi.istek(formattedUsername, sifre, rol, ad, finalBranchId, isletmeKodu)
+                        } catch (_: IllegalArgumentException) {
+                            withContext(Dispatchers.Main) { onError("Kullanıcı adı ya da şubenin işletme kodu geçersiz.") }
+                            return@launch
+                        }
                         val jsonBody = JSONObject().apply {
                             put("idToken", idToken)
-                            put("kullaniciAdi", formattedUsername)
-                            put("sifre", sifre)
-                            put("rol", rol)
-                            put("ad", ad.trim())
-                            put("branchId", finalBranchId)
+                            istek.forEach { (k, v) -> put(k, v) }
                         }.toString()
 
                         val url = URL(com.example.utils.AdminSite.endpoint(_adminSiteUrl.value, "create-user"))
@@ -1672,16 +1787,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
                         val jsonResponse = try { JSONObject(responseText) } catch (_: Exception) { null }
                         val success = jsonResponse?.optBoolean("success", false) ?: false
+                        val karar = com.example.utils.WpKullaniciSozlesmesi.degerlendir(
+                            istek, success, com.example.utils.MiniJson.parse(responseText) as? Map<*, *>
+                        )
 
                         withContext(Dispatchers.Main) {
-                            if (success) {
+                            if (karar is com.example.utils.WpKullaniciSozlesmesi.Basarili) {
+                                warnIfBranchHasNoCode(finalBranchId, isletmeKodu, formattedUsername)
                                 onSuccess()
+                            } else if (success && karar is com.example.utils.WpKullaniciSozlesmesi.Guncelle) {
+                                Toast.makeText(context, karar.mesaj, Toast.LENGTH_LONG).show()
+                                onError(karar.mesaj)
                             } else if (com.example.utils.AdminSite.isNoRoute(responseCode, responseText)) {
                                 Toast.makeText(context, com.example.utils.AdminSite.UNREACHABLE_MESSAGE, Toast.LENGTH_LONG).show()
                                 onError(com.example.utils.AdminSite.UNREACHABLE_MESSAGE)
                             } else if (serverBusy) {
                                 Toast.makeText(context, com.example.utils.AdminSite.SERVER_BUSY_MESSAGE, Toast.LENGTH_LONG).show()
                                 onError(com.example.utils.AdminSite.SERVER_BUSY_MESSAGE)
+                            } else if (karar is com.example.utils.WpKullaniciSozlesmesi.Guncelle) {
+                                Toast.makeText(context, karar.mesaj, Toast.LENGTH_LONG).show()
+                                onError(karar.mesaj)
                             } else {
                                 // Sunucu metni yalnızca Türkçe ise gösterilir; İngilizce/HTML/teknik metin kullanıcıya sızmaz.
                                 val raw = jsonResponse?.optString("msg")?.takeIf { it.isNotBlank() }
@@ -1753,6 +1878,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
+    /**
+     * Faz D: admin dışı (müdür) kodsuz şubeye kullanıcı eklediğinde engelleme yok (eski biçim), admin'e denetim
+     * kaydıyla uyarı düşülür. Admin ayrıca şube ekranında "işletme kodu verin" uyarısını görür.
+     */
+    private fun warnIfBranchHasNoCode(branchId: String, isletmeKodu: String?, kullaniciAdi: String) {
+        if (!com.example.utils.FeatureFlags.ISLETME_KODU_ENABLED) return
+        if (_userRole.value == Roles.ADMIN || !isletmeKodu.isNullOrBlank() || branchId.isBlank()) return
+        logAuditEvent(branchId, "İşletme Kodu Eksik", "Kodsuz şubeye kullanıcı eklendi ($kullaniciAdi). Yönetici bu şubeye işletme kodu vermeli.")
+    }
+
     /** createStaffUser (callable). HTTP/yeniden deneme mantığı [CloudStaffClient]'tadır. */
     private fun addUserViaCloud(
         branchId: String,
@@ -1764,7 +1899,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         onError: (String) -> Unit
     ) {
         val finalBranchId = if (_userRole.value == Roles.MUDUR) _userBranchId.value else branchId
-        runCloudCall(onSuccess, onError) { client, idToken ->
+        val onCreated = {
+            warnIfBranchHasNoCode(finalBranchId, _currentBranch.value?.takeIf { it.id == finalBranchId }?.isletmeKodu, kullaniciAdi.trim().lowercase())
+            onSuccess()
+        }
+        runCloudCall(onCreated, onError) { client, idToken ->
             client.createUser(idToken, kullaniciAdi, sifre, rol, ad, finalBranchId)
         }
     }
@@ -2491,7 +2630,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun sendPasswordResetForUser(email: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        val targetEmail = if (email.contains("@")) email else "$email@qrservis.local"
+        val targetEmail = if (email.contains("@")) email else com.example.utils.IsletmeKodu.eskiEposta(email)
         auth.sendPasswordResetEmail(targetEmail)
             .addOnSuccessListener { onSuccess() }
             .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Sıfırlama bağlantısı gönderilemedi.")) }
@@ -3075,7 +3214,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         ad = doc.getString("ad") ?: "",
                         fcmToken = doc.getString("fcmToken") ?: "",
                         aktif = doc.getBoolean("aktif") ?: true,
-                        createdAt = doc.getTimestamp("createdAt")
+                        createdAt = doc.getTimestamp("createdAt"),
+                        isletmeKodu = doc.getString("isletmeKodu") ?: ""
                     )
                 }
                 onWaitersLoaded(list)

@@ -19,7 +19,9 @@ data class Branch(
     val siteUrl: String? = null,
     val sonEslesme: Timestamp? = null,
     val sonAnahtarYenileme: Timestamp? = null,
-    val siparisAkisi: String? = null
+    val siparisAkisi: String? = null,
+    // Faz D: işletme kodu (kullanıcı adı ad alanı). Atandıktan sonra değiştirilemez (kurallar).
+    val isletmeKodu: String? = null
 )
 
 data class User(
@@ -30,7 +32,9 @@ data class User(
     val ad: String = "",
     val fcmToken: String = "",
     val aktif: Boolean = true,
-    val createdAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    // Faz D: kodlu şubede açılan hesabın işletme kodu (boş = eski, global biçim). kullaniciAdi yalnız ad.
+    val isletmeKodu: String = ""
 )
 
 data class Table(

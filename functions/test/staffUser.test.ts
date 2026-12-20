@@ -254,3 +254,70 @@ test("müdür dokümanında eski 'uid' alanı fazladan olsa da (rol+branchId ge�
   const r = await createStaffUserCore(deps(), "mUid", input({ kullaniciAdi: "uid.alanli" }));
   assert.equal(r.branchId, "b1");
 });
+
+// ───────── Faz D: işletme kodu ad alanı ─────────
+async function kodla(branchId: string, kod: string) {
+  await db().collection("branches").doc(branchId).update({ isletmeKodu: kod });
+  await db().collection("isletmeKodlari").doc(kod).set({ branchId });
+}
+
+test("Faz D: kodlu şubede e-posta ad+kod@, users.isletmeKodu yazılır, kullaniciAdi yalnız ad", async () => {
+  await kodla("b1", "kafe-a");
+  const r = await createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "Mehmet", branchId: undefined }));
+  assert.equal(r.email, `mehmet+kafe-a@${EMAIL_DOMAIN}`);
+  assert.equal(r.isletmeKodu, "kafe-a");
+  assert.equal((await auth().getUser(r.uid)).email, `mehmet+kafe-a@${EMAIL_DOMAIN}`);
+  const d = (await db().collection("users").doc(r.uid).get()).data()!;
+  assert.equal(d.kullaniciAdi, "mehmet");
+  assert.equal(d.isletmeKodu, "kafe-a");
+});
+
+test("Faz D: farklı kodlu iki şubede aynı kullanıcı adı açılır; aynı kodda çakışır", async () => {
+  await kodla("b1", "kafe-a");
+  await kodla("b2", "kafe-b");
+  const a = await createStaffUserCore(deps(), "admin", input({ kullaniciAdi: "mehmet", branchId: "b1" }));
+  const b = await createStaffUserCore(deps(), "admin", input({ kullaniciAdi: "mehmet", branchId: "b2" }));
+  assert.notEqual(a.email, b.email);
+  await rejects(createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "mehmet", branchId: undefined })), "already-exists");
+  assert.equal(await authCount(), 2);
+});
+
+test("Faz D: kodsuz şube eski biçim (alan yazılmaz); kodlu 'mehmet' eski ad alanını işgal etmez", async () => {
+  await kodla("b1", "kafe-a");
+  await createStaffUserCore(deps(), "admin", input({ kullaniciAdi: "mehmet", branchId: "b1" }));
+  const r = await createStaffUserCore(deps(), "admin", input({ kullaniciAdi: "mehmet", branchId: "b2" }));
+  assert.equal(r.email, `mehmet@${EMAIL_DOMAIN}`);
+  assert.equal(r.isletmeKodu, "");
+  assert.equal((await db().collection("users").doc(r.uid).get()).data()!.isletmeKodu, undefined);
+  // eski biçimde ikinci 'mehmet' yine çakışır
+  await createStaffUserCore(deps(), "admin", input({ kullaniciAdi: "ayse", branchId: "b2" }));
+  await rejects(createStaffUserCore(deps(), "admin", input({ kullaniciAdi: "ayse", branchId: "b2", rol: "bar" })), "already-exists");
+});
+
+test("Faz D: şube sonradan kod alınca aynı şubedeki eski biçimli adla kodlu hesap açılmaz", async () => {
+  await createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "eski.ad", branchId: undefined }));
+  await kodla("b1", "kafe-a");
+  await rejects(createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "eski.ad", branchId: undefined })), "already-exists");
+});
+
+test("Faz D: kod kaydı yok/başka şubeye ait/geçersiz → failed-precondition, Auth hesabı açılmaz", async () => {
+  await db().collection("branches").doc("b1").update({ isletmeKodu: "kafe-a" });
+  await rejects(createStaffUserCore(deps(), "m1", input({ branchId: undefined })), "failed-precondition");
+  await db().collection("isletmeKodlari").doc("kafe-a").set({ branchId: "b2" });
+  await rejects(createStaffUserCore(deps(), "m1", input({ branchId: undefined })), "failed-precondition");
+  await db().collection("branches").doc("b1").update({ isletmeKodu: "admin" });
+  await db().collection("isletmeKodlari").doc("admin").set({ branchId: "b1" });
+  await rejects(createStaffUserCore(deps(), "m1", input({ branchId: undefined })), "failed-precondition");
+  assert.equal(await authCount(), 0);
+});
+
+test("Faz D: kodlu hesap kodlu e-postayla giriş yapar, eski biçimle yapamaz", async () => {
+  await kodla("b1", "kafe-a");
+  await createStaffUserCore(deps(), "m1", input({ kullaniciAdi: "giris", branchId: undefined }));
+  const signIn = (email: string) => fetch(
+    `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: "sifre123", returnSecureToken: true }) },
+  );
+  assert.equal((await signIn(`giris+kafe-a@${EMAIL_DOMAIN}`)).status, 200);
+  assert.notEqual((await signIn(`giris@${EMAIL_DOMAIN}`)).status, 200);
+});
