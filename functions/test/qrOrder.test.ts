@@ -2,7 +2,8 @@
 import { test, beforeEach, before } from "node:test";
 import assert from "node:assert/strict";
 import { getFirestore } from "firebase-admin/firestore";
-import { createQrOrderCore, onCallUpdatedCore, qrRateKey, QR_RATE, qrOrderId } from "../src/qrOrder";
+import { createQrOrderCore, onCallUpdatedCore, qrRateKey, QR_RATE, qrOrderId, qrCallId } from "../src/qrOrder";
+import { callStatusCore } from "../src/siteCalls";
 import { signBody } from "../src/menu";
 import { deriveSiteKey, QR_KEY_PREFIX, MENU_KEY_PREFIX } from "../src/siteKey";
 import { initEmulatorApp, clearEmulators } from "./helpers";
@@ -264,4 +265,159 @@ test("garson siparişi (kaynak garson, callId yok) ve çağrının şubesi uyuş
   const t = (await db().collection("tickets").doc(`${a.orderId}_mutfak`).get()).data()!;
   assert.equal(t.olusturanUid, "42");
   assert.equal(t.olusturanAd, "Garson");
+});
+
+// ═════════ C1b: callId'siz → çağrıyı sunucu yazar ═════════
+const noCall = (o: Record<string, unknown> = {}) => {
+  const b = body(o);
+  delete (b as Record<string, unknown>).callId;
+  return b;
+};
+const callDoc = async (id: string) => (await db().collection("calls").doc(id).get()).data();
+const WP_CALL_KEYS = ["branchId", "masaNo", "tip", "durum", "onaylayanUid", "onaylayanAd", "notDili", "items", "createdAt"];
+
+test("C1b callId'siz başarı: calls + orders tek transaction; çağrı alanları WP ile birebir (+kaynak); yanıtta callId", async () => {
+  const p = noCall({
+    notDili: "en",
+    items: [
+      { itemId: "kofte", adet: 2, not: "no onion", notTr: "soğansız", birimFiyatKurus: 25000, urunAdi: "SAHTE", ad: "SAHTE", birimFiyat: 1 },
+      { itemId: "cay", adet: 1 },
+    ],
+  });
+  const r = await post(p);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const callId = qrCallId("b1", p.wpOrderId as string);
+  assert.equal(callId, `qr_b1_${p.wpOrderId}_c`);
+  assert.equal(r.body.callId, callId);
+  assert.equal(r.body.orderId, qrOrderId("b1", p.wpOrderId as string));
+  const o = (await db().collection("orders").doc(r.body.orderId as string).get()).data()!;
+  assert.equal(o.callId, callId);
+  assert.equal(o.kalemler[0].fiyatKurus, 25000, "sipariş fiyatı eskisi gibi WP'nin imzalı fiyatı");
+  const c = (await callDoc(callId))!;
+  assert.deepEqual(Object.keys(c).sort(), [...WP_CALL_KEYS, "kaynak"].sort());
+  assert.ok(c.createdAt instanceof Timestamp);
+  assert.deepEqual({ ...c, createdAt: null }, {
+    branchId: "b1", masaNo: "5", tip: "siparis", durum: "bekliyor", onaylayanUid: "", onaylayanAd: "", notDili: "en", kaynak: "site",
+    createdAt: null,
+    items: [
+      { urunAdi: "Köfte", adet: 2, notOrijinal: "no onion", notTr: "soğansız", ceviri_hata: false, birimFiyat: 250 },
+      { urunAdi: "Çay", adet: 1, notOrijinal: "", notTr: "", ceviri_hata: false, birimFiyat: 30 },
+    ],
+  }, "urunAdi menüden, birimFiyat siparişteki imzalı fiyattan; istemcinin urunAdi/ad/birimFiyat'ı yok sayılır");
+  assert.equal((await tickets()).length, 0);
+});
+
+test("C1b tekrar deneme tek çağrı; farklı içerik (adet / notTr / notDili) → 409 farkli-icerik, yeni yazım yok", async () => {
+  const p = noCall({ items: [{ itemId: "kofte", adet: 1, not: "acısız", notTr: "mild" }] });
+  const a = await post(p);
+  const b = await post(p);
+  assert.equal(b.status, 200);
+  assert.equal(b.body.tekrar, true);
+  assert.equal(b.body.callId, a.body.callId);
+  assert.equal(b.body.orderId, a.body.orderId);
+  const [ca, cb] = await Promise.all([post(p), post(p)]);
+  assert.equal(ca.body.callId, a.body.callId);
+  assert.equal(cb.body.callId, a.body.callId);
+  for (const d of [{ items: [{ itemId: "kofte", adet: 2, not: "acısız", notTr: "mild" }] },
+    { items: [{ itemId: "kofte", adet: 1, not: "acısız", notTr: "spicy" }] }, { notDili: "de" }]) {
+    const r = await post({ ...p, ...d });
+    assert.equal(r.status, 409, JSON.stringify(d));
+    assert.equal(r.body.kod, "farkli-icerik");
+  }
+  const withCall = await post({ ...p, callId: "wp-cagri-1" });
+  assert.equal(withCall.status, 409, "aynı wpOrderId eski yolla gönderilirse de farklı içerik");
+  assert.equal((await db().collection("calls").get()).size, 1);
+  assert.equal((await orders()).length, 1);
+});
+
+test("C1b siparisAkisi!='uygulama' → 409 akis-kapali ve HİÇBİR belge yazılmaz (calls, orders, rate_limits)", async () => {
+  await db().collection("tables").doc("tw").set({ branchId: "bWp", masaNo: "1" });
+  await db().collection("tables").doc("tv").set({ branchId: "bVarsayilan", masaNo: "1" });
+  for (const [b, t] of [["bWp", "tw"], ["bVarsayilan", "tv"]]) {
+    const r = await post(noCall({ branchId: b, tableId: t }));
+    assert.equal(r.status, 409);
+    assert.equal(r.body.kod, "akis-kapali");
+  }
+  for (const col of ["calls", "orders", "rate_limits", "tickets"]) assert.equal((await db().collection(col).get()).size, 0, col);
+});
+
+test("C1b masaNo: slug yolu WP slug'ı; sayısal masaNo metin; tableId → masa kaydının masaNo'su; tutarsız/eksik → 400", async () => {
+  await db().collection("tables").doc("b1__bahce-6").set({ branchId: "b1", masaNo: "bahce-6", ad: "Bahçe 6", aktif: true, kaynak: "wp" });
+  await db().collection("tables").doc("tElle").set({ branchId: "b1", ad: "Teras" });
+  const slug = await post(noCall({ tableId: undefined, masaNo: "bahce-6" }));
+  assert.equal((await callDoc(slug.body.callId as string))!.masaNo, "bahce-6");
+  const byId = await post(noCall({ tableId: "b1__bahce-6" }));
+  assert.equal((await callDoc(byId.body.callId as string))!.masaNo, "bahce-6");
+  const num = await post(noCall({ tableId: undefined, masaNo: 7 }));
+  assert.equal((await callDoc(num.body.callId as string))!.masaNo, "7");
+  const both = await post(noCall({ tableId: "b1__bahce-6", masaNo: "bahce-6" }));
+  assert.equal(both.status, 200);
+  assert.equal((await post(noCall({ tableId: "b1__bahce-6", masaNo: "bahce-7" }))).status, 400, "tutarsız");
+  assert.equal((await post(noCall({ tableId: "tElle" }))).status, 400, "masa kaydında masaNo yok, gövdede de yok");
+  const elle = await post(noCall({ tableId: "tElle", masaNo: "teras-1" }));
+  assert.equal((await callDoc(elle.body.callId as string))!.masaNo, "teras-1");
+});
+
+test("C1b doğrulama: notDili deseni, notTr tip/uzunluk; kontrol karakterleri temizlenir; porsiyon/ekstra urunAdi'de; eski yolda notTr yok sayılır", async () => {
+  assert.equal((await post(noCall({ notDili: "ENGLISH" }))).status, 400);
+  assert.equal((await post(noCall({ notDili: 5 }))).status, 400);
+  assert.equal((await post(noCall({ items: [{ itemId: "kofte", adet: 1, notTr: 3 }] }))).status, 400);
+  assert.equal((await post(noCall({ items: [{ itemId: "kofte", adet: 1, notTr: "x".repeat(281) }] }))).status, 400);
+  assert.equal((await post({ ...body(), callId: 5 })).status, 400);
+  assert.equal((await post({ ...body(), callId: "a/b" })).status, 400);
+  await db().collection("branches").doc("b1").collection("menu").doc("ayran").set({
+    ad: "Ayran", fiyatKurus: 4000, istasyon: "bar", aktif: true,
+    porsiyonlar: [{ id: "Duble", ad: "Duble", fiyatKurus: 6000 }], ekstralar: [{ id: "Buz", ad: "Buz", fiyatKurus: 50 }],
+  });
+  const r = await post(noCall({ notDili: "pt-BR", items: [{ itemId: "ayran", adet: 1, porsiyonId: "duble", ekstraIdler: ["buz"], birimFiyatKurus: 6050, not: "a\u0007b\nc", notTr: " \tçok soğuk\u0000 " }] }));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const c = (await callDoc(r.body.callId as string))!;
+  assert.equal(c.notDili, "pt-BR");
+  assert.deepEqual(c.items, [{ urunAdi: "Ayran (Duble) + Buz", adet: 1, notOrijinal: "a b c", notTr: "çok soğuk", ceviri_hata: false, birimFiyat: 60.5 }]);
+  const old = await post({ ...body(), items: [{ itemId: "kofte", adet: 1, notTr: 3 }] });
+  assert.equal(old.status, 200, "callId'li eski yolda notTr hiç okunmaz");
+  assert.equal(old.body.callId, `call-${seq}`, "eski yolda yanıtta gönderilen callId");
+  assert.equal((await callDoc(`call-${seq}`)), undefined, "eski yolda çağrı yazılmaz");
+});
+
+test("C1b onay → fiş zinciri ve iptal: sunucunun yazdığı çağrıyla onQrCallUpdated bugünkü gibi", async () => {
+  const a = await post(noCall({ items: [{ itemId: "kofte", adet: 2, not: "az pişmiş" }, { itemId: "cay", adet: 1 }] }));
+  const before = (await callDoc(a.body.callId as string))!;
+  const after = { ...before, durum: "onaylandi", onaylayanUid: "g1", onaylayanAd: "Ali" };
+  await db().collection("calls").doc(a.body.callId as string).update({ durum: "onaylandi", onaylayanUid: "g1", onaylayanAd: "Ali" });
+  assert.equal(await onCallUpdatedCore(db(), a.body.callId as string, before, after), "fis-olustu");
+  const ts = (await tickets()).map((t) => t.data());
+  assert.deepEqual(ts.map((t) => t.istasyon).sort(), ["bar", "mutfak"]);
+  assert.ok(ts.every((t) => t.olusturanUid === "g1" && t.olusturanAd === "Ali" && t.kaynak === "qr" && t.masaAd === "5"));
+  assert.equal((await db().collection("orders").doc(a.body.orderId as string).get()).data()!.durum, "acik");
+  assert.equal(await onCallUpdatedCore(db(), a.body.callId as string, before, after), "islem-yok", "çift tetikleme");
+  const b = await post(noCall());
+  const bBefore = (await callDoc(b.body.callId as string))!;
+  assert.equal(await onCallUpdatedCore(db(), b.body.callId as string, bBefore, { ...bBefore, durum: "iptal" }), "iptal-edildi");
+  assert.equal((await db().collection("orders").doc(b.body.orderId as string).get()).data()!.durum, "iptal");
+  assert.equal((await tickets()).length, 2, "iptal fiş üretmez");
+});
+
+test("C1b callStatus: tip=siparis çağrısı için yalnız {durum, tip, guncellenme}; durum değişimi görünür; başka şube 'yok'", async () => {
+  const a = await post(noCall());
+  const cs = (branchId: string, callId: string) => {
+    const raw = JSON.stringify({ branchId, callId });
+    return callStatusCore(db(), { masterSecret: MASTER, rawBody: raw, signatureHeader: signBody(key(branchId), raw, NOW / 1000), nowMs: NOW, method: "POST" });
+  };
+  const r1 = await cs("b1", a.body.callId as string);
+  assert.equal(r1.status, 200);
+  assert.deepEqual(Object.keys(r1.body).sort(), ["durum", "guncellenme", "tip"]);
+  assert.equal(r1.body.durum, "bekliyor");
+  assert.equal(r1.body.tip, "siparis");
+  await db().collection("calls").doc(a.body.callId as string).update({ durum: "onaylandi" });
+  assert.equal((await cs("b1", a.body.callId as string)).body.durum, "onaylandi");
+  assert.deepEqual((await cs("b2", a.body.callId as string)).body, { durum: "yok" });
+});
+
+test("C1b qrCallId: deterministik, 128 karakteri aşarsa özet biçimi (callStatus deseni)", () => {
+  assert.equal(qrCallId("b1", "wp-9"), "qr_b1_wp-9_c");
+  const long = qrCallId("x".repeat(128), "y".repeat(64));
+  assert.match(long, /^qr_[0-9a-f]{40}_c$/);
+  assert.equal(long, qrCallId("x".repeat(128), "y".repeat(64)));
+  assert.notEqual(long, qrCallId("x".repeat(128), "z".repeat(64)));
 });

@@ -22,6 +22,24 @@ export const QR_RATE: RateLimit = {
 };
 export const qrRateKey = (branchId: string) => `qr_${branchId}`;
 export const qrOrderId = (branchId: string, wpOrderId: string) => `qr_${branchId}_${wpOrderId}`;
+/**
+ * C1b: callId gönderilmezse sunucunun yazdığı sipariş çağrısının kimliği (deterministik → tekrar denemede ikinci çağrı yok).
+ * wpOrderId "_" içermez → ayrıştırma belirsiz değil. callStatus'un 128 karakter sınırını aşarsa özet biçimi.
+ */
+export const qrCallId = (branchId: string, wpOrderId: string): string => {
+  const plain = `qr_${branchId}_${wpOrderId}_c`;
+  return plain.length <= 128 ? plain : `qr_${createHash("sha256").update(`${branchId}\n${wpOrderId}`).digest("hex").slice(0, 40)}_c`;
+};
+export const QR_CALL_SOURCE = "site";
+export const QR_NOTE_TR_MAX = 280;
+export const NOTE_LANG_RE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
+
+/** Kontrol karakterleri boşluğa; baş/son boşluk kırpılır (çağrı notları; sipariş/fiş notu eskisi gibi). */
+const cleanText = (v: string) => v.replace(/[\u0000-\u001F\u007F]/g, " ").trim();
+
+/** Çağrı belgesindeki ürün adı: menü adı + porsiyon + ekstralar (hepsi menüden). */
+const callItemName = (k: ResolvedLine) =>
+  (k.ad || k.itemId) + (k.porsiyonAd ? ` (${k.porsiyonAd})` : "") + (k.ekstralar?.length ? ` + ${k.ekstralar.map((e) => e.ad).join(", ")}` : "");
 
 const fail = (status: number, hata: string, extra: Record<string, unknown> = {}): SyncResponse =>
   ({ status, body: { ok: false, hata, ...extra } });
@@ -63,13 +81,37 @@ export async function createQrOrderCore(
 
   const wpOrderId = str(payload.wpOrderId);
   if (!WP_ORDER_ID_RE.test(wpOrderId)) return fail(400, "wpOrderId geçersiz (1-64 karakter; harf, rakam, tire).");
-  const callId = str(payload.callId);
-  if (!callId || callId.length > 128 || callId.includes("/")) return fail(400, "callId gerekli.");
+  // callId VARSA: WP çağrıyı kendisi yazmış (eski yol, birebir). YOKSA: çağrıyı bu fonksiyon siparişle aynı transaction'da yazar.
+  const callIdRaw = payload.callId;
+  if (callIdRaw !== undefined && callIdRaw !== null && typeof callIdRaw !== "string") return fail(400, "callId metin olmalı.");
+  const givenCallId = str(callIdRaw);
+  if (callIdRaw !== undefined && callIdRaw !== null && (!givenCallId || givenCallId.length > 128 || givenCallId.includes("/"))) {
+    return fail(400, "callId geçersiz.");
+  }
+  const serverCall = !givenCallId;
   let lines: Line[];
   try {
     lines = parseLines(payload.items, { qr: true });
   } catch (e) {
     return fail(400, e instanceof HttpsError ? e.message : "items geçersiz.");
+  }
+  // Yalnız sunucu çağrısı modunda: satır başına notTr (isteğe bağlı) ve notDili.
+  let notTrs: string[] = [];
+  let notDili = "tr";
+  if (serverCall) {
+    const items = payload.items as Array<Record<string, unknown> | null>;
+    for (let i = 0; i < items.length; i++) {
+      const v = items[i]?.notTr;
+      if (v !== undefined && v !== null && typeof v !== "string") return fail(400, `${i + 1}. kalem: notTr metin olmalı.`);
+      const t = typeof v === "string" ? cleanText(v) : "";
+      if (t.length > QR_NOTE_TR_MAX) return fail(400, `${i + 1}. kalem: notTr en fazla ${QR_NOTE_TR_MAX} karakter.`);
+      notTrs.push(t);
+    }
+    const d = payload.notDili;
+    if (d !== undefined && d !== null) {
+      if (typeof d !== "string" || !NOTE_LANG_RE.test(d.trim())) return fail(400, "notDili geçersiz (ör. tr, en, de, pt-BR).");
+      notDili = d.trim();
+    }
   }
   const noteRaw = payload.musteriNotu;
   if (noteRaw !== undefined && noteRaw !== null && typeof noteRaw !== "string") return fail(400, "musteriNotu metin olmalı.");
@@ -87,6 +129,10 @@ export async function createQrOrderCore(
   const tablesCol = db.collection("tables");
   let tableId = str(payload.tableId);
   let masaAd = "";
+  // Çağrı belgesinin masaNo'su: WP'nin bugün yazdığı değer = masa slug'ı = tables.masaNo (syncMenu yazar).
+  let tableMasaNo = "";
+  const masaNoOf = (d: FirebaseFirestore.DocumentData | undefined) =>
+    typeof d?.masaNo === "number" ? String(d.masaNo) : str(d?.masaNo);
   // Pasif masa yeni siparişi reddeder; ama aynı siparişin tekrarı (idempotent) 200 dönebilsin diye hata, tekrar kontrolünden sonra verilir.
   let masaPasif = false;
   if (tableId) {
@@ -95,6 +141,13 @@ export async function createQrOrderCore(
     if (!t.exists || str(t.data()?.branchId) !== branchId) return fail(404, "Masa bulunamadı.");
     if (!isTableActive(t.data())) masaPasif = true;
     masaAd = tableDisplayName(t.data(), tableId);
+    tableMasaNo = masaNoOf(t.data());
+    if (serverCall) {
+      // Gövdede masaNo da varsa masa kaydıyla tutarlı olmalı; masa kaydında masaNo yoksa gövdedeki kullanılır.
+      const bodyNo = typeof payload.masaNo === "number" ? String(payload.masaNo) : str(payload.masaNo);
+      if (bodyNo && tableMasaNo && bodyNo !== tableMasaNo) return fail(400, "masaNo, tableId'nin masasıyla tutarsız.");
+      if (!tableMasaNo) tableMasaNo = bodyNo;
+    }
   } else {
     const rawNo = payload.masaNo;
     const masaNo = typeof rawNo === "number" ? String(rawNo) : str(rawNo);
@@ -108,6 +161,7 @@ export async function createQrOrderCore(
       if (!isTableActive(byId.data())) masaPasif = true;
       tableId = byId.id;
       masaAd = tableDisplayName(byId.data(), byId.id);
+      tableMasaNo = masaNo;
     } else {
       const found = new Map<string, FirebaseFirestore.DocumentData>();
       const candidates: Array<string | number> = [masaNo];
@@ -121,11 +175,19 @@ export async function createQrOrderCore(
       if (!isTableActive(data)) masaPasif = true;
       tableId = id;
       masaAd = tableDisplayName(data, id);
+      tableMasaNo = masaNo;
     }
   }
 
+  if (serverCall && !tableMasaNo) return fail(400, "Masanın masaNo'su yok; gövdede masaNo gönderin.");
   const orderId = qrOrderId(branchId, wpOrderId);
-  const digest = digestOf(branchId, tableId, callId, lines, musteriNotu);
+  const callId = serverCall ? qrCallId(branchId, wpOrderId) : givenCallId;
+  // Eski yolun özeti BİREBİR aynı (kayıtlı istekOzeti'ler geçerli kalsın); yeni yolda çağrı alanları da özete girer.
+  const digest = serverCall
+    ? createHash("sha256").update(JSON.stringify({
+      branchId, tableId, callId: "", lines: lines.map(canonLine), note: musteriNotu, mod: "sunucu-cagri", notDili, notTrs, masaNo: tableMasaNo,
+    })).digest("hex")
+    : digestOf(branchId, tableId, callId, lines, musteriNotu);
   const orderRef = db.collection("orders").doc(orderId);
   const existing = (d: FirebaseFirestore.DocumentData): SyncResponse => {
     if (d.istekOzeti !== digest) {
@@ -134,7 +196,8 @@ export async function createQrOrderCore(
     return {
       status: 200,
       body: {
-        ok: true, orderId, tekrar: true, durum: d.durum, araToplamKurus: d.araToplamKurus ?? 0, fiyatFarkUyari: d.fiyatFarkUyari === true,
+        ok: true, orderId, callId: typeof d.callId === "string" ? d.callId : callId, tekrar: true, durum: d.durum,
+        araToplamKurus: d.araToplamKurus ?? 0, fiyatFarkUyari: d.fiyatFarkUyari === true,
         uyarilar: warningsOf((d.kalemler ?? []) as ResolvedLine[]),
       },
     };
@@ -169,10 +232,26 @@ export async function createQrOrderCore(
         });
       }
       tx.create(orderRef, doc);
+      if (serverCall) {
+        // Alanlar: WP'nin bugün yazdığı sipariş çağrısıyla birebir (Android parseCallDoc + onQrCallUpdated) + kaynak.
+        // urunAdi menüden; birimFiyat siparişle aynı (WP imzalı fiyat, kampanya dahil) → çağrı ve hesap tutarlı; adet/notlar gövdeden.
+        tx.create(db.collection("calls").doc(callId), {
+          branchId, masaNo: tableMasaNo, tip: "siparis", durum: "bekliyor", onaylayanUid: "", onaylayanAd: "", notDili,
+          items: kalemler.map((k, i) => {
+            const notOrijinal = cleanText(lines[i].not);
+            const it: Record<string, unknown> = {
+              urunAdi: callItemName(k), adet: k.adet, notOrijinal, notTr: notTrs[i] || notOrijinal, ceviri_hata: false,
+            };
+            if (typeof k.fiyatKurus === "number") it.birimFiyat = k.fiyatKurus / 100;
+            return it;
+          }),
+          createdAt: FieldValue.serverTimestamp(), kaynak: QR_CALL_SOURCE,
+        });
+      }
       return {
         status: 200,
         body: {
-          ok: true, orderId, tekrar: false, durum: "onay_bekliyor", araToplamKurus, uyarilar: warningsOf(kalemler),
+          ok: true, orderId, callId, tekrar: false, durum: "onay_bekliyor", araToplamKurus, uyarilar: warningsOf(kalemler),
           fiyatFarkUyari,
         },
       };
