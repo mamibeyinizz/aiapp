@@ -426,7 +426,13 @@ private fun NoteDialog(itemName: String, initial: String, onDismiss: () -> Unit,
                 modifier = Modifier.fillMaxWidth().testTag("order_note_input")
             )
         },
-        confirmButton = { TextButton(onClick = { onSave(text) }, modifier = Modifier.testTag("order_note_save")) { Text("Kaydet") } },
+        confirmButton = {
+            Button(
+                onClick = { onSave(text) },
+                colors = dialogPrimaryButtonColors(),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("order_note_save")
+            ) { Text("Kaydet", style = MaterialTheme.typography.labelLarge) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
         containerColor = DarkSurface
     )

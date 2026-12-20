@@ -73,6 +73,15 @@ fun PersonelListContent(
     var waiters by remember { mutableStateOf<List<User>>(emptyList()) }
     var waitersLoaded by remember(branchId) { mutableStateOf(false) }
 
+    // Süre etiketleri dakika çözünürlüğünde: ekran başına TEK zamanlayıcı (30 sn), değer yalnızca rozet yaprağında okunur.
+    val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(30_000L)
+            now.longValue = System.currentTimeMillis()
+        }
+    }
+
     DisposableEffect(branchId) {
         if (branchId.isNotEmpty()) {
             viewModel.startBranchActiveShiftsListener(branchId)
@@ -94,13 +103,6 @@ fun PersonelListContent(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        Text(
-            text = "Personel Canlı Durumu",
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
         if (!waitersLoaded && waiters.isEmpty() && branchId.isNotEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = BrandGold)
@@ -182,50 +184,7 @@ fun PersonelListContent(
 
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            // Live Status Badge
-                            val (badgeBg, badgeBorder, badgeText, badgeIcon) = when {
-                                activeShift != null && activeShift.molada -> {
-                                    Quadruple(
-                                        StatusAmber.copy(alpha = 0.15f),
-                                        StatusAmber,
-                                        "Molada",
-                                        StatusAmber
-                                    )
-                                }
-                                activeShift != null && !activeShift.molada -> {
-                                    Quadruple(
-                                        StatusGreen.copy(alpha = 0.15f),
-                                        StatusGreen,
-                                        "Vardiyada",
-                                        StatusGreenText
-                                    )
-                                }
-                                else -> {
-                                    Quadruple(
-                                        DarkBg,
-                                        TextSecondary.copy(alpha = 0.3f),
-                                        "Vardiyada değil",
-                                        TextSecondary
-                                    )
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .background(badgeBg, RoundedCornerShape(20.dp))
-                                    .border(1.dp, badgeBorder, RoundedCornerShape(20.dp))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    // Emoji/⚫ Inter'de yok: durum noktası vektör daire (renk + metin birlikte).
-                                    Box(modifier = Modifier.size(8.dp).background(badgeBorder.copy(alpha = 1f), CircleShape))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = badgeText,
-                                        color = badgeIcon,
-                                        style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
+                            PersonelStatusBadge(activeShift = activeShift, now = now)
                         }
                     }
                 }
@@ -234,7 +193,55 @@ fun PersonelListContent(
     }
 }
 
-private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+/**
+ * Canlı durum rozeti + altında süre (veri zaten dinleniyor: shifts.baslangic / molaBaslangic; yeni sorgu yok).
+ * Vardiyada: yeşil rozet + "2 sa 15 dk"; Molada: amber rozet "Molada · 5 dk"; değil: soluk rozet.
+ * Zaman yalnızca bu yaprakta okunur (liste yeniden çizilmez).
+ */
+@Composable
+private fun PersonelStatusBadge(activeShift: Shift?, now: androidx.compose.runtime.LongState) {
+    val onBreak = activeShift?.molada == true
+    val (badgeBg, badgeBorder, badgeTextColor) = when {
+        activeShift == null -> Triple(DarkBg, TextSecondary.copy(alpha = 0.3f), TextSecondary)
+        onBreak -> Triple(StatusAmber.copy(alpha = 0.15f), StatusAmber, StatusAmber)
+        else -> Triple(StatusGreen.copy(alpha = 0.15f), StatusGreen, StatusGreenText)
+    }
+    val nowMs = now.longValue
+    val badgeText = when {
+        activeShift == null -> "Vardiyada değil"
+        onBreak -> ShiftDateTimeUtils.staffBreakLabel(activeShift?.molaBaslangic, nowMs)
+        else -> "Vardiyada"
+    }
+    val elapsed = if (activeShift != null && !onBreak) ShiftDateTimeUtils.staffShiftElapsed(activeShift.baslangic, nowMs) else null
+
+    Column(horizontalAlignment = Alignment.End) {
+        Box(
+            modifier = Modifier
+                .background(badgeBg, RoundedCornerShape(20.dp))
+                .border(1.dp, badgeBorder, RoundedCornerShape(20.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Emoji/⚫ Inter'de yok: durum noktası vektör daire (renk + metin birlikte).
+                Box(modifier = Modifier.size(8.dp).background(badgeBorder.copy(alpha = 1f), CircleShape))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = badgeText,
+                    color = badgeTextColor,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+        if (elapsed != null) {
+            Text(
+                text = elapsed,
+                color = TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 2.dp, end = 4.dp).testTag("personel_shift_elapsed")
+            )
+        }
+    }
+}
 
 @Composable
 fun GarsonShiftDetailContent(

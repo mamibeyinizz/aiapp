@@ -899,11 +899,7 @@ fun MapLocationPickerDialog(
                             },
                             enabled = pointChosen,
                             modifier = Modifier.weight(1.5f).heightIn(min = 48.dp).testTag("confirm_map_location_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = BrandGreenHover,
-                                contentColor = BrandOffWhite
-                            ),
-                            border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.6f)),
+                            colors = dialogPrimaryButtonColors(),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))

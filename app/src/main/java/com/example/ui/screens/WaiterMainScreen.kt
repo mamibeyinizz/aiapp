@@ -182,16 +182,17 @@ fun WaiterMainScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBg),
                 actions = {
                     if (selectedTab == 0) {
-                        IconButton(
+                        AnnouncementsBellButton(
+                            unreadCount = unreadAnnouncementsCount,
                             onClick = {
                                 ErrorUtils.safeUiAction(context) {
                                     showAnnouncementsScreen = true
                                 }
                             },
-                            modifier = Modifier.testTag("waiter_announcements_button")
-                        ) {
-                            AnnouncementsBellIcon(unreadAnnouncementsCount)
-                        }
+                            modifier = Modifier.testTag("waiter_announcements_button"),
+                            // Son eylem: rozet kutudan taşar (kırpılmaz), ekran kenarına değmesin.
+                            trailingSpace = 16.dp
+                        )
                     }
                 }
             )
@@ -359,33 +360,12 @@ fun WaiterHistoryTab(viewModel: AppViewModel) {
         }
 
         if (myCalls.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.History,
-                        contentDescription = null,
-                        tint = TextSecondary.copy(alpha = 0.4f),
-                        modifier = Modifier.size(56.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "İşlem geçmişiniz bulunmuyor",
-                        color = TextPrimary,
-                        style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = "Onayladığınız veya işlem yaptığınız çağrılar burada listelenir.",
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp)
-                    )
-                }
-            }
+            EmptyStateMessage(
+                icon = Icons.Default.History,
+                title = "İşlem geçmişiniz bulunmuyor",
+                description = "Onayladığınız veya işlem yaptığınız çağrılar burada listelenir.",
+                modifier = Modifier.fillMaxSize().weight(1f)
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -583,6 +563,8 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                         showShortBreakConfirm = false
                         runBreakAction()
                     },
+                    colors = dialogPrimaryButtonColors(),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_short_break_end_button")
                 ) { Text("Bitir", style = MaterialTheme.typography.labelLarge) }
             },

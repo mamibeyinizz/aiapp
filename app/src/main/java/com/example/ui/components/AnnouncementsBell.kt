@@ -1,6 +1,16 @@
 package com.example.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material3.Badge
@@ -22,8 +32,10 @@ import com.example.ui.theme.*
 fun unreadBadgeText(count: Int): String = if (count > 9) "9+" else count.toString()
 
 /**
- * Üst çubuktaki duyuru megafonu + okunmamış rozeti. Rozet 13dp sağa kaydırılır (BadgedBox varsayılanı ikona 12dp biner): sınırları ikonla KESİŞMEZ.
+ * Üst çubuktaki duyuru megafonu + okunmamış rozeti (M3 BadgedBox + Badge). Rozet 13dp sağa kaydırılır (BadgedBox varsayılanı ikona 12dp biner): sınırları ikonla KESİŞMEZ.
  * Okunmamış sayısı yalnızca burada ve Profilim > Duyurular satırında gösterilir.
+ * İkon rengi her zaman diğer üst çubuk simgeleriyle (⋮, Pano) aynı (TextSecondary); okunmamış varsa YALNIZCA rozet vurgulu.
+ * Rozet taşan kısmı IconButton'ın daire kırpmasına takılırdı (yarım daire): çubukta [AnnouncementsBellButton] kullanın.
  */
 @Composable
 fun AnnouncementsBellIcon(
@@ -51,8 +63,45 @@ fun AnnouncementsBellIcon(
         Icon(
             Icons.Default.Campaign,
             contentDescription = null,
-            tint = if (unreadCount > 0) BrandGoldLight else TextSecondary,
+            tint = TextSecondary,
             modifier = Modifier.testTag("announcements_bell_icon")
         )
+    }
+}
+
+/**
+ * Üst çubuk duyuru düğmesi: 48dp dokunma alanı, KIRPMASIZ (IconButton daire şeklinde kırpar ve taşan rozeti keser).
+ * Rozet kutunun sağına en çok ~17dp taşar ("9+"): [trailingSpace] bu taşma için boş bırakılır (komşu simgeye/ekran kenarına değmesin).
+ * Çubuğun SON eylemiyse 16dp, arkasında başka simge varsa 8dp verin. [modifier] (testTag vb.) dokunma alanına uygulanır.
+ */
+@Composable
+fun AnnouncementsBellButton(
+    unreadCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badgeColor: Color = BrandGold,
+    badgeContentColor: Color = BrandDeepForest,
+    badgeTag: String = "announcements_badge",
+    trailingSpace: Dp = 8.dp
+) {
+    Box(modifier = Modifier.padding(end = trailingSpace)) {
+        Box(
+            modifier = modifier
+                .size(48.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = false, radius = 24.dp),
+                    role = Role.Button,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            AnnouncementsBellIcon(
+                unreadCount = unreadCount,
+                badgeColor = badgeColor,
+                badgeContentColor = badgeContentColor,
+                badgeTag = badgeTag
+            )
+        }
     }
 }

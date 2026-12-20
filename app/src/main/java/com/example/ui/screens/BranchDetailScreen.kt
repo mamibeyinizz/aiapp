@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +35,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -148,17 +150,10 @@ fun BranchDetailScreen(
         return
     }
 
-    // Filtered users
-    val filteredUsers = remember(branchUsers, userFilter) {
-        when (userFilter) {
-            "mudur" -> branchUsers.filter { it.rol == "mudur" }
-            "garson" -> branchUsers.filter { it.rol == "garson" }
-            "saha" -> branchUsers.filter { it.rol in Roles.STATION_ROLES }
-            "active" -> branchUsers.filter { it.aktif }
-            "passive" -> branchUsers.filter { !it.aktif }
-            else -> branchUsers
-        }
-    }
+    // Filtre çipleri: sayısı 0 olan rol çipi gizlenir; seçili çip gizlenirse "Tümü"ne düşer.
+    val filterChips = remember(branchUsers) { com.example.utils.UserFilters.chips(branchUsers) }
+    val activeFilter = com.example.utils.UserFilters.effectiveFilter(userFilter, filterChips)
+    val filteredUsers = remember(branchUsers, activeFilter) { com.example.utils.UserFilters.apply(branchUsers, activeFilter) }
 
     Scaffold(
         modifier = modifier.background(DarkBg),
@@ -167,8 +162,9 @@ fun BranchDetailScreen(
                 title = {
                     Column {
                         Text(branch?.ad ?: "Şube Detayı", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
-                        branch?.slug?.let {
-                            Text(it, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        // Alt satır ad ile aynıysa (Plus / plus) gizlenir.
+                        com.example.utils.BranchLabels.subtitle(branch?.ad, branch?.slug)?.let {
+                            Text(it, color = TextSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("branch_subtitle"))
                         }
                     }
                 },
@@ -254,27 +250,18 @@ fun BranchDetailScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .padding(vertical = 12.dp)
                             ) {
-                                // Filter chips
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
+                                // Filtre çipleri: LazyRow + contentPadding → kenardan kenara kayar, ilk/son çip kesilmez.
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth().testTag("user_filter_row"),
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    val filters = listOf(
-                                        "all" to "Tümü (${branchUsers.size})",
-                                        "mudur" to "Müdürler (${branchUsers.count { it.rol == "mudur" }})",
-                                        "garson" to "Garsonlar (${branchUsers.count { it.rol == "garson" }})",
-                                        "saha" to "Mutfak/Bar/Komi (${branchUsers.count { it.rol in Roles.STATION_ROLES }})",
-                                        "active" to "Aktif (${branchUsers.count { it.aktif }})",
-                                        "passive" to "Pasif (${branchUsers.count { !it.aktif }})"
-                                    )
-                                    filters.forEach { (key, label) ->
-                                        val isSelected = userFilter == key
+                                    items(filterChips, key = { it.key }) { chip ->
+                                        val isSelected = activeFilter == chip.key
                                         Surface(
-                                            modifier = Modifier.selectedChip(isSelected).clickable { userFilter = key },
+                                            modifier = Modifier.selectedChip(isSelected).clickable { userFilter = chip.key }.testTag("user_filter_${chip.key}"),
                                             shape = RoundedCornerShape(16.dp),
                                             color = if (isSelected) BrandGreenHover else DarkSurfaceSecondary,
                                             border = BorderStroke(1.dp, if (isSelected) BrandGold.copy(alpha = 0.6f) else BorderColor.copy(alpha = 0.3f))
@@ -285,9 +272,10 @@ fun BranchDetailScreen(
                                             ) {
                                                 SelectedCheck(isSelected)
                                                 Text(
-                                                    text = label,
+                                                    text = "${chip.label} (${chip.count})",
                                                     color = if (isSelected) BrandOffWhite else TextSecondary,
-                                                    style = MaterialTheme.typography.labelLarge
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    maxLines = 1
                                                 )
                                             }
                                         }
@@ -300,7 +288,8 @@ fun BranchDetailScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .weight(1f),
+                                            .weight(1f)
+                                            .padding(horizontal = 16.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -320,7 +309,7 @@ fun BranchDetailScreen(
                                     }
                                 } else {
                                     LazyColumn(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
                                         contentPadding = PaddingValues(bottom = 88.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
@@ -328,6 +317,8 @@ fun BranchDetailScreen(
                                             Card(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
+                                                    // Pasif kullanıcı kartı soluk (anahtar yine açılabilir).
+                                                    .alpha(if (u.aktif) 1f else 0.6f)
                                                     .testTag("user_card_${u.uid}"),
                                                 colors = CardDefaults.cardColors(containerColor = DarkSurface),
                                                 shape = RoundedCornerShape(14.dp),
@@ -338,7 +329,7 @@ fun BranchDetailScreen(
                                                         .fillMaxWidth()
                                                         .padding(14.dp)
                                                 ) {
-                                                    // Top Row: Ad Soyad, Rol Rozeti, Durum Rozeti
+                                                    // Top Row: Ad Soyad, Rol Rozeti (durum yalnızca alttaki anahtar + etiketinde)
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         modifier = Modifier.fillMaxWidth()
@@ -363,24 +354,6 @@ fun BranchDetailScreen(
                                                             Text(
                                                                 text = Roles.label(u.rol),
                                                                 color = if (u.rol == "mudur") BrandGoldLight else BrandOffWhite,
-                                                                style = MaterialTheme.typography.bodySmall)
-                                                        }
-
-                                                        Spacer(modifier = Modifier.width(6.dp))
-
-                                                        // Status Badge
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .background(
-                                                                    if (u.aktif) StatusGreen.copy(alpha = 0.15f) else DarkSurfaceSecondary,
-                                                                    RoundedCornerShape(6.dp)
-                                                                )
-                                                                .border(0.5.dp, if (u.aktif) StatusGreen.copy(alpha = 0.4f) else BorderColor.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
-                                                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                                                        ) {
-                                                            Text(
-                                                                text = if (u.aktif) "Aktif" else "Pasif",
-                                                                color = if (u.aktif) StatusGreenText else TextSecondary,
                                                                 style = MaterialTheme.typography.bodySmall)
                                                         }
                                                     }
@@ -963,8 +936,7 @@ fun BranchDetailScreen(
                                                             Toast.makeText(context, "Lütfen önce şube konumu belirleyin.", Toast.LENGTH_SHORT).show()
                                                         }
                                                     },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                                                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.4f)),
+                                                    colors = dialogPrimaryButtonColors(),
                                                     shape = RoundedCornerShape(8.dp),
                                                     modifier = Modifier.height(54.dp)
                                                 ) {
@@ -1292,8 +1264,8 @@ fun BranchDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 ) {
-                    // Rol seçici: yeni roller yalnızca USE_CLOUD_USER_CREATE açıkken görünür (Roles.creatableRoles).
-                    RolePicker(
+                    // Rol seçici (Düzenle penceresiyle ortak RoleSelector): yeni roller yalnızca USE_CLOUD_USER_CREATE açıkken görünür (Roles.creatableRoles).
+                    RoleSelector(
                         roles = creatableRoles,
                         selected = effectiveRol,
                         onSelect = { picked -> ErrorUtils.safeUiAction(context) { userRol = picked } }
@@ -1317,12 +1289,15 @@ fun BranchDetailScreen(
                         value = userKullaniciAdi,
                         onValueChange = { userKullaniciAdi = it.lowercase().trim() },
                         label = { Text("Kullanıcı Adı") },
+                        supportingText = { Text(com.example.utils.CredentialRules.USERNAME_HINT) },
                         singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None, keyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = BrandGold,
                             focusedLabelColor = BrandGoldLight,
-                            unfocusedBorderColor = TextSecondary.copy(alpha = 0.5f)
+                            unfocusedBorderColor = TextSecondary.copy(alpha = 0.5f),
+                            focusedSupportingTextColor = TextSecondary,
+                            unfocusedSupportingTextColor = TextSecondary
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("dialog_user_username_input")
                     )
@@ -1331,6 +1306,7 @@ fun BranchDetailScreen(
                         value = userSifre,
                         onValueChange = { userSifre = it },
                         label = { Text("Şifre") },
+                        supportingText = { Text(com.example.utils.CredentialRules.PASSWORD_HINT) },
                         singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                         visualTransformation = if (userSifreVisible) androidx.compose.ui.text.input.VisualTransformation.None
@@ -1347,7 +1323,9 @@ fun BranchDetailScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = BrandGold,
                             focusedLabelColor = BrandGoldLight,
-                            unfocusedBorderColor = TextSecondary.copy(alpha = 0.5f)
+                            unfocusedBorderColor = TextSecondary.copy(alpha = 0.5f),
+                            focusedSupportingTextColor = TextSecondary,
+                            unfocusedSupportingTextColor = TextSecondary
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("dialog_user_password_input")
                     )
@@ -1385,8 +1363,7 @@ fun BranchDetailScreen(
                         }
                     },
                     enabled = !userSaving,
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreenHover, contentColor = BrandOffWhite),
-                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.5f))
+                    colors = dialogPrimaryButtonColors()
                 ) {
                     Text(if (userSaving) "Oluşturuluyor…" else "Oluştur", style = MaterialTheme.typography.labelLarge)
                 }
