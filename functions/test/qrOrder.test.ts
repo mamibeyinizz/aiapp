@@ -300,10 +300,10 @@ test("C1b callId'siz başarı: calls + orders tek transaction; çağrı alanlar�
     branchId: "b1", masaNo: "5", tip: "siparis", durum: "bekliyor", onaylayanUid: "", onaylayanAd: "", notDili: "en", kaynak: "site",
     createdAt: null,
     items: [
-      { urunAdi: "Köfte", adet: 2, notOrijinal: "no onion", notTr: "soğansız", ceviri_hata: false, birimFiyat: 320 },
+      { urunAdi: "Köfte", adet: 2, notOrijinal: "no onion", notTr: "soğansız", ceviri_hata: false, birimFiyat: 250 },
       { urunAdi: "Çay", adet: 1, notOrijinal: "", notTr: "", ceviri_hata: false, birimFiyat: 30 },
     ],
-  }, "urunAdi/birimFiyat menüden; istemcinin urunAdi/ad/birimFiyat'ı yok sayılır");
+  }, "urunAdi menüden, birimFiyat siparişteki imzalı fiyattan; istemcinin urunAdi/ad/birimFiyat'ı yok sayılır");
   assert.equal((await tickets()).length, 0);
 });
 

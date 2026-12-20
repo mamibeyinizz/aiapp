@@ -234,7 +234,7 @@ export async function createQrOrderCore(
       tx.create(orderRef, doc);
       if (serverCall) {
         // Alanlar: WP'nin bugün yazdığı sipariş çağrısıyla birebir (Android parseCallDoc + onQrCallUpdated) + kaynak.
-        // urunAdi/birimFiyat menüden (istemciden değil); adet/notlar gövdeden.
+        // urunAdi menüden; birimFiyat siparişle aynı (WP imzalı fiyat, kampanya dahil) → çağrı ve hesap tutarlı; adet/notlar gövdeden.
         tx.create(db.collection("calls").doc(callId), {
           branchId, masaNo: tableMasaNo, tip: "siparis", durum: "bekliyor", onaylayanUid: "", onaylayanAd: "", notDili,
           items: kalemler.map((k, i) => {
@@ -242,7 +242,7 @@ export async function createQrOrderCore(
             const it: Record<string, unknown> = {
               urunAdi: callItemName(k), adet: k.adet, notOrijinal, notTr: notTrs[i] || notOrijinal, ceviri_hata: false,
             };
-            if (typeof k.menuFiyatKurus === "number") it.birimFiyat = k.menuFiyatKurus / 100;
+            if (typeof k.fiyatKurus === "number") it.birimFiyat = k.fiyatKurus / 100;
             return it;
           }),
           createdAt: FieldValue.serverTimestamp(), kaynak: QR_CALL_SOURCE,
