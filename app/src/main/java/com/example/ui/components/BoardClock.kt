@@ -24,3 +24,10 @@ fun rememberBoardClock(newestCreatedMs: Long?): State<Long> {
     }
     return now
 }
+
+/**
+ * Komi / masa / müdür panosu saati: süre metinleri dakika çözünürlüğünde ("<1 dk", "3 dk"), saniyelik
+ * yeniden çizim gerekmez → her zaman yavaş aralık ([BoardClock.SLOW_MS]). Ayrı döngü yok; aynı zamanlayıcı.
+ */
+@Composable
+fun rememberMinuteClock(): State<Long> = rememberBoardClock(null)

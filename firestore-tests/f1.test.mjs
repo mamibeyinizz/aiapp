@@ -356,6 +356,106 @@ test('pasif kullanıcı vardiya açamaz', async () => {
   await assertFails(setDoc(doc(as('pasif'), 'shifts', 's_p'), shiftData('pasif')));
 });
 
+// ───────── Unutulmuş vardiyayı müdür kapatır (f1-taslak: managerClosesForgottenShift / managerClosesBreak) ─────────
+const H = 3600_000;
+async function seedOpenShift(id, { branchId = 'b1', garsonUid = 'g1', ...extra } = {}) {
+  const start = Timestamp.fromMillis(Date.now() - 14 * H);
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'shifts', id), {
+      garsonUid, garsonAd: 'Ad', branchId, durum: 'acik', molada: true,
+      baslangic: start, startAt: start, bitis: null, endAt: null,
+      molaBaslangic: Timestamp.fromMillis(Date.now() - 13 * H), ...extra,
+    });
+    await setDoc(doc(db, 'shifts', id, 'molalar', 'm1'), {
+      baslangic: Timestamp.fromMillis(Date.now() - 13 * H), startAt: Timestamp.fromMillis(Date.now() - 13 * H), bitis: null, endAt: null,
+    });
+  });
+}
+const closePayload = (uid = 'm1', endMs = Date.now() - 6 * H) => {
+  const t = Timestamp.fromMillis(endMs);
+  return { bitis: t, endAt: t, durum: 'kapali', molada: false, molaBaslangic: null, kapatanUid: uid, kapatanAd: 'Müdür', duzeltildi: true };
+};
+function closeBatch(db, shiftId, payload, breakEnd = payload.bitis) {
+  const b = writeBatch(db);
+  b.update(doc(db, 'shifts', shiftId, 'molalar', 'm1'), { bitis: breakEnd, endAt: breakEnd, sure: '7 sa', 'süre': '7 sa' });
+  b.update(doc(db, 'shifts', shiftId), payload);
+  return b;
+}
+
+test('müdür kendi şubesindeki açık vardiyayı geçmiş saatle kapatır; açık mola aynı saatle kapanır', async () => {
+  await seedOpenShift('s_f1');
+  await assertSucceeds(closeBatch(as('m1'), 's_f1', closePayload()).commit());
+  let data;
+  await env.withSecurityRulesDisabled(async (ctx) => { data = (await getDoc(doc(ctx.firestore(), 'shifts', 's_f1'))).data(); });
+  assert.equal(data.duzeltildi, true);
+  assert.equal(data.kapatanUid, 'm1');
+  assert.equal(data.durum, 'kapali');
+  // "şimdi" seçilirse sunucu saati yazılır (cihaz saati ileride olabilir)
+  await seedOpenShift('s_f2');
+  const now = { ...closePayload(), bitis: serverTimestamp(), endAt: serverTimestamp() };
+  await assertSucceeds(closeBatch(as('m1'), 's_f2', now, serverTimestamp()).commit());
+});
+
+test('vardiya kapatma: başka şubenin vardiyası reddedilir', async () => {
+  await seedOpenShift('s_b2', { branchId: 'b2', garsonUid: 'g2' });
+  await assertFails(updateDoc(doc(as('m1'), 'shifts', 's_b2'), closePayload()));
+  await assertFails(closeBatch(as('m1'), 's_b2', closePayload()).commit());
+});
+
+test('vardiya kapatma: garson kendi (veya başkasının) bitiş saatini seçemez', async () => {
+  await seedOpenShift('s_g1');
+  await assertFails(updateDoc(doc(as('g1'), 'shifts', 's_g1'), closePayload('g1')));
+  await assertFails(updateDoc(doc(as('g1'), 'shifts', 's_g1'), { bitis: Timestamp.fromMillis(Date.now() - H), endAt: Timestamp.fromMillis(Date.now() - H), durum: 'kapali' }));
+  await assertFails(updateDoc(doc(as('komi1'), 'shifts', 's_g1'), closePayload('komi1')));
+});
+
+test('vardiya kapatma: izinli alanlar dışı, eksik/yanlış işaret ve başkası adına reddedilir', async () => {
+  await seedOpenShift('s_x');
+  const db = as('m1');
+  await assertFails(updateDoc(doc(db, 'shifts', 's_x'), { ...closePayload(), garsonAd: 'Başka' }));
+  await assertFails(updateDoc(doc(db, 'shifts', 's_x'), { ...closePayload(), baslangic: Timestamp.fromMillis(Date.now() - 20 * H) }));
+  await assertFails(updateDoc(doc(db, 'shifts', 's_x'), { ...closePayload(), not: 'x' }));
+  await assertFails(updateDoc(doc(db, 'shifts', 's_x'), { ...closePayload(), duzeltildi: false }));
+  await assertFails(updateDoc(doc(db, 'shifts', 's_x'), { ...closePayload(), kapatanUid: 'admin' }));
+  await assertFails(updateDoc(doc(db, 'shifts', 's_x'), { ...closePayload(), durum: 'acik' }));
+  await assertFails(updateDoc(doc(db, 'shifts', 's_x'), { ...closePayload(), endAt: Timestamp.fromMillis(Date.now() - 2 * H) }));
+  await assertFails(updateDoc(doc(db, 'shifts', 's_x'), { molada: false, molaBaslangic: null })); // kapatmadan başka güncelleme yok
+  // Mola: izinli alanlar dışı reddedilir
+  await assertFails(updateDoc(doc(db, 'shifts', 's_x', 'molalar', 'm1'), { bitis: Timestamp.fromMillis(Date.now() - H), endAt: Timestamp.fromMillis(Date.now() - H), not: 'x' }));
+});
+
+test('vardiya kapatma: gelecek saat ve başlangıçtan önceki saat reddedilir', async () => {
+  await seedOpenShift('s_t');
+  await assertFails(updateDoc(doc(as('m1'), 'shifts', 's_t'), closePayload('m1', Date.now() + H)));
+  await assertFails(updateDoc(doc(as('m1'), 'shifts', 's_t'), closePayload('m1', Date.now() - 15 * H)));
+  await assertFails(updateDoc(doc(as('m1'), 'shifts', 's_t', 'molalar', 'm1'), { bitis: Timestamp.fromMillis(Date.now() + H), endAt: Timestamp.fromMillis(Date.now() + H) }));
+  // mola başlangıcından önceki bitiş reddedilir
+  await assertFails(updateDoc(doc(as('m1'), 'shifts', 's_t', 'molalar', 'm1'), { bitis: Timestamp.fromMillis(Date.now() - 13.5 * H), endAt: Timestamp.fromMillis(Date.now() - 13.5 * H) }));
+});
+
+test('vardiya kapatma: kapalı vardiya yeniden kapatılamaz', async () => {
+  await seedOpenShift('s_c');
+  await assertSucceeds(updateDoc(doc(as('m1'), 'shifts', 's_c'), closePayload()));
+  await assertFails(updateDoc(doc(as('m1'), 'shifts', 's_c'), closePayload('m1', Date.now() - 5 * H)));
+  // bitis'i dolu ama durum'u acik kalmış bozuk kayıt da kapatılamaz
+  await seedOpenShift('s_bad', { bitis: Timestamp.fromMillis(Date.now() - 2 * H) });
+  await assertFails(updateDoc(doc(as('m1'), 'shifts', 's_bad'), closePayload()));
+});
+
+test('gün sonu raporu: müdür tek gün + kendi şube süzgeciyle çağrı/vardiya/mola okur; başka şube hayır', async () => {
+  await seedOpenShift('s_r1');
+  const db = as('m1');
+  const from = Timestamp.fromMillis(Date.now() - 54 * H), to = Timestamp.fromMillis(Date.now() + H);
+  await assertSucceeds(getDocs(query(collection(db, 'calls'), where('branchId', '==', 'b1'),
+    where('createdAt', '>=', from), where('createdAt', '<', to))));
+  await assertSucceeds(getDocs(query(collection(db, 'shifts'), where('branchId', '==', 'b1'),
+    where('baslangic', '>=', from), where('baslangic', '<', to))));
+  await assertSucceeds(getDocs(collection(db, 'shifts', 's_r1', 'molalar')));
+  await assertFails(getDocs(query(collection(db, 'shifts'), where('branchId', '==', 'b2'),
+    where('baslangic', '>=', from), where('baslangic', '<', to))));
+});
+
 // ───────── rate_limits: istemciye tamamen kapalı ─────────
 test('rate_limits: hiçbir rol okuyamaz/yazamaz (admin dahil), kendi sayacını da', async () => {
   for (const uid of ['admin', 'm1', 'g1', 'k1', 'bar1', 'komi1']) {

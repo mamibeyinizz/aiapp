@@ -40,7 +40,7 @@ import org.robolectric.annotation.GraphicsMode
  * ViewModel gerektirmeyen bileşenlerde: her tıklanabilir/anahtar düğüm ≥48×48dp ve
  * metni de açıklaması da olmayan (ikon-only) tıklanabilir düğüm yok.
  * Doğrulanamayanlar (ViewModel/Firebase gerekir): Admin/Manager/Waiter ana ekranlar, BranchDetailScreen,
- * PersonelTab, WaitersTab, NotificationsTab, LoginScreen, LocationComponents (harita), diyaloglar (ayrı pencere).
+ * PersonelTab, TeamTab, NotificationsTab, LoginScreen, LocationComponents (harita), diyaloglar (ayrı pencere).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

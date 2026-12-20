@@ -199,7 +199,7 @@ fun PersonelListContent(
  * Zaman yalnızca bu yaprakta okunur (liste yeniden çizilmez).
  */
 @Composable
-private fun PersonelStatusBadge(activeShift: Shift?, now: androidx.compose.runtime.LongState) {
+internal fun PersonelStatusBadge(activeShift: Shift?, now: androidx.compose.runtime.LongState) {
     val onBreak = activeShift?.molada == true
     val (badgeBg, badgeBorder, badgeTextColor) = when {
         activeShift == null -> Triple(DarkBg, TextSecondary.copy(alpha = 0.3f), TextSecondary)

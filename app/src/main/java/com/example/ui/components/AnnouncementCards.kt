@@ -38,6 +38,8 @@ fun AnnouncementCard(
     extraChip: String? = null,
     footerEnd: String? = null,
     footerEndColor: Color = TextSecondary,
+    /** Verilirse alt bilgi (ör. "3/5 okudu") 48dp dokunma alanlı düğme olur (okuyan listesi). */
+    onFooterClick: (() -> Unit)? = null,
     onMarkRead: (() -> Unit)? = null,
     /** true: karta dokunmak içeriği genişletir ve (okunmamışsa) okundu işaretler. */
     expandOnTap: Boolean = false,
@@ -144,7 +146,19 @@ fun AnnouncementCard(
                     )
                     if (footerEnd != null) {
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = footerEnd, color = footerEndColor, style = MaterialTheme.typography.bodySmall)
+                        if (onFooterClick != null) {
+                            Text(
+                                text = footerEnd, color = footerEndColor, style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier
+                                    .semantics { role = Role.Button }
+                                    .clickable(onClickLabel = "Okuyanları göster") { onFooterClick() }
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                    .wrapContentHeight(Alignment.CenterVertically)
+                                    .testTag("announcement_reads_${item.id}")
+                            )
+                        } else {
+                            Text(text = footerEnd, color = footerEndColor, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }

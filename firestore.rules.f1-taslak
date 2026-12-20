@@ -129,9 +129,45 @@ service cloud.firestore {
           request.resource.data.get('bitis', null) == null);
     }
 
+    // Müdür vardiya kapatma: alanlar kapalı listede; bitis > baslangic ve bitis <= sunucu saati;
+    // kapatanUid = müdürün kendisi; duzeltildi = true. endAt, bitis'in aynası; durum kapali; mola sıfırlanır.
+    function managerClosesForgottenShift() {
+      return isManager() &&
+        resource.data.branchId == myBranch() &&
+        resource.data.durum == 'acik' &&
+        resource.data.get('bitis', null) == null &&
+        changedKeys().hasOnly(['bitis', 'endAt', 'durum', 'molada', 'molaBaslangic', 'kapatanUid', 'kapatanAd', 'duzeltildi']) &&
+        request.resource.data.bitis is timestamp &&
+        request.resource.data.bitis > resource.data.baslangic &&
+        request.resource.data.bitis <= request.time &&
+        request.resource.data.get('endAt', null) == request.resource.data.bitis &&
+        request.resource.data.durum == 'kapali' &&
+        request.resource.data.get('molada', false) == false &&
+        request.resource.data.get('molaBaslangic', null) == null &&
+        request.resource.data.kapatanUid == request.auth.uid &&
+        request.resource.data.kapatanAd is string &&
+        request.resource.data.kapatanAd.size() <= 100 &&
+        request.resource.data.duzeltildi == true;
+    }
+
+    // Müdür mola kapatma (vardiya kapatma batch'i): açık vardiyanın açık molası, geçmiş saatle.
+    // get() batch öncesi durumu okur: vardiya aynı batch'te kapansa da 'acik' görünür.
+    function managerClosesBreak(shiftId) {
+      return isManager() &&
+        shiftDoc(shiftId).branchId == myBranch() &&
+        shiftDoc(shiftId).durum == 'acik' &&
+        resource.data.get('bitis', null) == null &&
+        resource.data.get('endAt', null) == null &&
+        changedKeys().hasOnly(['bitis', 'endAt', 'sure', 'süre']) &&
+        request.resource.data.bitis is timestamp &&
+        request.resource.data.bitis <= request.time &&
+        (resource.data.get('baslangic', null) == null || request.resource.data.bitis >= resource.data.baslangic) &&
+        request.resource.data.get('endAt', null) == request.resource.data.bitis;
+    }
+
     function canUpdateBreak(shiftId) {
       return isAdmin() ||
-        (isManager() && shiftDoc(shiftId).branchId == myBranch()) ||
+        managerClosesBreak(shiftId) ||
         (isShiftUser() &&
           shiftDoc(shiftId).garsonUid == request.auth.uid &&
           shiftDoc(shiftId).durum == 'acik' &&
@@ -266,11 +302,9 @@ service cloud.firestore {
         request.resource.data.get('molada', false) == false;
 
       allow update: if isAdmin() ||
-        // Müdür: kendi şubesindeki vardiya; sahiplik ve şube değişemez
-        (isManager() &&
-          resource.data.branchId == myBranch() &&
-          request.resource.data.garsonUid == resource.data.garsonUid &&
-          request.resource.data.branchId == resource.data.branchId) ||
+        // Müdür: YALNIZCA kendi şubesindeki açık (bitis yok) vardiyayı geçmiş bir saatle kapatır
+        // (unutulmuş vardiya). Başka hiçbir müdür güncellemesi yok.
+        managerClosesForgottenShift() ||
         // Garson: yalnızca kendi AÇIK vardiyasında mola/kapatma alanları, sunucu saatiyle
         (isShiftUser() &&
           resource.data.garsonUid == request.auth.uid &&
