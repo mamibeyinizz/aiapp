@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
@@ -193,6 +194,18 @@ fun PersonelListContent(
     }
 }
 
+/** Rozet metni + (vardiyadaysa) geçen süre. Ekranda ve TalkBack açıklamasında aynı metin kullanılır. */
+internal fun personelStatusText(activeShift: Shift?, nowMs: Long): Pair<String, String?> {
+    val onBreak = activeShift?.molada == true
+    val text = when {
+        activeShift == null -> "Vardiyada değil"
+        onBreak -> ShiftDateTimeUtils.staffBreakLabel(activeShift.molaBaslangic, nowMs)
+        else -> "Vardiyada"
+    }
+    val elapsed = if (activeShift != null && !onBreak) ShiftDateTimeUtils.staffShiftElapsed(activeShift.baslangic, nowMs) else null
+    return text to elapsed
+}
+
 /**
  * Canlı durum rozeti + altında süre (veri zaten dinleniyor: shifts.baslangic / molaBaslangic; yeni sorgu yok).
  * Vardiyada: yeşil rozet + "2 sa 15 dk"; Molada: amber rozet "Molada · 5 dk"; değil: soluk rozet.
@@ -206,15 +219,10 @@ internal fun PersonelStatusBadge(activeShift: Shift?, now: androidx.compose.runt
         onBreak -> Triple(StatusAmber.copy(alpha = 0.15f), StatusAmber, StatusAmber)
         else -> Triple(StatusGreen.copy(alpha = 0.15f), StatusGreen, StatusGreenText)
     }
-    val nowMs = now.longValue
-    val badgeText = when {
-        activeShift == null -> "Vardiyada değil"
-        onBreak -> ShiftDateTimeUtils.staffBreakLabel(activeShift?.molaBaslangic, nowMs)
-        else -> "Vardiyada"
-    }
-    val elapsed = if (activeShift != null && !onBreak) ShiftDateTimeUtils.staffShiftElapsed(activeShift.baslangic, nowMs) else null
+    val (badgeText, elapsed) = personelStatusText(activeShift, now.longValue)
 
-    Column(horizontalAlignment = Alignment.End) {
+    // Rozet + geçen süre tek duyuru: "Vardiyada, 3 sa 12 dk" (renk/nokta tek başına bilgi taşımaz).
+    Column(horizontalAlignment = Alignment.End, modifier = Modifier.semantics(mergeDescendants = true) {}.testTag("personel_status_badge")) {
         Box(
             modifier = Modifier
                 .background(badgeBg, RoundedCornerShape(20.dp))

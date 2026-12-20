@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -37,6 +39,7 @@ fun AnnouncementSourceTabs(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .selectableGroup()
             .clip(RoundedCornerShape(12.dp))
             .background(DarkSurface)
             .padding(4.dp),
@@ -49,7 +52,7 @@ fun AnnouncementSourceTabs(
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .clickable { onSelect(index) }
+                    .clickable(role = Role.Tab) { onSelect(index) }
                     .selectedChip(selected)
                     .testTag(tab.tag),
                 // TEK seçim göstergesi: altın çerçeve (✓ ve dolgu farkı yok).

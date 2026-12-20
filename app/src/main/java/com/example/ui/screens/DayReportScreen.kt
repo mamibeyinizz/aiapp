@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.ui.liveStatus
+import com.example.ui.screenHeading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -55,7 +57,7 @@ fun DayReportScreen(viewModel: AppViewModel, branchId: String, onBack: () -> Uni
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("Gün Sonu Raporu", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                title = { Text("Gün Sonu Raporu", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(), color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("day_report_back")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextPrimary)
@@ -96,7 +98,7 @@ fun DayReportScreen(viewModel: AppViewModel, branchId: String, onBack: () -> Uni
             val r = result
             when {
                 error != null -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(error!!, color = StatusRedText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("day_report_error"))
+                    Text(error!!, color = StatusRedText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.liveStatus().testTag("day_report_error"))
                     TextButton(onClick = { reloadKey++ }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("Tekrar dene", color = BrandGold, style = MaterialTheme.typography.labelLarge)
                     }

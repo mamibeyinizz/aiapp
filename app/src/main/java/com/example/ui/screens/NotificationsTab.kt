@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
@@ -303,43 +304,13 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 }
 
                 // Tek satır: yüksek eylem butonları (Molaya Çık/Moladan Dön/Vardiyayı Bitir) yalnızca Vardiyam sekmesinde.
-                Card(
-                    onClick = onOpenShiftTab,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .testTag("shift_card_open"),
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                    border = BorderStroke(if (severityColor != null) 2.dp else 1.dp, severityColor ?: BorderColor),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(if (isBreak) StatusAmber else StatusGreen, CircleShape)
-                        )
-                        ShiftCardLabel(
-                            startedAt = if (isBreak) activeShift?.molaBaslangic else activeShift?.baslangic,
-                            isBreak = isBreak,
-                            now = now,
-                            severityColor = severityColor,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Vardiyam sekmesini aç",
-                            tint = TextSecondary
-                        )
-                    }
-                }
+                OpenShiftCard(
+                    startedAt = if (isBreak) activeShift?.molaBaslangic else activeShift?.baslangic,
+                    isBreak = isBreak,
+                    now = now,
+                    severityColor = severityColor,
+                    onOpen = onOpenShiftTab
+                )
             }
         }
 
@@ -423,7 +394,8 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 Text(
                     text = "Siparişi İptal Et",
                     color = TextPrimary,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.screenHeading()
                 )
             },
             text = {
@@ -520,7 +492,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             containerColor = DarkSurface,
-            title = { Text("Onaylananları gizle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+            title = { Text("Onaylananları gizle", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
             text = {
                 Text(
                     "Onaylanan ve iptal edilen çağrılar bu listeden gizlensin mi? Çağrı Geçmişi'nde görünmeye devam eder.",
@@ -554,6 +526,64 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
 }
 
 /** Vardiya kartı etiketi: saniyelik zamanı yalnızca burada okur (üst composable yeniden çizilmez). */
+/**
+ * Açık vardiya kartının TalkBack açıklaması: durum METİN olarak söylenir (yeşil/amber nokta tek başına bilgi taşımaz),
+ * uzun vardiya uyarısı varsa eklenir, son olarak eylem.
+ */
+internal fun shiftCardDescription(statusText: String, longWarning: String?): String =
+    listOfNotNull(statusText.replace(" · ", ", "), longWarning, "Vardiyam sekmesini aç").joinToString(". ")
+
+/** Garson Çağrılar sekmesindeki açık vardiya/mola kartı (durumsuz; birim testinde doğrudan çizilir). */
+@Composable
+internal fun OpenShiftCard(
+    startedAt: com.google.firebase.Timestamp?,
+    isBreak: Boolean,
+    now: androidx.compose.runtime.LongState,
+    severityColor: Color?,
+    onOpen: () -> Unit,
+) {
+    val label = ShiftDateTimeUtils.shiftCardLabel(startedAt, isBreak, now.longValue)
+    Card(
+        onClick = onOpen,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            // Tek odak: "Vardiya açık, 3 sa 12 dk. Vardiyam sekmesini aç" (renk noktası dekoratif).
+            .semantics { contentDescription = shiftCardDescription(label.text, if (severityColor != null) ShiftDateTimeUtils.LONG_SHIFT_MESSAGE else null) }
+            .testTag("shift_card_open"),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        border = BorderStroke(if (severityColor != null) 2.dp else 1.dp, severityColor ?: BorderColor),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(if (isBreak) StatusAmber else StatusGreen, CircleShape)
+            )
+            ShiftCardLabel(
+                startedAt = startedAt,
+                isBreak = isBreak,
+                now = now,
+                severityColor = severityColor,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = TextSecondary
+            )
+        }
+    }
+}
+
 @Composable
 private fun ShiftCardLabel(
     startedAt: com.google.firebase.Timestamp?,

@@ -1,6 +1,7 @@
 package com.example.ui
 
 
+import com.example.ui.screenHeading
 import com.example.ui.SelectedCheck
 import com.example.ui.selectedChip
 import com.example.ui.selectedTab
@@ -62,7 +63,7 @@ fun WaiterAnnouncementsScreen(
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("Duyurular", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                title = { Text("Duyurular", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(), color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick, modifier = Modifier.testTag("announcements_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
@@ -177,7 +178,7 @@ fun ManagerAnnouncementsScreen(
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("Duyurular", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                title = { Text("Duyurular", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(), color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick, modifier = Modifier.testTag("manager_announcements_back_button")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextSecondary)
@@ -391,7 +392,7 @@ fun AnnouncementReadsDialog(stats: AnnouncementReads.Stats, onDismiss: () -> Uni
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DarkSurface,
-        title = { Text(stats.label, color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+        title = { Text(stats.label, color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
         text = {
             LazyColumn(Modifier.heightIn(max = 420.dp).testTag("announcement_reads_list"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item { Text("Okudu (${stats.read.size})", color = StatusGreenText, style = MaterialTheme.typography.labelLarge) }
@@ -539,7 +540,7 @@ fun SendAnnouncementDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Campaign, contentDescription = null, tint = BrandGoldLight, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Duyuru Gönderilsin mi?", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
+                    Text("Duyuru Gönderilsin mi?", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading())
                 }
             },
             text = {

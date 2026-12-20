@@ -80,9 +80,10 @@ class UxAuditGuardTest {
         }
         assertTrue("Switch'in erişilebilir adı yok (toggleable satırı + onCheckedChange=null ya da contentDescription):\n" + v.joinToString("\n"), v.isEmpty())
         val detail = File(root("ui"), "screens/BranchDetailScreen.kt").readLines()
-        val toggles = detail.indices.filter { detail[it].contains(".toggleable(") }
-        assertTrue("BranchDetailScreen'de 3 toggleable anahtar satırı bekleniyor (bulunan: ${toggles.size})", toggles.size >= 3)
-        toggles.forEach { i ->
+        val toggles = detail.indices.filter { Regex("""\.toggleable\(|\.labeledSwitch\(|ActiveSwitchRow\(""").containsMatchIn(detail[it]) }
+        assertTrue("BranchDetailScreen'de 3 toggleable/labeledSwitch/ActiveSwitchRow anahtar satırı bekleniyor (bulunan: ${toggles.size})", toggles.size >= 3)
+        // Ortak yardımcılar (labeledSwitch / ActiveSwitchRow) Role.Switch + ad + durumu kendisi kurar; ham toggleable satırı inline kontrol edilir
+        toggles.filter { detail[it].contains(".toggleable(") }.forEach { i ->
             val block = detail.subList(i, minOf(i + 14, detail.size)).joinToString("\n")
             assertTrue("toggleable satırında Role.Switch + ad içeren contentDescription olmalı (satır ${i + 1})",
                 block.contains("Role.Switch") && block.contains("contentDescription = \"\${"))

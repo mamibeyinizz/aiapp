@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.liveStatus
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -31,6 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Shift
 import com.example.data.User
 import com.example.ui.theme.*
+import com.example.utils.ActiveToggle
+import com.example.ui.ActiveSwitchRow
 import com.example.utils.ErrorUtils
 import com.example.utils.ForgottenShift
 import com.example.utils.Roles
@@ -77,6 +80,14 @@ fun TeamTab(viewModel: AppViewModel) {
     var waiterToDelete by remember { mutableStateOf<User?>(null) }
     var activeChange by remember { mutableStateOf<Pair<User, Boolean>?>(null) }
     var closeFor by remember { mutableStateOf<Pair<User, Shift>?>(null) }
+    val applyActive: (User, Boolean) -> Unit = { u, newStatus ->
+        viewModel.updateUserActiveStatus(
+            uid = u.uid,
+            aktif = newStatus,
+            onSuccess = { Toast.makeText(context, ActiveToggle.userResultMessage(newStatus), Toast.LENGTH_SHORT).show() },
+            onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+        )
+    }
 
     var waiterAd by remember { mutableStateOf("") }
     var waiterRol by remember { mutableStateOf(Roles.GARSON) }
@@ -129,7 +140,10 @@ fun TeamTab(viewModel: AppViewModel) {
                             shift = activeShifts[u.uid],
                             now = now,
                             onOpen = { detailFor = u },
-                            onToggleActive = { activeChange = u to it },
+                            onToggleActive = { v ->
+                                // Pasife alma onaylı, aktifleştirme onaysız (admin ekranıyla aynı karar: ActiveToggle).
+                                if (ActiveToggle.requiresConfirmation(v)) activeChange = u to v else applyActive(u, v)
+                            },
                             onDelete = { waiterToDelete = u },
                             onCloseShift = { s -> closeFor = u to s }
                         )
@@ -140,25 +154,21 @@ fun TeamTab(viewModel: AppViewModel) {
     }
 
     activeChange?.let { (u, newStatus) ->
-        val name = TeamRoster.displayName(u)
-        ConfirmActionDialog(
-            title = if (newStatus) "Kullanıcı aktif yapılsın mı?" else "Kullanıcı pasife alınsın mı?",
-            message = if (newStatus) "$name yeniden giriş yapabilir ve çağrı alır."
-                else "$name artık giriş yapamaz ve çağrı almaz. İstediğiniz zaman tekrar aktif yapabilirsiniz.",
-            confirmLabel = if (newStatus) "Aktif yap" else "Pasife al",
-            destructive = !newStatus,
-            tagPrefix = "team_active",
-            onDismiss = { activeChange = null },
-            onConfirm = {
-                activeChange = null
-                viewModel.updateUserActiveStatus(
-                    uid = u.uid,
-                    aktif = newStatus,
-                    onSuccess = { Toast.makeText(context, if (newStatus) "Kullanıcı aktif yapıldı" else "Kullanıcı pasife alındı", Toast.LENGTH_SHORT).show() },
-                    onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
-                )
-            }
-        )
+        // Aktifleştirme için onay yok (userConfirmation null): pencere yalnızca pasife almada açılır.
+        ActiveToggle.userConfirmation(TeamRoster.displayName(u), newStatus)?.let { c ->
+            ConfirmActionDialog(
+                title = c.title,
+                message = c.message,
+                confirmLabel = c.confirmLabel,
+                destructive = true,
+                tagPrefix = "team_active",
+                onDismiss = { activeChange = null },
+                onConfirm = {
+                    activeChange = null
+                    applyActive(u, newStatus)
+                }
+            )
+        }
     }
 
     closeFor?.let { (u, s) ->
@@ -200,7 +210,7 @@ fun TeamTab(viewModel: AppViewModel) {
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
             containerColor = DarkSurface,
-            title = { Text("Garson Ekle", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+            title = { Text("Garson Ekle", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -320,8 +330,12 @@ fun TeamTab(viewModel: AppViewModel) {
 
 internal const val TEAM_TICK_MS = 30_000L
 
+/** Satır açıklaması (TalkBack tek odak): "Mehmet, Garson, vardiyada değil" / "…, Vardiyada, 3 sa 12 dk"; pasifse sonuna "hesap pasif". */
+internal fun teamMemberDescription(name: String, roleLabel: String, status: String, elapsed: String?, active: Boolean): String =
+    listOfNotNull(name, roleLabel, status.replaceFirstChar { it.lowercase() }, elapsed, if (active) null else "hesap pasif").joinToString(", ")
+
 @Composable
-private fun TeamMemberCard(
+internal fun TeamMemberCard(
     user: User,
     shift: Shift?,
     now: LongState,
@@ -338,10 +352,17 @@ private fun TeamMemberCard(
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp).alpha(if (user.aktif) 1f else 0.6f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 12.dp)) {
+            // Kart bilgisi TEK odak (ad, rol, vardiya durumu birlikte); Aktif anahtarı ve silme/kapatma düğmeleri ayrı odak.
+            val (statusText, elapsedText) = personelStatusText(shift, now.longValue)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 12.dp)
+                    .clickable(onClickLabel = "Vardiya geçmişini aç") { onOpen() }
+                    .semantics { contentDescription = teamMemberDescription(name, Roles.label(user.rol), statusText, elapsedText, user.aktif) }
+                    .testTag("team_member_info_${user.uid}")
+            ) {
                 Column(
                     Modifier.weight(1f).heightIn(min = 48.dp)
-                        .clickable(onClickLabel = "Vardiya geçmişini aç") { onOpen() }
                         .padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -359,26 +380,14 @@ private fun TeamMemberCard(
                 PersonelStatusBadge(activeShift = shift, now = now)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                        .toggleable(value = user.aktif, role = Role.Switch, onValueChange = { onToggleActive(it) })
-                        .semantics { contentDescription = "${name} hesabı aktif" }
-                        .testTag("team_active_switch_${user.uid}")
-                ) {
-                    Switch(
-                        checked = user.aktif,
-                        onCheckedChange = null,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = BrandOffWhite, checkedTrackColor = StatusGreen,
-                            uncheckedThumbColor = TextSecondary, uncheckedTrackColor = DarkSurfaceSecondary
-                        )
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (user.aktif) "Aktif" else "Pasif", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
-                }
+                ActiveSwitchRow(
+                    name = name,
+                    checked = user.aktif,
+                    onChange = { onToggleActive(it) },
+                    tag = "team_active_switch_${user.uid}"
+                )
                 Spacer(Modifier.weight(1f))
-                ForceCloseAction(user.uid, shift, now, onCloseShift)
+                ForceCloseAction(user.uid, name, shift, now, onCloseShift)
                 IconButton(onClick = onDelete, modifier = Modifier.testTag("delete_waiter_button_${user.uid}")) {
                     Icon(Icons.Default.Delete, contentDescription = "$name kullanıcısını sil", tint = StatusRedText)
                 }
@@ -389,11 +398,12 @@ private fun TeamMemberCard(
 
 /** 12 sa+ açık vardiyada "Vardiyayı kapat". Zaman yalnızca burada okunur. */
 @Composable
-private fun ForceCloseAction(uid: String, shift: Shift?, now: LongState, onCloseShift: (Shift) -> Unit) {
+private fun ForceCloseAction(uid: String, name: String, shift: Shift?, now: LongState, onCloseShift: (Shift) -> Unit) {
     if (shift == null || !ForgottenShift.canClose(shift, now.longValue)) return
     TextButton(
         onClick = { onCloseShift(shift) },
         modifier = Modifier.heightIn(min = 48.dp).testTag("team_close_shift_$uid")
+            .semantics { contentDescription = "$name için vardiyayı kapat" }
     ) { Text("Vardiyayı kapat", color = StatusAmber, style = MaterialTheme.typography.labelLarge) }
 }
 
@@ -417,7 +427,7 @@ private fun ForceCloseShiftDialog(name: String, shift: Shift, onDismiss: () -> U
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = DarkSurface,
-        title = { Text("Vardiyayı kapat", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+        title = { Text("Vardiyayı kapat", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Text("$name · başlangıç ${fmt.format(java.util.Date(startMs))}", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
@@ -450,7 +460,7 @@ private fun ForceCloseShiftDialog(name: String, shift: Shift, onDismiss: () -> U
                     Text("Açık mola da aynı saatle kapanır.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                 }
                 if (error != null) {
-                    Text(error, color = StatusRedText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("close_shift_error"))
+                    Text(error, color = StatusRedText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.liveStatus().testTag("close_shift_error"))
                 }
             }
         },

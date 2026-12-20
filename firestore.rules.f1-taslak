@@ -131,11 +131,15 @@ service cloud.firestore {
 
     // Müdür vardiya kapatma: alanlar kapalı listede; bitis > baslangic ve bitis <= sunucu saati;
     // kapatanUid = müdürün kendisi; duzeltildi = true. endAt, bitis'in aynası; durum kapali; mola sıfırlanır.
+    // "Unutulmuş" = en az 12 saattir açık (sunucu saatiyle). Bu eşik uygulamadaki
+    // ShiftDateTimeUtils.LONG_SHIFT_MS ile AYNI olmalı (RulesThresholdGuardTest bu sayıyı okuyup karşılaştırır).
     function managerClosesForgottenShift() {
       return isManager() &&
         resource.data.branchId == myBranch() &&
         resource.data.durum == 'acik' &&
         resource.data.get('bitis', null) == null &&
+        resource.data.baslangic is timestamp &&
+        request.time >= resource.data.baslangic + duration.value(12, 'h') &&
         changedKeys().hasOnly(['bitis', 'endAt', 'durum', 'molada', 'molaBaslangic', 'kapatanUid', 'kapatanAd', 'duzeltildi']) &&
         request.resource.data.bitis is timestamp &&
         request.resource.data.bitis > resource.data.baslangic &&

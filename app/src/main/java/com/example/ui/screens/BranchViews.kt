@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.screenHeading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -373,7 +374,7 @@ fun ManagerBoardScreen(viewModel: AppViewModel, branchId: String, onBack: () -> 
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("Pano", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                title = { Text("Pano", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(), color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("board_back")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextPrimary)

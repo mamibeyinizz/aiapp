@@ -6,6 +6,9 @@ import com.example.utils.FormatUtils
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,6 +71,9 @@ fun LiveApprovalBanner(info: ApprovedCallInfo?, onDismiss: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
+                    // Kendiliğinden beliren onay: tek odak + Polite canlı bölge ("Masa 5 Onaylandı. Ayşe tarafından onaylandı.").
+                    .semantics(mergeDescendants = true) {}
+                    .liveStatus()
                     .testTag("live_approval_banner"),
                 colors = CardDefaults.cardColors(containerColor = DarkSurface),
                 border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.4f)),
@@ -110,7 +116,7 @@ fun LogoutConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DarkSurface,
-        title = { Text("Çıkış Yap", color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+        title = { Text("Çıkış Yap", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
         text = { Text("Çıkış yapılsın mı?", color = TextSecondary, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
             Button(
@@ -145,7 +151,7 @@ fun ConfirmActionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DarkSurface,
-        title = { Text(title, color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+        title = { Text(title, color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
         text = { Text(message, color = TextSecondary, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
             Button(
@@ -179,7 +185,8 @@ fun ExitConfirmDialog(
             Text(
                 text = "Çıkış",
                 color = TextPrimary,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.screenHeading()
             )
         },
         text = {
@@ -312,7 +319,7 @@ fun AdaptiveBranchTabRow(
                             modifier = Modifier
                                 .width(tabWidth)
                                 .fillMaxHeight()
-                                .clickable { onTabSelected(index) }
+                                .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onTabSelected(index) }
                                 .selectedChip(isSelected) // alt çizgiyi aşağıdaki animasyonlu altın gösterge çiziyor
                                 .padding(horizontal = 2.dp)
                                 .testTag("branch_tab_$index"),
@@ -325,7 +332,8 @@ fun AdaptiveBranchTabRow(
                             ) {
                                 Icon(
                                     imageVector = icon,
-                                    contentDescription = title,
+                                    // Dekoratif: sekme adı hemen altındaki metinde; ikinci kez okunmasın.
+                                    contentDescription = null,
                                     modifier = Modifier.size(if (totalWidth < 340.dp) 17.dp else 19.dp),
                                     tint = if (isSelected) BrandGoldLight else TextSecondary
                                 )
@@ -476,7 +484,7 @@ fun CustomDateRangePickerDialog(
             Text(
                 text = "Tarih Aralığı Seçin",
                 color = TextPrimary,
-                style = MaterialTheme.typography.titleMedium)
+                style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading())
         },
         text = {
             Column(
@@ -634,7 +642,8 @@ fun FilterButtonRow(modifier: Modifier = Modifier, spacing: androidx.compose.ui.
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(spacing),
         content = content
     )

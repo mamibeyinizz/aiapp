@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,7 +48,7 @@ fun RoleSelector(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         roleSelectorRows(roles).forEach { rowRoles ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 rowRoles.forEach { r -> RoleSegment(r, r == selected, onSelect) }
@@ -65,7 +67,7 @@ private fun RowScope.RoleSegment(role: String, isSel: Boolean, onSelect: (String
         modifier = Modifier
             .weight(1f)
             .heightIn(min = 48.dp)
-            .selectedChip(isSel)
+            .selectedChip(isSel, Role.RadioButton)
             .testTag("role_picker_$role"),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (isSel) BrandGreenHover else DarkSurface,

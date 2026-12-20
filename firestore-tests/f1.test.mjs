@@ -358,8 +358,8 @@ test('pasif kullanıcı vardiya açamaz', async () => {
 
 // ───────── Unutulmuş vardiyayı müdür kapatır (f1-taslak: managerClosesForgottenShift / managerClosesBreak) ─────────
 const H = 3600_000;
-async function seedOpenShift(id, { branchId = 'b1', garsonUid = 'g1', ...extra } = {}) {
-  const start = Timestamp.fromMillis(Date.now() - 14 * H);
+async function seedOpenShift(id, { branchId = 'b1', garsonUid = 'g1', startAgoMs = 14 * H, ...extra } = {}) {
+  const start = Timestamp.fromMillis(Date.now() - startAgoMs);
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'shifts', id), {
@@ -395,6 +395,28 @@ test('müdür kendi şubesindeki açık vardiyayı geçmiş saatle kapatır; aç
   await seedOpenShift('s_f2');
   const now = { ...closePayload(), bitis: serverTimestamp(), endAt: serverTimestamp() };
   await assertSucceeds(closeBatch(as('m1'), 's_f2', now, serverTimestamp()).commit());
+});
+
+test('vardiya kapatma: 12 saati geçmemiş vardiyayı müdür kapatamaz; 12 saati geçeni kapatabilir', async () => {
+  // Mola yok: başlangıcı 12 saatten yakın vardiyalarda mola saatleri başlangıçtan önce kalmasın.
+  const sade = { molada: false, molaBaslangic: null };
+  const kapat = (id) => updateDoc(doc(as('m1'), 'shifts', id), closePayload('m1', Date.now() - 30 * 60_000));
+  await seedOpenShift('s_11h', { startAgoMs: 11 * H, ...sade });
+  await assertFails(kapat('s_11h'));
+  await seedOpenShift('s_1159', { startAgoMs: 12 * H - 5 * 60_000, ...sade }); // eşikten 5 dk önce
+  await assertFails(kapat('s_1159'));
+  await seedOpenShift('s_12h05', { startAgoMs: 12 * H + 5 * 60_000, ...sade }); // eşiği 5 dk geçmiş
+  await assertSucceeds(kapat('s_12h05'));
+  await seedOpenShift('s_14h', { startAgoMs: 14 * H, ...sade });
+  await assertSucceeds(kapat('s_14h'));
+  // Kısa vardiya "şimdi" ile de kapatılamaz.
+  await seedOpenShift('s_11h_now', { startAgoMs: 11 * H, ...sade });
+  await assertFails(updateDoc(doc(as('m1'), 'shifts', 's_11h_now'),
+    { ...closePayload(), bitis: serverTimestamp(), endAt: serverTimestamp() }));
+  // Garsonun kendi vardiyasını normal kapatması bu eşikten etkilenmez.
+  await seedOpenShift('s_kisa_garson', { startAgoMs: 2 * H, ...sade });
+  await assertSucceeds(updateDoc(doc(as('g1'), 'shifts', 's_kisa_garson'),
+    { durum: 'kapali', bitis: serverTimestamp(), endAt: serverTimestamp() }));
 });
 
 test('vardiya kapatma: başka şubenin vardiyası reddedilir', async () => {

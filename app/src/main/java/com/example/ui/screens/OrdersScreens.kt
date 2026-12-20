@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.screenHeading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -79,7 +80,7 @@ private fun MyTicketsList(viewModel: AppViewModel) {
     if (target != null) {
         AlertDialog(
             onDismissRequest = { cancelTarget = null },
-            title = { Text("Fiş iptal edilsin mi?", style = MaterialTheme.typography.titleMedium) },
+            title = { Text("Fiş iptal edilsin mi?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
             text = { Text("${target.masaAd} · ${TicketStatus.istasyonLabel(target.istasyon)}", style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 TextButton(onClick = {
@@ -417,7 +418,7 @@ private fun NoteDialog(itemName: String, initial: String, onDismiss: () -> Unit,
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("$itemName — not", style = MaterialTheme.typography.titleMedium) },
+        title = { Text("$itemName — not", style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
         text = {
             OutlinedTextField(
                 value = text,
@@ -525,7 +526,7 @@ fun MenuScreen(viewModel: AppViewModel, branchId: String, onBack: () -> Unit, mo
         modifier = modifier.background(DarkBg),
         topBar = {
             TopAppBar(
-                title = { Text("Menü", style = MaterialTheme.typography.headlineMedium, color = TextPrimary) },
+                title = { Text("Menü", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.screenHeading(), color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextPrimary) }
                 },
