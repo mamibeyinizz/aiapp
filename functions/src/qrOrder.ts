@@ -3,9 +3,9 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { consumeRateLimit, str, type RateLimit } from "./staffUser";
-import { verifySignature, type SyncResponse } from "./menu";
+import { verifySiteRequest, type MemoryRateLimiter, type SyncResponse } from "./siteAuth";
 import { TABLE_SLUG_RE, isTableActive, tableDisplayName, tableDocId } from "./tables";
-import { deriveSiteKey, QR_KEY_PREFIX } from "./siteKey";
+import { QR_KEY_PREFIX } from "./siteKey";
 import {
   canonLine, parseLines, resolveLines, ticketIds, UnroutableError, writeTickets, type Line, type ResolvedLine,
 } from "./order";
@@ -41,6 +41,7 @@ const warningsOf = (kalemler: ResolvedLine[]): Warning[] =>
  */
 export async function createQrOrderCore(
   db: Firestore, masterSecret: string, rawBody: string, signatureHeader: string | undefined, nowMs: number, method = "POST",
+  ip?: string, ipLimiter?: MemoryRateLimiter,
 ): Promise<SyncResponse> {
   if (method !== "POST") return fail(405, "Yalnızca POST.");
   let payload: Record<string, unknown>;
@@ -53,10 +54,12 @@ export async function createQrOrderCore(
   }
   const branchId = str(payload.branchId);
   if (!branchId || !/^[A-Za-z0-9_-]{1,128}$/.test(branchId)) return fail(400, "branchId gerekli.");
-  const sigErr = masterSecret
-    ? verifySignature(deriveSiteKey(masterSecret, QR_KEY_PREFIX, branchId), rawBody, signatureHeader, nowMs)
-    : "Sunucu yapılandırılmamış.";
-  if (sigErr) return fail(401, sigErr);
+  // Anahtar dönemi (keyEpoch) için şube belgesi imza doğrulamasında okunur; aynı anlık görüntü aşağıda yeniden kullanılır.
+  // Şube yoksa epoch 0 ile doğrulanır ve eski akış korunur (geçerli imza + şube yok → 404).
+  const auth = await verifySiteRequest({
+    db, masterSecret, prefix: QR_KEY_PREFIX, branchId, signed: rawBody, header: signatureHeader, nowMs, epochMode: "branch", ip, ipLimiter,
+  });
+  if (!auth.ok) return auth.res;
 
   const wpOrderId = str(payload.wpOrderId);
   if (!WP_ORDER_ID_RE.test(wpOrderId)) return fail(400, "wpOrderId geçersiz (1-64 karakter; harf, rakam, tire).");
@@ -73,7 +76,7 @@ export async function createQrOrderCore(
   const musteriNotu = typeof noteRaw === "string" ? noteRaw.trim() : "";
   if (musteriNotu.length > QR_CUSTOMER_NOTE_MAX) return fail(400, `musteriNotu en fazla ${QR_CUSTOMER_NOTE_MAX} karakter.`);
 
-  const branchSnap = await db.collection("branches").doc(branchId).get();
+  const branchSnap = auth.branch!;
   if (!branchSnap.exists) return fail(404, "Şube bulunamadı.");
   if (branchSnap.data()?.siparisAkisi !== "uygulama") {
     return fail(409, "Bu şubede sipariş akışı uygulamaya geçirilmemiş (siparisAkisi='uygulama' değil).", { kod: "akis-kapali" });
