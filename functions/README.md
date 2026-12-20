@@ -71,7 +71,66 @@ bilinmeden doğrulanamaz); menü uçlarının önüne bu yüzden IP sınırı (6
 
 Başka hiçbir alan dönmez.
 
-## Hata kodları (iki uç)
+Sipariş çağrıları (`tip: "siparis"`, `createQrOrder`'ın yazdığı `qr_…_c` kimlikleri dahil) için de aynı üç alan döner;
+müşteri ekranı sipariş durumunu buradan okur.
+
+## `POST createQrOrder` (C1b: çağrıyı sunucu yazar)
+
+İmza `qrSiteKey` ile. Gövde (kalem sınırları: 1-40 kalem, adet 1-50, not ≤140):
+
+| Alan | Zorunlu | Not |
+|---|---|---|
+| `branchId` | evet | |
+| `wpOrderId` | evet | `[A-Za-z0-9-]{1,64}` (alt çizgi yok). İdempotency anahtarı. |
+| `tableId` veya `masaNo` | biri | `masaNo` = WP masa slug'ı (`bahce-6`) ya da elle masada `masaNo`. İkisi birden gelirse (yalnız callId'siz yolda) tutarlı olmalı, yoksa 400. |
+| `items[]` | evet | `{itemId, adet, birimFiyatKurus, porsiyonId?, ekstraIdler?, not?, notTr?}`. `notTr` ≤280, yalnız callId'siz yolda okunur. |
+| `musteriNotu` | hayır | ≤300 |
+| `callId` | **hayır** | Varsa: WP çağrıyı kendisi yazmıştır, davranış eskisiyle birebir. Yoksa: çağrıyı fonksiyon yazar. |
+| `notDili` | hayır | Yalnız callId'siz yolda. `^[a-z]{2,3}(-[A-Za-z]{2,4})?$`, yoksa `"tr"`. |
+
+**callId yoksa** fonksiyon `orders/{qr_<branchId>_<wpOrderId>}` ile **aynı transaction'da** `calls/{qr_<branchId>_<wpOrderId>_c}`
+yazar (128 karakteri aşarsa `qr_<sha256 40 hex>_c`). Kimlik deterministiktir: tekrar denemede ikinci çağrı oluşmaz.
+Çağrı belgesi (WP'nin bugün yazdığıyla birebir + `kaynak`):
+
+| Alan | Değer | Kaynak |
+|---|---|---|
+| `branchId` | gövde | |
+| `masaNo` | masa kaydının `masaNo`'su (WP masalarında slug); kayıtta yoksa gövdedeki `masaNo` | sunucu |
+| `tip` / `durum` | `"siparis"` / `"bekliyor"` | sabit |
+| `onaylayanUid` / `onaylayanAd` | `""` / `""` | sabit |
+| `notDili` | gövde ya da `"tr"` | |
+| `items[].urunAdi` | menü adı + ` (porsiyon)` + ` + ekstra, …` | **menü** |
+| `items[].adet` | gövde (tam sayı) | |
+| `items[].notOrijinal` | gövdedeki `not` (kontrol karakterleri temizlenir) | |
+| `items[].notTr` | gövdedeki `notTr`, yoksa `notOrijinal` | |
+| `items[].ceviri_hata` | `false` | sabit |
+| `items[].birimFiyat` | menü birim fiyatı (porsiyon + ekstralar) / 100, TL | **menü** |
+| `createdAt` | sunucu zamanı | |
+| `kaynak` | `"site"` | sabit |
+
+**Yanıt 200** (iki yolda da `callId` eklendi):
+
+```json
+{"ok": true, "orderId": "qr_ornekSube01_wp-1042", "callId": "qr_ornekSube01_wp-1042_c", "tekrar": false,
+ "durum": "onay_bekliyor", "araToplamKurus": 67000, "uyarilar": [], "fiyatFarkUyari": false}
+```
+
+Örnek istek (SAHTE değerler; imza başlığı "Örnek imza" bölümündeki gibi):
+
+```json
+{"branchId": "ornekSube01", "wpOrderId": "wp-1042", "masaNo": "bahce-6", "notDili": "en",
+ "items": [{"itemId": "kofte", "adet": 2, "birimFiyatKurus": 32000, "not": "no onion", "notTr": "soğansız"},
+           {"itemId": "cay", "adet": 1, "birimFiyatKurus": 3000}]}
+```
+
+Hatalar (`{"ok": false, "hata": "<Türkçe>", "kod"?}`): 400 gövde/alan (`masaNo` tutarsız ya da belirlenemedi dahil),
+401 imza, 404 şube/masa/pasif masa, 405, 409 `kod: "akis-kapali"` (şubede `siparisAkisi != "uygulama"`; **hiçbir belge
+yazılmaz**), 409 `kod: "farkli-icerik"` (aynı `wpOrderId`, farklı içerik; yol değişimi de farklı içeriktir), 422
+`kod: "yonlendirilemeyen-urun"`, 429 oran sınırı. Aynı içerikli tekrar → 200 `tekrar: true`, aynı `orderId` + `callId`.
+
+Onay zinciri değişmedi: garson çağrıyı onaylayınca `onQrCallUpdated` fişleri oluşturur, iptal edince sipariş iptal olur.
+
+## Hata kodları (createCall, callStatus)
 
 | Kod | Ne zaman | Gövde |
 |---|---|---|
@@ -211,6 +270,12 @@ Eklenti 401'de kullanıcıya "Kod geçersiz veya süresi dolmuş; uygulamadan ye
 - **Hız sınırları örnek başınadır:** sınırlar bellekte tutulur; gerçek tavan `maxInstances × sınır`'dır. IP için `req.ip` kullanılır. Cloud Run'ın vekil sunucu arkasında bu değerin gerçek istemci IP'si olup olmadığı canlıda doğrulanmadı. Değer vekil sunucunun IP'siyse sınır, örnek başına genel bir tavana dönüşür.
 - **Eski çağrılarla tekilleştirme yok:** tekilleştirme kilidi (`call_dedup/{branchId}__{masa}__{tip}`) yalnızca `createCall` ile yazılan çağrıları bilir. WP'nin geçiş döneminde doğrudan yazdığı çağrılarla tekilleştirme yapılmaz.
 - **Masa doğrulanmıyor:** `masaNo`'nun `tables` koleksiyonunda bulunup bulunmadığı kontrol edilmez, yalnızca desen doğrulanır. Masa senkronu bütün sitelerde çalışmadan zorunlu kılınmamalıdır.
+- **createQrOrder çağrısında `birimFiyat` menüden, sipariş fiyatı WP'den:** kampanyalı üründe garsonun gördüğü çağrı fiyatı
+  ile hesap (`orders.kalemler[].fiyatKurus`, WP'nin imzalı fiyatı) farklı olabilir. Android `birimFiyat` okumuyor.
+- **`birimFiyat` tam TL'de tamsayı tipinde saklanır** (Admin SDK tamsayıyı `integerValue` yazar; WP `double` yazıyordu).
+  Firestore sayı karşılaştırmasında fark yok; alanı tip duyarlı okuyan bir istemci varsa ikisini de kabul etmeli.
+- **Sunucu yolunda çağrı tekilleştirmesi yok:** `call_dedup` yalnız garson/hesap çağrılarını bilir; her yeni `wpOrderId` yeni
+  sipariş çağrısıdır (bugünkü WP davranışıyla aynı).
 - **`call_dedup`, `pairings` canlı kurallarda yok:** canlı `firestore.rules`'ta eşleşme olmadığından istemci erişimi varsayılan
   olarak kapalıdır. Taslakta (`firestore.rules.f1-taslak`) açıkça kapatıldı; `siteAnahtarOlaylari` yalnız admin okur.
   Korunan şube alanları (`keyEpoch`, `keyEpochOncekiBitis`, `siteUrl`, `sonEslesme`, `sonAnahtarYenileme`) **canlı kurallarda
