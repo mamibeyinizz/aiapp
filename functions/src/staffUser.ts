@@ -1,6 +1,7 @@
 import { HttpsError } from "firebase-functions/v2/https";
 import type { Auth } from "firebase-admin/auth";
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
+import { ALAN_ADI, eposta, gecerli as kodGecerli, gosterim, normalize as kodNormalize } from "./isletmeKodu";
 
 /** Uygulamanın tanıdığı roller (Roles.kt ile birebir). */
 export const ROLES = ["admin", "mudur", "garson", "mutfak", "bar", "komi"] as const;
@@ -15,8 +16,8 @@ export const ADMIN_CREATABLE: readonly string[] = ["mudur", ...MANAGER_CREATABLE
 export const RATE_LIMIT_MAX = 10;
 export const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 
-/** Giriş ekranı e-posta eki (AppViewModel.login ile aynı). */
-export const EMAIL_DOMAIN = "qrservis.local";
+/** Giriş ekranı e-posta eki (AppViewModel.login ile aynı; Faz D: isletmeKodu.ALAN_ADI). */
+export const EMAIL_DOMAIN = ALAN_ADI;
 
 const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 
@@ -34,6 +35,9 @@ export interface CreateStaffUserResult {
   kullaniciAdi: string;
   rol: string;
   branchId: string;
+  /** Faz D: şubenin işletme kodu (kodsuz şubede ""), oluşturulan Auth e-postası. */
+  isletmeKodu: string;
+  email: string;
 }
 
 export interface Deps {
@@ -97,12 +101,14 @@ export function str(v: unknown): string {
  * users/{uid} dokümanı. Alanlar uygulamanın okuduklarıdır (AppViewModel: kullaniciAdi, rol, branchId,
  * ad, aktif, createdAt; fcmToken uygulama tarafından sonradan yazılır).
  */
-export function buildUserDoc(p: { kullaniciAdi: string; rol: string; branchId: string; ad: string }) {
+export function buildUserDoc(p: { kullaniciAdi: string; rol: string; branchId: string; ad: string; isletmeKodu?: string }) {
   return {
     kullaniciAdi: p.kullaniciAdi,
     rol: p.rol,
     branchId: p.branchId,
     ad: p.ad,
+    // Faz D: yalnız kodlu şubede; kullaniciAdi yalnız ad kalır. Alan yoksa eski (global) biçim.
+    ...(p.isletmeKodu ? { isletmeKodu: p.isletmeKodu } : {}),
     aktif: true,
     createdAt: FieldValue.serverTimestamp(),
   };
@@ -199,16 +205,32 @@ export async function createStaffUserCore(
   const branchSnap = await db.collection("branches").doc(branchId).get();
   if (!branchSnap.exists) throw new HttpsError("not-found", "Şube bulunamadı.");
 
+  // Faz D: işletme kodu şubeden okunur (istemci göndermez). Kodlu şubede kod geçerli ve
+  // isletmeKodlari/{kod}.branchId bu şube olmalı; değilse hesap AÇILMAZ (yanlış biçim yok).
+  const isletmeKodu = kodNormalize(branchSnap.get("isletmeKodu"));
+  if (isletmeKodu) {
+    const kodSnap = kodGecerli(isletmeKodu) ? await db.collection("isletmeKodlari").doc(isletmeKodu).get() : null;
+    if (!kodSnap?.exists || kodSnap.get("branchId") !== branchId) {
+      throw new HttpsError("failed-precondition", "Şubenin işletme kodu kaydı tutarsız. Yöneticinize başvurun.");
+    }
+  }
+
   await consumeRateLimit(db, callerUid, nowMs);
 
-  // Ad çakışması: pasif (aktif=false) hesaplar dahil. Auth e-postası da ayrıca denetlenir.
-  const dup = await db.collection("users").where("kullaniciAdi", "==", kullaniciAdi).limit(1).get();
-  if (!dup.empty) throw new HttpsError("already-exists", "Bu kullanıcı adı zaten kullanılıyor.");
+  // Ad çakışması (pasif hesaplar dahil; Auth e-postası da ayrıca denetlenir).
+  // Kodlu: aynı kod + aynı şubedeki eski biçimli aynı ad. Kodsuz: eski (global) ad alanı.
+  const sameName = await db.collection("users").where("kullaniciAdi", "==", kullaniciAdi).get();
+  const clash = sameName.docs.some((d) => {
+    const k = kodNormalize(d.get("isletmeKodu"));
+    return isletmeKodu ? k === isletmeKodu || (!k && d.get("branchId") === branchId) : !k;
+  });
+  if (clash) throw new HttpsError("already-exists", "Bu kullanıcı adı zaten kullanılıyor.");
 
+  const email = eposta(kullaniciAdi, isletmeKodu);
   let uid: string;
   try {
     const created = await auth.createUser({
-      email: `${kullaniciAdi}@${EMAIL_DOMAIN}`,
+      email,
       password: sifre,
       displayName: ad,
     });
@@ -227,7 +249,7 @@ export async function createStaffUserCore(
 
   try {
     const batch = db.batch();
-    batch.set(db.collection("users").doc(uid), buildUserDoc({ kullaniciAdi, rol, branchId, ad }));
+    batch.set(db.collection("users").doc(uid), buildUserDoc({ kullaniciAdi, rol, branchId, ad, isletmeKodu }));
     batch.set(
       db.collection("audit_logs").doc(),
       buildAuditDoc({
@@ -235,7 +257,7 @@ export async function createStaffUserCore(
         actorUid: callerUid,
         actorName: caller.actorName,
         action: "Personel Eklendi",
-        details: `${ad} (${kullaniciAdi}) — rol: ${rol}`,
+        details: `${ad} (${gosterim(kullaniciAdi, isletmeKodu)}) — rol: ${rol}`,
       }),
     );
     await batch.commit();
@@ -249,5 +271,5 @@ export async function createStaffUserCore(
     throw new HttpsError("internal", "Kullanıcı kaydedilemedi. Lütfen tekrar deneyin.");
   }
 
-  return { success: true, uid, kullaniciAdi, rol, branchId };
+  return { success: true, uid, kullaniciAdi, rol, branchId, isletmeKodu, email };
 }

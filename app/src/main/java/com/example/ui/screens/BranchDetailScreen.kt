@@ -370,7 +370,7 @@ fun BranchDetailScreen(
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
                                                         Text(
-                                                            text = "@${u.kullaniciAdi}",
+                                                            text = com.example.utils.IsletmeKodu.kartEtiketi(u.kullaniciAdi, u.isletmeKodu),
                                                             color = TextSecondary,
                                                             style = MaterialTheme.typography.bodyMedium
                                                         )
@@ -1066,6 +1066,9 @@ fun BranchDetailScreen(
 
                                 // 3b. WEB SİTESİ (B2: eşleştirme, anahtar yenileme, sipariş akışı) — yalnız admin, bayrak arkasında
                                 if (com.example.utils.FeatureFlags.SITE_PAIRING_ENABLED && currentUserRole == "admin") SitePairingCard(viewModel, branch)
+
+                                // 3c. İŞLETME KODU (Faz D) — yalnız admin; yoksa atanır, varsa salt okunur
+                                if (com.example.utils.FeatureFlags.ISLETME_KODU_ENABLED && currentUserRole == "admin") BusinessCodeCard(viewModel, branch)
 
                                 // 4. ŞUBE DURUMU
                                 Card(

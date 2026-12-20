@@ -810,3 +810,78 @@ test('B2 siparisAkisi: yalnız admin, yalnız wp|uygulama; müdür/garson hayır
   await assertSucceeds(setDoc(doc(as('admin'), 'branches', 'b8'), { ad: 'Şube 8', siparisAkisi: 'wp' }));
   await assertFails(setDoc(doc(as('admin'), 'branches', 'b7'), { ad: 'Şube 7', siparisAkisi: 'x' }));
 });
+
+// ───────── Faz D: işletme kodu ─────────
+function kodAta(db, branchId, kod, { yeniSube = null, kayitBranchId = branchId, kayitEk = {} } = {}) {
+  const b = writeBatch(db);
+  if (yeniSube) b.set(doc(db, 'branches', branchId), { ...yeniSube, isletmeKodu: kod });
+  else b.update(doc(db, 'branches', branchId), { isletmeKodu: kod });
+  b.set(doc(db, 'isletmeKodlari', kod), { branchId: kayitBranchId, createdAt: serverTimestamp(), ...kayitEk });
+  return b.commit();
+}
+
+test('Faz D kod atama: admin mevcut şubeye ve yeni şubeye (sihirbaz) kodu kod kaydıyla aynı batch\'te atar', async () => {
+  await assertSucceeds(kodAta(as('admin'), 'b1', 'kafe-a'));
+  await assertSucceeds(kodAta(as('admin'), 'bYeni', 'kafe-yeni', { yeniSube: { ad: 'Yeni', slug: 'yeni', aktif: true } }));
+  await assertSucceeds(getDoc(doc(as('admin'), 'isletmeKodlari', 'kafe-a')));
+  // kod atanmış şubede diğer alanlar eskisi gibi
+  await assertSucceeds(updateDoc(doc(as('admin'), 'branches', 'b1'), { ad: 'Şube 1 yeni' }));
+  await assertSucceeds(updateDoc(doc(as('m1'), 'branches', 'b1'), { radius: 120 }));
+});
+
+test('Faz D kod benzersizliği: alınmış kod başka şubeye verilemez; kod kaydı olmadan/yanlış branchId ile atanamaz', async () => {
+  await assertSucceeds(kodAta(as('admin'), 'b1', 'kafe-a'));
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'branches', 'b2'), { ad: 'Şube 2' }); });
+  await assertFails(kodAta(as('admin'), 'b2', 'kafe-a'));
+  await assertFails(updateDoc(doc(as('admin'), 'branches', 'b2'), { isletmeKodu: 'kafe-b' }));
+  await assertFails(setDoc(doc(as('admin'), 'isletmeKodlari', 'kafe-c'), { branchId: 'b2' }));
+  await assertFails(kodAta(as('admin'), 'b2', 'kafe-d', { kayitBranchId: 'b1' }));
+  await assertFails(kodAta(as('admin'), 'b2', 'kafe-e', { kayitEk: { fazla: 1 } }));
+  await assertFails(setDoc(doc(as('admin'), 'branches', 'bX'), { ad: 'X', isletmeKodu: 'kafe-x' }));
+});
+
+test('Faz D kod biçimi ve ayrılmış kodlar kurallarda da reddedilir', async () => {
+  for (const kod of ['ab', '-kafe', 'kafe-', 'Kafe', 'kafe_a', 'a'.repeat(21), 'admin', 'qrservis', 'test', 'sube']) {
+    await assertFails(kodAta(as('admin'), 'b1', kod));
+  }
+  await assertSucceeds(kodAta(as('admin'), 'b1', 'abc'));
+});
+
+test('Faz D yalnız admin: müdür/garson/pasif kod atayamaz, kod kaydı okuyamaz', async () => {
+  for (const uid of ['m1', 'g1', 'k1', 'komi1', 'pasif']) {
+    await assertFails(kodAta(as(uid), 'b1', `kafe-${uid}`));
+    await assertFails(updateDoc(doc(as(uid), 'branches', 'b1'), { isletmeKodu: `kafe-${uid}` }));
+  }
+  await assertSucceeds(kodAta(as('admin'), 'b1', 'kafe-a'));
+  for (const uid of ['m1', 'g1']) {
+    await assertFails(getDoc(doc(as(uid), 'isletmeKodlari', 'kafe-a')));
+    await assertFails(getDocs(collection(as(uid), 'isletmeKodlari')));
+  }
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'isletmeKodlari', 'kafe-a')));
+});
+
+test('Faz D değiştirilemez: şubenin kodu değiştirilemez/silinemez; kod kaydı güncellenemez/silinemez (admin dahil)', async () => {
+  await assertSucceeds(kodAta(as('admin'), 'b1', 'kafe-a'));
+  const { deleteField } = await import('firebase/firestore');
+  await assertFails(kodAta(as('admin'), 'b1', 'kafe-b'));
+  await assertFails(updateDoc(doc(as('admin'), 'branches', 'b1'), { isletmeKodu: 'kafe-b' }));
+  await assertFails(updateDoc(doc(as('admin'), 'branches', 'b1'), { isletmeKodu: deleteField() }));
+  await assertFails(setDoc(doc(as('admin'), 'branches', 'b1'), { ad: 'Şube 1' }));
+  await assertFails(updateDoc(doc(as('admin'), 'isletmeKodlari', 'kafe-a'), { branchId: 'b2' }));
+  await assertFails(setDoc(doc(as('admin'), 'isletmeKodlari', 'kafe-a'), { branchId: 'b1' }));
+  await assertFails(deleteDoc(doc(as('admin'), 'isletmeKodlari', 'kafe-a')));
+});
+
+test('Faz D users.isletmeKodu: istemci (admin/müdür/kendisi) yazamaz/değiştiremez; diğer alanlar eskisi gibi', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users', 'g9'), { rol: 'garson', branchId: 'b1', kullaniciAdi: 'mehmet', isletmeKodu: 'kafe-a' });
+  });
+  await assertFails(updateDoc(doc(as('admin'), 'users', 'g9'), { isletmeKodu: 'kafe-b' }));
+  await assertFails(updateDoc(doc(as('m1'), 'users', 'g9'), { isletmeKodu: 'kafe-b' }));
+  await assertFails(updateDoc(doc(as('g1'), 'users', 'g1'), { isletmeKodu: 'kafe-b' }));
+  await assertFails(setDoc(doc(as('admin'), 'users', 'yeni1'), { rol: 'garson', branchId: 'b1', isletmeKodu: 'kafe-a' }));
+  await assertFails(setDoc(doc(as('m1'), 'users', 'yeni2'), { rol: 'garson', branchId: 'b1', isletmeKodu: 'kafe-a' }));
+  await assertSucceeds(updateDoc(doc(as('m1'), 'users', 'g9'), { ad: 'Mehmet Y' }));
+  await assertSucceeds(updateDoc(doc(as('admin'), 'users', 'g9'), { aktif: false }));
+  await assertSucceeds(setDoc(doc(as('admin'), 'users', 'yeni3'), { rol: 'garson', branchId: 'b1' }));
+});
