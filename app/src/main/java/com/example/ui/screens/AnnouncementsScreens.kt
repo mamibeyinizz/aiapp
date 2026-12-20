@@ -4,6 +4,7 @@ package com.example.ui
 import com.example.ui.SelectedCheck
 import com.example.ui.selectedChip
 import com.example.ui.selectedTab
+import com.example.utils.AnnouncementReads
 import com.example.utils.Roles
 import android.widget.Toast
 import androidx.compose.animation.*
@@ -165,6 +166,7 @@ fun ManagerAnnouncementsScreen(
 ) {
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
     val userBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
+    val roster by viewModel.waiters.collectAsStateWithLifecycle()
     val currentUserId = remember { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: "" }
 
     LaunchedEffect(Unit) {
@@ -205,6 +207,7 @@ fun ManagerAnnouncementsScreen(
             userBranchId = userBranchId,
             currentUserId = currentUserId,
             onMarkRead = { viewModel.markAnnouncementAsRead(it) },
+            roster = roster,
             modifier = Modifier.padding(paddingValues)
         )
     }
@@ -217,8 +220,11 @@ fun ManagerAnnouncementsContent(
     userBranchId: String,
     currentUserId: String,
     onMarkRead: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Şube ekibi (okundu oranı ve okuyan listesi için). Boşsa yalnız okuyan sayısı gösterilir. */
+    roster: List<User> = emptyList(),
 ) {
+    var readsFor by remember { mutableStateOf<Announcement?>(null) }
     var selectedSourceTab by remember { mutableIntStateOf(0) } // 0: YÖNETİM, 1: MÜDÜR
     var filterType by remember { mutableIntStateOf(0) } // 0: Tümü, 1: Okunmamış
 
@@ -364,8 +370,11 @@ fun ManagerAnnouncementsContent(
                             senderFallback = "Şube Müdürü",
                             unread = false,
                             extraChip = targetDesc,
-                            footerEnd = if (item.readUids.isEmpty()) "Henüz okunmadı" else "✓ ${item.readUids.size} personel okudu",
+                            footerEnd = if (roster.isEmpty()) {
+                                if (item.readUids.isEmpty()) "Henüz okunmadı" else "✓ ${item.readUids.size} personel okudu"
+                            } else AnnouncementReads.stats(item, roster).label,
                             footerEndColor = if (item.readUids.isEmpty()) TextSecondary else StatusGreenText,
+                            onFooterClick = if (roster.isEmpty()) null else ({ readsFor = item }),
                             modifier = Modifier.testTag("manager_sent_card_${item.id}")
                         )
                     }
@@ -373,6 +382,36 @@ fun ManagerAnnouncementsContent(
             }
         }
     }
+    readsFor?.let { a -> AnnouncementReadsDialog(AnnouncementReads.stats(a, roster)) { readsFor = null } }
+}
+
+/** Müdür duyurusu: okuyan / okumayan personel listesi (veri: readUids + şube ekibi). */
+@Composable
+fun AnnouncementReadsDialog(stats: AnnouncementReads.Stats, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DarkSurface,
+        title = { Text(stats.label, color = TextPrimary, style = MaterialTheme.typography.titleMedium) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp).testTag("announcement_reads_list"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                item { Text("Okudu (${stats.read.size})", color = StatusGreenText, style = MaterialTheme.typography.labelLarge) }
+                if (stats.read.isEmpty()) item { Text("Henüz kimse okumadı", color = TextSecondary, style = MaterialTheme.typography.bodyMedium) }
+                items(stats.read, key = { "r_${it.uid}" }) { e ->
+                    Text("✓ ${e.name}", color = TextPrimary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("reads_read_${e.uid}"))
+                }
+                item { Spacer(Modifier.height(8.dp)); Text("Okumadı (${stats.unread.size})", color = StatusAmber, style = MaterialTheme.typography.labelLarge) }
+                if (stats.unread.isEmpty()) item { Text("Herkes okudu", color = TextSecondary, style = MaterialTheme.typography.bodyMedium) }
+                items(stats.unread, key = { "u_${it.uid}" }) { e ->
+                    Text(e.name, color = TextSecondary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("reads_unread_${e.uid}"))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp).testTag("announcement_reads_close")) {
+                Text("Kapat", color = BrandGold, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    )
 }
 
 /** Duyuru uzunluk üst sınırları: bildirim gövdesi ve kart okunabilirliği için (sunucuda sınır yok). */

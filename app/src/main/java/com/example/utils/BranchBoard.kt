@@ -66,6 +66,8 @@ data class TableSummary(
     /** Hesap için masa kimliği (boş → hesap düğmesi yok). */
     val tableId: String = "",
     val acikSiparis: Int = 0,
+    /** En eski AÇIK fişin oluşturulma anı (ms): kart bekleme süresini paylaşılan saatten kendisi hesaplar. */
+    val oldestCreatedMs: Long? = null,
     val acikKaldi: Boolean = false,
 ) {
     val total: Int get() = yeni + hazirlaniyor + hazir
@@ -96,6 +98,7 @@ object TableSummaries {
                     hazirlaniyor = list.count { it.durum == TicketStatus.HAZIRLANIYOR },
                     hazir = list.count { it.durum == TicketStatus.HAZIR },
                     oldestWaitMs = oldest?.let { (nowMs - it).coerceAtLeast(0L) },
+                    oldestCreatedMs = oldest,
                     hasQr = list.any { QrTicket.isQr(it.kaynak) },
                     tickets = list.sortedWith(compareBy<Ticket> { it.createdMs() ?: Long.MAX_VALUE }.thenBy { it.id })
                 )

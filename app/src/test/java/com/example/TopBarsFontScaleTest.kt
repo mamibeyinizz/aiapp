@@ -113,7 +113,7 @@ class TopBarsFontScaleTest {
         rule.waitForIdle()
         val ordered = buildList {
             if (ordersEnabled) { add("manager_stations_button"); add("manager_menu_button") }
-            add("settings_button"); add("manager_location_button"); add("logout_button")
+            add("manager_report_button"); add("settings_button"); add("manager_location_button"); add("logout_button")
         }
         var prevTop = -1f
         for (tag in ordered) {

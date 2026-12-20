@@ -62,6 +62,8 @@ private sealed class CreateUserOutcome {
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val CALL_HISTORY_PAGE_SIZE = 50L
+        /** Gün sonu raporu: tek günde okunacak en fazla çağrı (aşılırsa rapor eksik kalır; UI uyarır). */
+        const val DAY_REPORT_CALL_LIMIT = 2000L
         const val CALL_ALERT_SOURCE = "app"
     }
 
@@ -708,6 +710,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             branchId = doc.getString("branchId") ?: "",
                             ad = doc.getString("ad") ?: "",
                             fcmToken = doc.getString("fcmToken") ?: "",
+                            aktif = doc.getBoolean("aktif") ?: true,
                             createdAt = doc.getTimestamp("createdAt")
                         )
                     }
@@ -2898,6 +2901,114 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _branchActiveShifts.value = map
             }
+    }
+
+    /**
+     * Müdür: unutulmuş (açık) vardiyayı seçilen bitiş saatiyle kapatır; açık molalar aynı saatle kapanır.
+     * Tek batch. Yazılan vardiya alanları: bitis/endAt, durum=kapali, molada=false, molaBaslangic=null,
+     * kapatanUid, kapatanAd, duzeltildi=true (f1-taslak kuralı tam olarak bunlara izin verir).
+     * Şimdiye çok yakın bitiş sunucu saatiyle yazılır (cihaz saati ileride olsa da `bitis <= request.time` geçer).
+     */
+    fun closeForgottenShift(shift: Shift, endMs: Long, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        val uid = auth.currentUser?.uid
+        val startMs = shift.baslangic?.toDate()?.time
+        if (uid == null || shift.id.isEmpty() || startMs == null) { onError("Vardiya kapatılamadı."); return }
+        val nowMs = System.currentTimeMillis()
+        com.example.utils.ForgottenShift.validate(startMs, endMs, nowMs, shift.molaBaslangic?.toDate()?.time?.takeIf { shift.molada })?.let { onError(it); return }
+        val endValue: Any = if (com.example.utils.ForgottenShift.useServerTime(endMs, nowMs)) com.google.firebase.firestore.FieldValue.serverTimestamp()
+            else Timestamp(java.util.Date(endMs))
+        val shiftRef = db.collection("shifts").document(shift.id)
+        shiftRef.collection("molalar").get()
+            .addOnSuccessListener { breaks ->
+                val batch = db.batch()
+                for (b in breaks.documents) {
+                    if (extractTimestamp(b, "endAt", "bitis") != null) continue
+                    val bStart = extractTimestamp(b, "startAt", "baslangic")?.toDate()?.time
+                    // Bitişten sonra başlamış artık (yetim) açık mola: kendi başlangıcıyla kapanır (negatif süre yok).
+                    val bEnd: Any = if (bStart != null && bStart > endMs) Timestamp(java.util.Date(bStart)) else endValue
+                    val updates = mutableMapOf<String, Any?>("bitis" to bEnd, "endAt" to bEnd)
+                    ShiftDateTimeUtils.durationToPersist(bStart?.let { (endMs - it).coerceAtLeast(0L) })?.let {
+                        updates["sure"] = it; updates["süre"] = it
+                    }
+                    batch.update(b.reference, updates)
+                }
+                batch.update(shiftRef, mapOf(
+                    "bitis" to endValue, "endAt" to endValue, "durum" to "kapali",
+                    "molada" to false, "molaBaslangic" to null,
+                    "kapatanUid" to uid, "kapatanAd" to _userAd.value.ifBlank { _userKullaniciAdi.value }.take(100),
+                    "duzeltildi" to true
+                ))
+                batch.commit()
+                    .addOnSuccessListener { onSuccess() }
+                    .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Vardiya kapatılamadı.")) }
+            }
+            .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Vardiya kapatılamadı.")) }
+    }
+
+    /**
+     * Gün sonu raporu verisi (salt okunur): tek gün + branchId.
+     * calls: branchId + createdAt aralığı (mevcut index). shifts: branchId + baslangic aralığı (YENİ index),
+     * alt sınır gün başı − 30 sa (güne taşan vardiyalar). Molalar vardiya başına okunur (molalar, yoksa breaks).
+     */
+    fun loadDayReport(branchId: String, dayStart: Long, dayEnd: Long, onResult: (com.example.utils.DayReport.Result) -> Unit, onError: (String) -> Unit) {
+        if (branchId.isEmpty()) { onError("Şube bilgisi bulunamadı."); return }
+        val fail: (Exception) -> Unit = { e -> onError(ErrorUtils.parseError(e, "Rapor yüklenemedi.")) }
+        db.collection("calls")
+            .whereEqualTo("branchId", branchId)
+            .whereGreaterThanOrEqualTo("createdAt", Timestamp(java.util.Date(dayStart)))
+            .whereLessThan("createdAt", Timestamp(java.util.Date(dayEnd)))
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .limit(DAY_REPORT_CALL_LIMIT)
+            .get()
+            .addOnSuccessListener { callSnap ->
+                val calls = callSnap.documents.map { parseCallDoc(it) }
+                val truncated = callSnap.size() >= DAY_REPORT_CALL_LIMIT
+                db.collection("shifts")
+                    .whereEqualTo("branchId", branchId)
+                    .whereGreaterThanOrEqualTo("baslangic", Timestamp(java.util.Date(com.example.utils.DayReport.shiftQueryFrom(dayStart))))
+                    .whereLessThan("baslangic", Timestamp(java.util.Date(dayEnd)))
+                    .get()
+                    .addOnSuccessListener { shiftSnap ->
+                        val docs = shiftSnap.documents.filter { extractTimestamp(it, "baslangic", "startAt") != null }
+                        val finish = { inputs: List<com.example.utils.DayReport.ShiftInput> ->
+                            onResult(com.example.utils.DayReport.build(calls, inputs, dayStart, dayEnd, System.currentTimeMillis()).copy(truncated = truncated))
+                        }
+                        if (docs.isEmpty()) { finish(emptyList()); return@addOnSuccessListener }
+                        val inputs = arrayOfNulls<com.example.utils.DayReport.ShiftInput>(docs.size)
+                        var done = 0
+                        docs.forEachIndexed { i, doc ->
+                            val base = com.example.utils.DayReport.ShiftInput(
+                                uid = doc.getString("garsonUid") ?: "",
+                                ad = doc.getString("garsonAd") ?: "",
+                                startMs = extractTimestamp(doc, "baslangic", "startAt")!!.toDate().time,
+                                endMs = extractTimestamp(doc, "bitis", "endAt")?.toDate()?.time,
+                                corrected = doc.getBoolean("duzeltildi") == true
+                            )
+                            val complete = { breaks: List<Pair<Long, Long?>> ->
+                                inputs[i] = base.copy(breaks = breaks)
+                                done++
+                                if (done == docs.size) finish(inputs.filterNotNull())
+                            }
+                            val toPairs = { snap: com.google.firebase.firestore.QuerySnapshot ->
+                                snap.documents.mapNotNull { b ->
+                                    extractTimestamp(b, "baslangic", "startAt")?.toDate()?.time?.let { st ->
+                                        st to extractTimestamp(b, "bitis", "endAt")?.toDate()?.time
+                                    }
+                                }
+                            }
+                            doc.reference.collection("molalar").get()
+                                .addOnSuccessListener { m ->
+                                    if (!m.isEmpty) complete(toPairs(m))
+                                    else doc.reference.collection("breaks").get()
+                                        .addOnSuccessListener { b -> complete(toPairs(b)) }
+                                        .addOnFailureListener { complete(emptyList()) }
+                                }
+                                .addOnFailureListener { complete(emptyList()) }
+                        }
+                    }
+                    .addOnFailureListener(fail)
+            }
+            .addOnFailureListener(fail)
     }
 
     fun stopBranchActiveShiftsListener() {

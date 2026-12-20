@@ -3,7 +3,6 @@ package com.example
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.People
@@ -57,7 +56,7 @@ class BottomNavFontScaleTest {
     private val waiter = listOf("Çağrılar" to Icons.Default.Notifications, "Geçmiş" to Icons.Default.History,
         "Vardiyam" to Icons.Default.AccessTime, "Profilim" to Icons.Default.Person)
     private val manager = listOf("Çağrılar" to Icons.Default.Notifications, "Geçmiş" to Icons.Default.History,
-        "Garsonlar" to Icons.Default.People, "Personel" to Icons.Default.Badge)
+        "Ekip" to Icons.Default.People)
 
     private fun layout(node: SemanticsNode): TextLayoutResult {
         val out = mutableListOf<TextLayoutResult>()

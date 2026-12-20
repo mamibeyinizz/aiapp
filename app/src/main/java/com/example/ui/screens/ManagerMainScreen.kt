@@ -50,6 +50,7 @@ fun ManagerMainScreen(
     var showMenuScreen by remember { mutableStateOf(false) }
     var showStationsScreen by remember { mutableStateOf(false) }
     var showBoardScreen by remember { mutableStateOf(false) }
+    var showDayReport by remember { mutableStateOf(false) }
     val approvedCallInfo by viewModel.approvedCallEvent.collectAsStateWithLifecycle()
     val userBranchId by viewModel.userBranchId.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
@@ -76,6 +77,11 @@ fun ManagerMainScreen(
             showSettings = false
         }
         SettingsScreen(onBackClick = { showSettings = false }, modifier = modifier)
+        return
+    }
+
+    if (showDayReport) {
+        DayReportScreen(viewModel = viewModel, branchId = userBranchId, onBack = { showDayReport = false }, modifier = modifier)
         return
     }
 
@@ -155,8 +161,7 @@ fun ManagerMainScreen(
                         text = when (selectedTab) {
                             0 -> "Çağrılar"
                             1 -> "Çağrı Geçmişi"
-                            2 -> "Garsonlar"
-                            else -> "Personel"
+                            else -> "Ekip"
                         },
                         style = MaterialTheme.typography.headlineMedium,
                         color = TextPrimary
@@ -173,7 +178,8 @@ fun ManagerMainScreen(
                         onMenu = { showMenuScreen = true },
                         onSettings = { showSettings = true },
                         onLocation = { showLocationDialog = true },
-                        onLogout = { showLogoutDialog = true }
+                        onLogout = { showLogoutDialog = true },
+                        onReport = { showDayReport = true }
                     )
                 }
             )
@@ -182,8 +188,7 @@ fun ManagerMainScreen(
             val tabs = listOf(
                 Triple(0, "Çağrılar", Icons.Default.Notifications),
                 Triple(1, "Geçmiş", Icons.Default.History),
-                Triple(2, "Garsonlar", Icons.Default.People),
-                Triple(3, "Personel", Icons.Default.Badge)
+                Triple(2, "Ekip", Icons.Default.People)
             )
             CappedNavFontScale(tabs.map { it.second }) { labelsOnlySelected ->
                 NavigationBar(
@@ -229,7 +234,7 @@ fun ManagerMainScreen(
                             ),
                             modifier = when (index) {
                                 1 -> Modifier.testTag("history_nav_item")
-                                3 -> Modifier.testTag("personel_nav_item")
+                                2 -> Modifier.testTag("team_nav_item")
                                 else -> Modifier
                             }
                         )
@@ -281,8 +286,7 @@ fun ManagerMainScreen(
                     when (selectedTab) {
                         0 -> NotificationsTab(viewModel)
                         1 -> CallHistoryTab(viewModel)
-                        2 -> WaitersTab(viewModel)
-                        else -> PersonelTab(viewModel)
+                        else -> TeamTab(viewModel)
                     }
                 }
             }
@@ -335,6 +339,7 @@ fun ManagerTopBarActions(
     onSettings: () -> Unit,
     onLocation: () -> Unit,
     onLogout: () -> Unit,
+    onReport: () -> Unit = {},
 ) {
     val context = LocalContext.current
     AnnouncementsBellButton(
@@ -372,6 +377,7 @@ fun ManagerTopBarActions(
                 item("İstasyonlar", Icons.Default.Kitchen, "manager_stations_button", onStations)
                 item("Menü", Icons.Default.RestaurantMenu, "manager_menu_button", onMenu)
             }
+            item("Gün Sonu Raporu", Icons.Default.Assessment, "manager_report_button", onReport)
             item("Ayarlar", Icons.Default.Settings, "settings_button", onSettings)
             item("Şube Konumu", Icons.Default.LocationOn, "manager_location_button", onLocation)
             HorizontalDivider(color = BorderColor)

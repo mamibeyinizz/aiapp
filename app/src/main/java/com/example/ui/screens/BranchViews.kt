@@ -29,6 +29,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.Ticket
+import com.example.ui.rememberMinuteClock
 import com.example.ui.theme.*
 import com.example.utils.BranchWindow
 import com.example.utils.KomiQueue
@@ -81,13 +82,6 @@ private fun BranchTicketsEffect(
     }
 }
 
-@Composable
-private fun rememberNow(): Long {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
-    return now
-}
-
 /** "Teslim edildi" + 5 sn "Geri al" snackbar'ı. Hata mesajı [onError]. */
 @Composable
 private fun rememberDeliver(viewModel: AppViewModel, snackbar: SnackbarHostState, onError: (String) -> Unit): (Ticket) -> Unit {
@@ -135,7 +129,8 @@ private fun urgencyWord(l: UrgencyLevel) = when (l) {
 
 /** Komi/masa kartı: masa büyük, kalemler (uyarılı satır kırmızı + metin), hazırsa 56dp "Teslim edildi". */
 @Composable
-fun DeliverTicketCard(ticket: Ticket, nowMs: Long, onDeliver: (Ticket) -> Unit) {
+fun DeliverTicketCard(ticket: Ticket, now: State<Long>, onDeliver: (Ticket) -> Unit) {
+    val nowMs = now.value
     val level = TicketUrgency.level(ticket, nowMs)
     val word = urgencyWord(level)
     val wait = LiveCalls.formatWaitBadge(KomiQueue.waitMs(ticket, nowMs))
@@ -206,7 +201,7 @@ fun KomiScreen(viewModel: AppViewModel, branchId: String, modifier: Modifier = M
     val snackbar = remember { SnackbarHostState() }
     var banner by remember { mutableStateOf<String?>(null) }
     var alert by remember { mutableStateOf<String?>(null) }
-    val now = rememberNow()
+    val now = rememberMinuteClock()
 
     DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     BranchTicketsEffect(viewModel, branchId, detectReady = true)
@@ -247,7 +242,7 @@ fun KomiScreen(viewModel: AppViewModel, branchId: String, modifier: Modifier = M
 
 /** Masa satırları (garson LazyColumn'u ve müdür panosu paylaşır). */
 fun LazyListScope.tableItems(
-    summaries: List<TableSummary>, expanded: Set<String>, onToggle: (String) -> Unit, now: Long, onDeliver: (Ticket) -> Unit,
+    summaries: List<TableSummary>, expanded: Set<String>, onToggle: (String) -> Unit, now: State<Long>, onDeliver: (Ticket) -> Unit,
     onBill: ((TableSummary) -> Unit)? = null
 ) {
     items(summaries, key = { "table_${it.key}" }) { t ->
@@ -276,10 +271,7 @@ fun LazyListScope.tableItems(
                             modifier = Modifier.padding(end = 8.dp).background(BrandGold, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                    Text(
-                        t.oldestWaitMs?.let { "En eski: ${LiveCalls.formatWaitBadge(it)}" } ?: "—",
-                        style = MaterialTheme.typography.labelMedium, color = TextSecondary
-                    )
+                    OldestWaitText(t.oldestCreatedMs, now)
                 }
                 if (t.acikKaldi) {
                     Text("⚠ 24 saatten uzun açık sipariş", style = MaterialTheme.typography.labelMedium, color = StatusAmber,
@@ -298,6 +290,15 @@ fun LazyListScope.tableItems(
     }
 }
 
+/** Masa kartındaki "En eski" süresi: saat yalnızca burada okunur (kart gövdesi tikte yeniden çizilmez). */
+@Composable
+private fun OldestWaitText(oldestCreatedMs: Long?, now: State<Long>) {
+    val text by remember(oldestCreatedMs) {
+        derivedStateOf { oldestCreatedMs?.let { "En eski: ${LiveCalls.formatWaitBadge((now.value - it).coerceAtLeast(0L))}" } ?: "—" }
+    }
+    Text(text, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+}
+
 /** Garson "Masalar" bölümü. Dinleyici yalnızca bu bölüm görünürken (ve ön plandayken) açıktır. */
 @Composable
 fun TablesView(viewModel: AppViewModel, branchId: String, modifier: Modifier = Modifier) {
@@ -305,12 +306,12 @@ fun TablesView(viewModel: AppViewModel, branchId: String, modifier: Modifier = M
     val snackbar = remember { SnackbarHostState() }
     var banner by remember { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
-    val now = rememberNow()
+    val now = rememberMinuteClock()
     val ordersOn = com.example.utils.FeatureFlags.ORDERS_ENABLED
     BranchTicketsEffect(viewModel, branchId, detectReady = false, withOpenOrders = ordersOn)
     LaunchedEffect(banner) { if (banner != null) { delay(6000); banner = null } }
     val deliver = rememberDeliver(viewModel, snackbar) { banner = it }
-    val summaries = remember(board.tickets, board.openOrders, now / 5000) { TableSummaries.build(board.tickets, now, board.openOrders) }
+    val summaries = remember(board.tickets, board.openOrders) { TableSummaries.build(board.tickets, System.currentTimeMillis(), board.openOrders) }
     var billFor by remember { mutableStateOf<TableSummary?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -350,15 +351,15 @@ fun ManagerBoardScreen(viewModel: AppViewModel, branchId: String, onBack: () -> 
     val snackbar = remember { SnackbarHostState() }
     var banner by remember { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
-    val now = rememberNow()
+    val now = rememberMinuteClock()
     BackHandler { onBack() }
     BranchTicketsEffect(viewModel, branchId, detectReady = false, withPendingQr = true, withOpenOrders = true)
     LaunchedEffect(banner) { if (banner != null) { delay(6000); banner = null } }
     val deliver = rememberDeliver(viewModel, snackbar) { banner = it }
 
-    val counts = remember(board.tickets, now / 5000) { ManagerBoard.counts(board.tickets, now) }
-    val overdue = remember(board.tickets, now / 5000) { ManagerBoard.overdue(board.tickets, now) }
-    val summaries = remember(board.tickets, board.openOrders, now / 5000) { TableSummaries.build(board.tickets, now, board.openOrders) }
+    val counts by remember(board.tickets) { derivedStateOf { ManagerBoard.counts(board.tickets, now.value) } }
+    val overdue by remember(board.tickets) { derivedStateOf { ManagerBoard.overdue(board.tickets, now.value) } }
+    val summaries = remember(board.tickets, board.openOrders) { TableSummaries.build(board.tickets, System.currentTimeMillis(), board.openOrders) }
     val forgotten = remember(board.openOrders) { TableSummaries.forgotten(board.openOrders) }
     var billFor by remember { mutableStateOf<TableSummary?>(null) }
     val scope = rememberCoroutineScope()
@@ -416,7 +417,7 @@ fun ManagerBoardScreen(viewModel: AppViewModel, branchId: String, onBack: () -> 
                     item { Text("Gecikmiş fiş yok", style = MaterialTheme.typography.bodyLarge, color = TextSecondary, modifier = Modifier.testTag("board_overdue_empty")) }
                 } else {
                     items(overdue, key = { "overdue_${it.id}" }) { t ->
-                        StationTicketCard(t, t.istasyon, rememberUpdatedState(now), readOnly = true, onAction = { _, _ -> }, showUrgency = true)
+                        StationTicketCard(t, t.istasyon, now, readOnly = true, onAction = { _, _ -> }, showUrgency = true)
                     }
                 }
                 item { Text("Onay bekleyen QR siparişleri (${board.pendingQr.size})", style = MaterialTheme.typography.titleMedium, color = TextPrimary) }
@@ -448,8 +449,8 @@ fun ManagerBoardScreen(viewModel: AppViewModel, branchId: String, onBack: () -> 
 }
 
 @Composable
-private fun PendingQrCard(o: PendingQrOrder, nowMs: Long) {
-    val wait = o.waitMs(nowMs)
+private fun PendingQrCard(o: PendingQrOrder, now: State<Long>) {
+    val wait = o.waitMs(now.value)
     Card(
         colors = CardDefaults.cardColors(containerColor = DarkSurface),
         border = BorderStroke(1.dp, if (o.uyariliSayisi > 0) StatusAmber else BorderColor),
