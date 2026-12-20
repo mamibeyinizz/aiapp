@@ -1,6 +1,7 @@
 import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue } from "firebase-admin/firestore";
 import { consumeRateLimit, loadCaller, str, buildAuditDoc, MANAGER_CREATABLE, type Deps } from "./staffUser";
+import { olayYaz } from "./userAdmin";
 
 export interface UpdateStaffPasswordInput {
   targetUid?: unknown;
@@ -78,6 +79,11 @@ export async function updateStaffPasswordCore(
         details: `${str(target.ad) || str(target.kullaniciAdi) || targetUid} (${str(target.kullaniciAdi)}) — rol: ${targetRole}`,
       }),
     );
+    // Admin turu: kullaniciOlaylari (şifre DEĞERİ yazılmaz; yalnız olay).
+    olayYaz(db, batch, {
+      hedefUid: targetUid, hedefAd: str(target.ad) || str(target.kullaniciAdi) || targetUid, olay: "sifre",
+      branchId: targetBranch, yapanUid: callerUid, yapanAd: caller.actorName,
+    });
     await batch.commit();
   } catch (e) {
     // Şifre ZATEN değişti (geri alınamaz); başarısız saymak kullanıcıyı yanıltır.

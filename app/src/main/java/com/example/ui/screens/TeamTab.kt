@@ -78,6 +78,12 @@ fun TeamTab(viewModel: AppViewModel) {
     val sorted = remember(waiters, activeShifts) { TeamRoster.sort(waiters, activeShifts) }
     var showAddDialog by remember { mutableStateOf(false) }
     var waiterToDelete by remember { mutableStateOf<User?>(null) }
+    // Admin turu (USER_ADMIN_V2_ENABLED): yönet, tam silme, şifre bir kez gösterim.
+    var manageFor by remember { mutableStateOf<User?>(null) }
+    var fullDeleteFor by remember { mutableStateOf<User?>(null) }
+    var passwordFor by remember { mutableStateOf<User?>(null) }
+    var createdPassword by remember { mutableStateOf(com.example.utils.TekSeferlikSifre()) }
+    var createdAccount by remember { mutableStateOf("") }
     var activeChange by remember { mutableStateOf<Pair<User, Boolean>?>(null) }
     var closeFor by remember { mutableStateOf<Pair<User, Shift>?>(null) }
     val applyActive: (User, Boolean) -> Unit = { u, newStatus ->
@@ -144,8 +150,9 @@ fun TeamTab(viewModel: AppViewModel) {
                                 // Pasife alma onaylı, aktifleştirme onaysız (admin ekranıyla aynı karar: ActiveToggle).
                                 if (ActiveToggle.requiresConfirmation(v)) activeChange = u to v else applyActive(u, v)
                             },
-                            onDelete = { waiterToDelete = u },
-                            onCloseShift = { s -> closeFor = u to s }
+                            onDelete = { if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) fullDeleteFor = u else waiterToDelete = u },
+                            onCloseShift = { s -> closeFor = u to s },
+                            onManage = if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) ({ manageFor = u }) else null
                         )
                     }
                 }
@@ -184,6 +191,23 @@ fun TeamTab(viewModel: AppViewModel) {
                 )
             }
         )
+    }
+
+    manageFor?.let { u ->
+        KullaniciYonetDialog(
+            user = u,
+            viewModel = viewModel,
+            isAdmin = false,
+            vardiyada = activeShifts.containsKey(u.uid),
+            onSifre = if (com.example.utils.FeatureFlags.PASSWORD_UPDATE_ENABLED) ({ manageFor = null; passwordFor = u }) else null,
+            onSil = { manageFor = null; fullDeleteFor = u },
+            onDismiss = { manageFor = null }
+        )
+    }
+    fullDeleteFor?.let { u -> TamSilmeDialog(user = u, viewModel = viewModel, onDismiss = { fullDeleteFor = null }) }
+    passwordFor?.let { u -> UserPasswordDialog(user = u, viewModel = viewModel, onDismiss = { passwordFor = null }) }
+    if (createdPassword.birKezGoster) {
+        SifreBirKezDialog(hesap = createdAccount, sifre = createdPassword.sifre, onKapat = { createdPassword = createdPassword.tuket(); createdAccount = "" })
     }
 
     waiterToDelete?.let { target ->
@@ -278,6 +302,12 @@ fun TeamTab(viewModel: AppViewModel) {
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("dialog_waiter_password_input")
                     )
+                    if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) {
+                        SifreUretDugmesi(
+                            onUret = { waiterSifre = com.example.utils.TekSeferlikSifre().uret().sifre; waiterSifreVisible = true },
+                            tag = "dialog_waiter_generate_password"
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -301,6 +331,11 @@ fun TeamTab(viewModel: AppViewModel) {
                                     onSuccess = {
                                         showAddDialog = false
                                         Toast.makeText(context, "Garson başarıyla oluşturuldu.", Toast.LENGTH_SHORT).show()
+                                        if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) {
+                                            createdAccount = trimmedUser
+                                            createdPassword = com.example.utils.TekSeferlikSifre(sifre = trimmedPass, tekrar = trimmedPass).kaydet()
+                                            waiterSifre = ""
+                                        }
                                     },
                                     onError = {
                                         Toast.makeText(context, it, Toast.LENGTH_LONG).show()
@@ -343,6 +378,7 @@ internal fun TeamMemberCard(
     onToggleActive: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onCloseShift: (Shift) -> Unit,
+    onManage: (() -> Unit)? = null,
 ) {
     val name = TeamRoster.displayName(user)
     Card(
@@ -388,6 +424,11 @@ internal fun TeamMemberCard(
                 )
                 Spacer(Modifier.weight(1f))
                 ForceCloseAction(user.uid, name, shift, now, onCloseShift)
+                if (onManage != null) {
+                    IconButton(onClick = onManage, modifier = Modifier.testTag("team_manage_button_${user.uid}")) {
+                        Icon(Icons.Default.ManageAccounts, contentDescription = "$name hesabını yönet", tint = BrandGoldLight)
+                    }
+                }
                 IconButton(onClick = onDelete, modifier = Modifier.testTag("delete_waiter_button_${user.uid}")) {
                     Icon(Icons.Default.Delete, contentDescription = "$name kullanıcısını sil", tint = StatusRedText)
                 }
