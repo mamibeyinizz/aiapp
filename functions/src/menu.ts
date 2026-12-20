@@ -2,7 +2,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { buildAuditDoc, consumeRateLimit, loadActor, str, type Deps, type RateLimit } from "./staffUser";
 import { MENU_KEY_PREFIX } from "./siteKey";
-import { MemoryRateLimiter, verifySiteRequest, type SyncResponse } from "./siteAuth";
+import { MemoryRateLimiter, SiteEpochCache, verifySiteRequest, type SyncResponse } from "./siteAuth";
 import { MAX_TABLES, TABLE_SOURCE_WP, isTableActive, parseTables, tableDocId } from "./tables";
 import { effectiveSoldOut, parseOptions, MAX_EKSTRA, MAX_PORSIYON, type MenuOption } from "./menuOptions";
 
@@ -90,6 +90,7 @@ function sameValue(a: unknown, b: unknown): boolean {
  */
 export async function syncMenuCore(
   db: Firestore, masterSecret: string, rawBody: string, signatureHeader: string | undefined, nowMs: number, method = "POST",
+  site: MenuSiteOptions = {},
 ): Promise<SyncResponse> {
   if (method !== "POST") return { status: 405, body: { ok: false, hata: "Yalnızca POST." } };
 
@@ -104,7 +105,8 @@ export async function syncMenuCore(
   const branchId = typeof payload?.branchId === "string" ? payload.branchId.trim() : "";
   if (!branchId || branchId.includes("/")) return { status: 400, body: { ok: false, hata: "branchId gerekli." } };
   const auth = await verifySiteRequest({
-    db, masterSecret, prefix: MENU_KEY_PREFIX, branchId, signed: rawBody, header: signatureHeader, nowMs, epochMode: "none",
+    db, masterSecret, prefix: MENU_KEY_PREFIX, branchId, signed: rawBody, header: signatureHeader, nowMs,
+    epochMode: "cached", epochCache: site.epochCache ?? MENU_EPOCH_CACHE, ip: site.ip, ipLimiter: site.ipLimiter,
   });
   if (!auth.ok) return auth.res;
   if (!Array.isArray(payload.items)) return { status: 400, body: { ok: false, hata: "items listesi gerekli." } };
@@ -119,7 +121,10 @@ export async function syncMenuCore(
   }
 
   const branchRef = db.collection("branches").doc(branchId);
-  if (!(await branchRef.get()).exists) return { status: 404, body: { ok: false, hata: "Şube bulunamadı." } };
+  // Önbellek ıskasında doğrulayıcının okuduğu belge yeniden kullanılır (ek okuma yok); isabette eskisi gibi tek okuma
+  // (yazmadan önce varlık önbellekten değil, taze okumadan gelir: silinmiş şubeye menü yazılmaz).
+  const branchSnap = auth.branch ?? await branchRef.get();
+  if (!branchSnap.exists) return { status: 404, body: { ok: false, hata: "Şube bulunamadı." } };
 
   const rows = new Map<string, MenuRow>();
   const atlanan: Array<{ sira: number; id: string; neden: string }> = [];
@@ -329,30 +334,42 @@ export async function reconcileMenuStatus(db: Firestore, branchId: string): Prom
 
 /** Bellek içi şube başına sayaç (Firestore'a yazmaz → tek okuma korunur). Instance başına; soğuk başlatmada sıfırlanır. */
 export const MENU_STATUS_LIMITER = new MemoryRateLimiter();
+/** Menü uçlarının keyEpoch önbelleği (60 sn, örnek başına; syncMenu + menuStatus ortak). */
+export const MENU_EPOCH_CACHE = new SiteEpochCache();
+/**
+ * Menü uçlarının IP sınırı: önbellek ıskasında imza doğrulamadan ÖNCE okuma yapıldığından (keyEpoch) okumanın önünde
+ * durur. Site çağrı uçlarından AYRI sayaç (menuStatus yoklaması çağrı kotasını yemesin).
+ */
+export const MENU_IP_LIMITER = new MemoryRateLimiter(600, 60_000, 5000);
+
+/** Menü uçlarının site seçenekleri (testte enjekte edilir; varsayılan: modül düzeyi önbellek, IP sınırı yok). */
+export interface MenuSiteOptions { epochCache?: SiteEpochCache; ip?: string; ipLimiter?: MemoryRateLimiter }
 export const menuStatusSignedString = (branchId: string) => `menuStatus:${branchId}`;
 
 /**
  * menuStatus çekirdeği (GET ?branchId=). İmza: `X-QRS-Signature: t=<unix>,v1=HMAC(siteKey, "<t>.menuStatus:<branchId>")`,
- * siteKey = HMAC(MENU_SYNC_SECRET, "menu:"+branchId). Sıra: yöntem → branchId → imza → oran sınırı → TEK okuma (meta).
- * Meta yoksa (syncMenu henüz çalışmadı) şube varlığı kontrol edilir (yalnız bu durumda ikinci okuma).
+ * siteKey = HMAC(MENU_SYNC_SECRET, "menu:"+branchId[+":e"+keyEpoch]). Sıra: yöntem → branchId → imza biçimi/zamanı →
+ * IP sınırı → keyEpoch (önbellek isabeti: okuma yok; ıska: şube belgesi tek okuma) → HMAC → şube oran sınırı → meta okuma.
+ * Okuma sayısı: isabet → 1 (meta; meta yoksa şube varlığı önbellekten). Iska → 2 (şube + meta); eskiden meta yokken
+ * zaten yapılan şube okuması bununla BİRLEŞTİ (meta yok + ıska = 2, eskisiyle aynı).
  */
 export async function menuStatusCore(
   db: Firestore, masterSecret: string, branchIdRaw: unknown, signatureHeader: string | undefined, nowMs: number,
-  method = "GET", limiter: MemoryRateLimiter = MENU_STATUS_LIMITER,
+  method = "GET", limiter: MemoryRateLimiter = MENU_STATUS_LIMITER, site: MenuSiteOptions = {},
 ): Promise<SyncResponse> {
   if (method !== "GET") return { status: 405, body: { ok: false, hata: "Yalnızca GET." } };
   const branchId = typeof branchIdRaw === "string" ? branchIdRaw.trim() : "";
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(branchId)) return { status: 400, body: { ok: false, hata: "branchId gerekli." } };
   const auth = await verifySiteRequest({
     db, masterSecret, prefix: MENU_KEY_PREFIX, branchId, signed: menuStatusSignedString(branchId), header: signatureHeader, nowMs,
-    epochMode: "none",
+    epochMode: "cached", epochCache: site.epochCache ?? MENU_EPOCH_CACHE, ip: site.ip, ipLimiter: site.ipLimiter,
   });
   if (!auth.ok) return auth.res;
   if (!limiter.take(branchId, nowMs)) return { status: 429, body: { ok: false, hata: "Çok fazla istek. Lütfen bir dakika sonra tekrar deneyin." } };
 
   const meta = await menuStatusRef(db, branchId).get();
   if (!meta.exists) {
-    if (!(await db.collection("branches").doc(branchId).get()).exists) return { status: 404, body: { ok: false, hata: "Şube bulunamadı." } };
+    if (!auth.branchExists) return { status: 404, body: { ok: false, hata: "Şube bulunamadı." } };
     return { status: 200, body: { ok: true, branchId, tukendiItemIds: [], surum: 0, guncellendiAt: null } };
   }
   const d = meta.data()!;

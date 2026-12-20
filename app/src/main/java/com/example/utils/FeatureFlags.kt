@@ -26,4 +26,11 @@ object FeatureFlags {
      * `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
      */
     val ORDERS_ENABLED: Boolean = false
+
+    /**
+     * B2: admin şube ekranı "Web sitesi" kartı (Siteyi bağla / Site anahtarını yenile / Sipariş akışı).
+     * Neden kapalı: createPairingCode/rotateSiteKey/pairSite deploy edilmedi (Blaze gerekir) ve korunan şube alanı
+     * kuralları yalnızca firestore.rules.f1-taslak'ta. `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
+     */
+    val SITE_PAIRING_ENABLED: Boolean = false
 }

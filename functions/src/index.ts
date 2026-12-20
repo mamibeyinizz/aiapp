@@ -11,12 +11,16 @@ import { tableBillCore, closeTableCore, cleanupOrdersCore, type TableBillInput, 
 import { defineSecret } from "firebase-functions/params";
 import { createStaffUserCore, type CreateStaffUserInput } from "./staffUser";
 import { createOrderCore, type CreateOrderInput } from "./order";
-import { syncMenuCore, setItemSoldOutCore, menuStatusCore, SIGNATURE_HEADER, type SetItemSoldOutInput } from "./menu";
+import { syncMenuCore, setItemSoldOutCore, menuStatusCore, SIGNATURE_HEADER, MENU_IP_LIMITER, MENU_STATUS_LIMITER, type SetItemSoldOutInput } from "./menu";
 import {
   callStatusCore, createCallCore, CALL_STATUS_BRANCH_LIMITER, CREATE_CALL_BRANCH_LIMITER, SITE_IP_LIMITER,
 } from "./siteCalls";
 import { createQrOrderCore, onCallUpdatedCore } from "./qrOrder";
 import { updateStaffPasswordCore, type UpdateStaffPasswordInput } from "./staffPassword";
+import {
+  createPairingCodeCore, pairSiteCore, rotateSiteKeyCore, PAIR_IP_LIMITER,
+  type CreatePairingCodeInput, type RotateSiteKeyInput,
+} from "./sitePairing";
 
 initializeApp();
 
@@ -65,13 +69,18 @@ const MENU_SYNC_SECRET = defineSecret("MENU_SYNC_SECRET");
 /** syncMenu (HTTPS): WP, X-QRS-Signature (HMAC-SHA256) ile tam menüyü gönderir. Gizli anahtar Secret Manager'da. */
 export const syncMenu = onRequest({ ...OPTS, timeoutSeconds: 120, secrets: [MENU_SYNC_SECRET] }, async (req, res) => {
   const raw = req.rawBody ? req.rawBody.toString("utf8") : "";
-  const r = await syncMenuCore(getFirestore(), MENU_SYNC_SECRET.value(), raw, req.get(SIGNATURE_HEADER), Date.now(), req.method);
+  const r = await syncMenuCore(getFirestore(), MENU_SYNC_SECRET.value(), raw, req.get(SIGNATURE_HEADER), Date.now(), req.method, {
+    ip: req.ip, ipLimiter: MENU_IP_LIMITER,
+  });
   res.status(r.status).json(r.body);
 });
 
 /** menuStatus (HTTPS GET): WP etkin tükendi listesini ÇEKER (WP hosting'i gelen POST'larda aralıklı 503 verdiği için itme yok). */
 export const menuStatus = onRequest({ ...OPTS, secrets: [MENU_SYNC_SECRET] }, async (req, res) => {
-  const r = await menuStatusCore(getFirestore(), MENU_SYNC_SECRET.value(), req.query.branchId, req.get(SIGNATURE_HEADER), Date.now(), req.method);
+  const r = await menuStatusCore(
+    getFirestore(), MENU_SYNC_SECRET.value(), req.query.branchId, req.get(SIGNATURE_HEADER), Date.now(), req.method,
+    MENU_STATUS_LIMITER, { ip: req.ip, ipLimiter: MENU_IP_LIMITER },
+  );
   res.status(r.status).json(r.body);
 });
 
@@ -113,6 +122,33 @@ export const callStatus = onRequest({ ...SITE_OPTS, secrets: [QR_ORDER_SECRET] }
   });
   res.status(r.status).json(r.body);
 });
+
+/** rotateSiteKey (callable, yalnız admin; Faz D'de "sahip"): keyEpoch +1, 24 sa geçişli ya da hemen. Anahtar DÖNMEZ. */
+export const rotateSiteKey = onCall(OPTS, (request) =>
+  rotateSiteKeyCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as RotateSiteKeyInput | undefined),
+);
+
+/** createPairingCode (callable, yalnız admin): 15 dk'lık tek kullanımlık kod; yalnız yanıtta döner (sha256 saklanır). */
+export const createPairingCode = onCall(OPTS, (request) =>
+  createPairingCodeCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as CreatePairingCodeInput | undefined),
+);
+
+/**
+ * pairSite (HTTPS POST, kimliksiz; WP eklentisi sunucudan çağırır): kod → {qrSiteKey, menuSiteKey, uçlar}.
+ * maxInstances 5 (kaba kuvvet maliyet tavanı; bellek içi IP kilidi örnek başına), CORS KAPALI, yanıt önbelleğe alınmaz.
+ */
+export const pairSite = onRequest(
+  { region: "europe-west1", maxInstances: 5, memory: "256MiB", timeoutSeconds: 15, cors: false, secrets: [QR_ORDER_SECRET, MENU_SYNC_SECRET] },
+  async (req, res) => {
+    const r = await pairSiteCore(getFirestore(), {
+      projectId: process.env.GCLOUD_PROJECT ?? "", qrMaster: QR_ORDER_SECRET.value(), menuMaster: MENU_SYNC_SECRET.value(),
+      rawBody: req.rawBody ? req.rawBody.toString("utf8") : "", method: req.method, nowMs: Date.now(),
+      ip: req.ip, ipLimiter: PAIR_IP_LIMITER,
+    });
+    res.set("Cache-Control", "no-store");
+    res.status(r.status).json(r.body);
+  },
+);
 
 /** calls/{id} bekliyor→onaylandi|iptal: bağlı QR siparişinin fişlerini oluşturur / siparişi iptal eder. */
 export const onQrCallUpdated = onDocumentUpdated({ document: "calls/{callId}", region: "europe-west1", maxInstances: 5 }, async (event) => {

@@ -6,6 +6,8 @@ import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import {
   syncMenuCore, signBody, setItemSoldOutCore, menuStatusCore, menuStatusRef, menuStatusSignedString, MemoryRateLimiter,
 } from "../src/menu";
+import { SiteEpochCache, EPOCH_CACHE_TTL_MS, EPOCH_REFRESH_MIN_MS } from "../src/siteAuth";
+import { Timestamp } from "firebase-admin/firestore";
 import { deriveSiteKey, MENU_KEY_PREFIX, QR_KEY_PREFIX } from "../src/siteKey";
 import { initEmulatorApp, clearEmulators } from "./helpers";
 
@@ -28,9 +30,29 @@ const sync = (branchId: string, items: unknown[]) => {
   const raw = JSON.stringify({ branchId, items });
   return syncMenuCore(db(), MASTER, raw, signBody(key(branchId), raw, NOW / 1000), NOW);
 };
-const status = (branchId: string, o: { sigKey?: string; signed?: string; t?: number; method?: string; limiter?: MemoryRateLimiter; dbo?: Firestore } = {}) => {
-  const h = signBody(o.sigKey ?? key(branchId), o.signed ?? menuStatusSignedString(branchId), o.t ?? NOW / 1000);
-  return menuStatusCore(o.dbo ?? db(), MASTER, branchId, h, NOW, o.method ?? "GET", o.limiter ?? new MemoryRateLimiter());
+type StatusOpts = {
+  sigKey?: string; signed?: string; t?: number; method?: string; limiter?: MemoryRateLimiter; dbo?: Firestore;
+  cache?: SiteEpochCache; now?: number; header?: string; ip?: string; ipLimiter?: MemoryRateLimiter;
+};
+const status = (branchId: string, o: StatusOpts = {}) => {
+  const now = o.now ?? NOW;
+  const h = o.header ?? signBody(o.sigKey ?? key(branchId), o.signed ?? menuStatusSignedString(branchId), o.t ?? Math.floor(now / 1000));
+  return menuStatusCore(o.dbo ?? db(), MASTER, branchId, h, now, o.method ?? "GET", o.limiter ?? new MemoryRateLimiter(), {
+    epochCache: o.cache ?? new SiteEpochCache(), ip: o.ip, ipLimiter: o.ipLimiter,
+  });
+};
+const keyE = (b: string, e: number) => deriveSiteKey(MASTER, MENU_KEY_PREFIX, b, e);
+/** Okuma sayan sarmalayıcı: yalnız doc().get() sayılır; sorgu/transaction/getAll hata fırlatır. */
+const counting = () => {
+  let reads = 0;
+  const deny = () => { throw new Error("menuStatus sorgu/transaction kullanmamalı"); };
+  const wrapDoc = (d: FirebaseFirestore.DocumentReference): unknown => ({
+    get: async () => { reads++; return d.get(); }, collection: (n: string) => wrapCol(d.collection(n)),
+  });
+  const wrapCol = (c: FirebaseFirestore.CollectionReference): unknown => ({
+    doc: (id: string) => wrapDoc(c.doc(id)), get: deny, where: deny,
+  });
+  return { db: { collection: (n: string) => wrapCol(db().collection(n)), runTransaction: deny, getAll: deny } as unknown as Firestore, reads: () => reads };
 };
 const soldOut = (uid: string, itemId: string, tukendi: boolean, branchId = "b1") =>
   setItemSoldOutCore({ auth: getAuth(), db: db() }, uid, { branchId, itemId, tukendi });
@@ -169,28 +191,89 @@ test("menuStatus surum: setItemSoldOut değişimi yanıtta görünür", async ()
   assert.deepEqual(b.body.tukendiItemIds, ["2"]);
 });
 
-test("menuStatus TEK okuma (meta varken); meta yokken en çok 2; sorgu/transaction yok", async () => {
+// B2: menü uçları keyEpoch'u uygular. Dönem şube belgesindedir → önbellek ISKASINDA imza doğrulamadan önce şube belgesi
+// okunur (eskiden imza hatasında 0 okuma idi; artık ıskada 1). İsabette okuma yok. Meta yokken eskiden yapılan ikinci
+// (şube varlığı) okuması bu okumayla birleşti: varlık önbellekten gelir.
+test("menuStatus okuma sayısı (B2, keyEpoch önbelleği): ıska meta var → 2, isabet → 1; meta yok → ıska 2 / isabet 1; sorgu/transaction yok", async () => {
   await sync("b1", [item("1", { wpTukendi: true })]);
-  const counting = () => {
-    let reads = 0;
-    const deny = () => { throw new Error("menuStatus sorgu/transaction kullanmamalı"); };
-    const wrapDoc = (d: FirebaseFirestore.DocumentReference): unknown => ({
-      get: async () => { reads++; return d.get(); }, collection: (n: string) => wrapCol(d.collection(n)),
-    });
-    const wrapCol = (c: FirebaseFirestore.CollectionReference): unknown => ({
-      doc: (id: string) => wrapDoc(c.doc(id)), get: deny, where: deny,
-    });
-    return { db: { collection: (n: string) => wrapCol(db().collection(n)), runTransaction: deny, getAll: deny } as unknown as Firestore, reads: () => reads };
-  };
+  const cache = new SiteEpochCache();
   const c1 = counting();
-  assert.equal((await status("b1", { dbo: c1.db })).status, 200);
-  assert.equal(c1.reads(), 1);
+  assert.equal((await status("b1", { dbo: c1.db, cache })).status, 200);
+  assert.equal(c1.reads(), 2, "ıska: şube (dönem) + meta");
+  const c1b = counting();
+  assert.equal((await status("b1", { dbo: c1b.db, cache })).status, 200);
+  assert.equal(c1b.reads(), 1, "isabet: yalnız meta (eski 'tek okuma' ile aynı)");
   const c2 = counting();
-  assert.equal((await status("b2", { dbo: c2.db })).status, 200);
-  assert.equal(c2.reads(), 2);
+  assert.equal((await status("b2", { dbo: c2.db, cache })).status, 200);
+  assert.equal(c2.reads(), 2, "meta yok + ıska: şube + meta (eskiden de 2)");
+  const c2b = counting();
+  assert.equal((await status("b2", { dbo: c2b.db, cache })).status, 200);
+  assert.equal(c2b.reads(), 1, "meta yok + isabet: şube varlığı önbellekten (eskiden 2)");
   const c3 = counting();
-  await status("b1", { dbo: c3.db, sigKey: key("b2") });
-  assert.equal(c3.reads(), 0, "imza hatasında okuma yok");
+  assert.equal((await status("b1", { dbo: c3.db, cache, sigKey: key("b2") })).status, 401);
+  assert.equal(c3.reads(), 0, "isabette (taze kayıt) imza hatası → okuma yok");
+  const c4 = counting();
+  assert.equal((await status("b1", { dbo: c4.db, sigKey: key("b2") })).status, 401);
+  assert.equal(c4.reads(), 1, "ıskada imza hatası → yalnız şube okuması (dönem bilinmeden doğrulanamaz)");
+  const c5 = counting();
+  assert.equal((await status("b1", { dbo: c5.db, header: "t=1,v1=zz" })).status, 401);
+  assert.equal((await status("b1", { dbo: c5.db, t: NOW / 1000 - 3600 })).status, 401);
+  assert.equal(c5.reads(), 0, "biçim/zaman hatası her okumadan önce");
+});
+
+test("menuStatus IP sınırı okumadan ÖNCE: aşımda 429 ve okuma yok", async () => {
+  const ipl = new MemoryRateLimiter(2, 60_000);
+  const c = counting();
+  for (let i = 0; i < 2; i++) await status("b1", { dbo: c.db, ip: "1.2.3.4", ipLimiter: ipl });
+  const before = c.reads();
+  assert.equal((await status("b1", { dbo: c.db, ip: "1.2.3.4", ipLimiter: ipl })).status, 429);
+  assert.equal(c.reads(), before);
+  assert.equal((await status("b1", { dbo: c.db, ip: "5.6.7.8", ipLimiter: ipl })).status, 200, "IP'ler bağımsız");
+});
+
+test("menuStatus keyEpoch: epoch 0 şube eskisi gibi; epoch 1 → yalnız e1 anahtarı; 24 sa geçişte e0 da; süre bitince e0 red", async () => {
+  assert.equal((await status("b1")).status, 200, "epoch 0: eski (sonek yok) anahtar");
+  await db().collection("branches").doc("b2").update({ keyEpoch: 1 });
+  assert.equal((await status("b2", { sigKey: keyE("b2", 1) })).status, 200);
+  assert.equal((await status("b2")).status, 401, "döndürülmüş e0 reddedilir");
+  await db().collection("branches").doc("b2").update({ keyEpochOncekiBitis: Timestamp.fromMillis(NOW + 1000) });
+  assert.equal((await status("b2")).status, 200, "geçiş penceresinde e0");
+  assert.equal((await status("b2", { sigKey: keyE("b2", 1) })).status, 200);
+  assert.equal((await status("b2", { now: NOW + 2000 })).status, 401, "pencere bitti");
+  await db().collection("branches").doc("b2").update({ keyEpoch: "bozuk" });
+  assert.equal((await status("b2", { sigKey: keyE("b2", 1) })).status, 500, "bozuk keyEpoch sessizce 0 sayılmaz");
+});
+
+test("menuStatus önbellek: hemen döndürmede eski dönem ≤60 sn kabul (bilinen sınır); yeni anahtar tazelemeyle ≥10 sn sonra; TTL sonunda eski red", async () => {
+  const cache = new SiteEpochCache();
+  assert.equal((await status("b1", { cache })).status, 200);
+  await db().collection("branches").doc("b1").update({ keyEpoch: 1 }); // hemen kopar
+  assert.equal((await status("b1", { cache, now: NOW + 5_000 })).status, 200, "önbellek: eski e0 hâlâ kabul (≤60 sn)");
+  assert.equal((await status("b1", { cache, now: NOW + 5_000, sigKey: keyE("b1", 1) })).status, 401, "kayıt <10 sn: tazeleme yok");
+  const c = counting();
+  assert.equal((await status("b1", { cache, dbo: c.db, now: NOW + EPOCH_REFRESH_MIN_MS, sigKey: keyE("b1", 1) })).status, 200, "tutmazsa tazelenir");
+  assert.equal(c.reads(), 2, "tazeleme okuması + meta");
+  assert.equal((await status("b1", { cache, now: NOW + EPOCH_REFRESH_MIN_MS + 1 })).status, 401, "tazelendikten sonra e0 red");
+  const cache2 = new SiteEpochCache();
+  await db().collection("branches").doc("b2").update({ keyEpoch: 0 });
+  assert.equal((await status("b2", { cache: cache2 })).status, 200);
+  await db().collection("branches").doc("b2").update({ keyEpoch: 1 });
+  assert.equal((await status("b2", { cache: cache2, now: NOW + EPOCH_CACHE_TTL_MS - 1 })).status, 200, "TTL içinde eski kabul");
+  assert.equal((await status("b2", { cache: cache2, now: NOW + EPOCH_CACHE_TTL_MS })).status, 401, "TTL bitti → yeniden okunur, e0 red");
+});
+
+test("syncMenu keyEpoch + önbellek + IP sınırı: e1 şubesi yalnız e1 anahtarıyla; IP aşımında 429", async () => {
+  await db().collection("branches").doc("b2").update({ keyEpoch: 1 });
+  const raw = JSON.stringify({ branchId: "b2", items: [item("9")] });
+  const cache = new SiteEpochCache();
+  const r0 = await syncMenuCore(db(), MASTER, raw, signBody(key("b2"), raw, NOW / 1000), NOW, "POST", { epochCache: cache });
+  assert.equal(r0.status, 401);
+  const r1 = await syncMenuCore(db(), MASTER, raw, signBody(keyE("b2", 1), raw, NOW / 1000), NOW, "POST", { epochCache: cache });
+  assert.equal(r1.status, 200, JSON.stringify(r1.body));
+  const ipl = new MemoryRateLimiter(1, 60_000);
+  await syncMenuCore(db(), MASTER, raw, signBody(keyE("b2", 1), raw, NOW / 1000), NOW, "POST", { epochCache: cache, ip: "9.9.9.9", ipLimiter: ipl });
+  const r2 = await syncMenuCore(db(), MASTER, raw, signBody(keyE("b2", 1), raw, NOW / 1000), NOW, "POST", { epochCache: cache, ip: "9.9.9.9", ipLimiter: ipl });
+  assert.equal(r2.status, 429);
 });
 
 test("menuStatus oran sınırı: şube başına bellek içi; aşımda 429 ve OKUMA YOK; şubeler bağımsız; pencere sıfırlanır", async () => {

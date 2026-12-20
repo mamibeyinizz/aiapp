@@ -1,6 +1,6 @@
 # QR Servis Cloud Functions: WP site uçları
 
-Bu belge, WP sitelerinin servis hesabı kullanmadan çağrı oluşturup durum okuması için eklenen uçları anlatır (Faz B1). Uçlar `createCall` ve `callStatus`. Ortak imza kuralları `createQrOrder`, `syncMenu` ve `menuStatus` için de geçerli. Bölge: `europe-west1`.
+Bu belge, WP sitelerinin servis hesabı kullanmadan çağrı oluşturup durum okuması için eklenen uçları (Faz B1: `createCall`, `callStatus`) ve sitenin anahtarını tek kullanımlık kodla almasını (Faz B2: `pairSite`; uygulama tarafı `createPairingCode`, `rotateSiteKey`) anlatır. Ortak imza kuralları `createQrOrder`, `syncMenu` ve `menuStatus` için de geçerli. Bölge: `europe-west1`.
 
 ## İmza (tüm site uçları)
 
@@ -21,17 +21,23 @@ Bu belge, WP sitelerinin servis hesabı kullanmadan çağrı oluşturup durum ok
 | `N ≥ 1` ve `keyEpochOncekiBitis` (Timestamp) gelecekte | `N` ve `N-1` (geçiş penceresi) |
 | tam sayı değil veya negatif | 500 döner (yapılandırma hatası; sessizce 0 sayılmaz) |
 
-- keyEpoch'u `createQrOrder`, `createCall` ve `callStatus` uygular.
-- `syncMenu` ve `menuStatus` B1'de yalnızca epoch 0 anahtarını kabul eder (bkz. "Bilinen sınırlar").
-- keyEpoch'u artıran fonksiyon henüz yok (B2'de yazılacak).
+- keyEpoch'u beş uç da uygular. `createQrOrder`, `createCall`, `callStatus` şube belgesini her istekte okur.
+- `syncMenu` ve `menuStatus` (B2) dönemi **örnek başına 60 sn bellek önbelleğinden** alır: isabette ek okuma yok; ıskada
+  şube belgesi tek okuma. İmza önbellekteki dönemlerle tutmazsa ve kayıt ≥10 sn eskiyse bir kez tazelenir (yeni anahtar
+  60 sn beklemesin). Bkz. "Bilinen sınırlar".
+- keyEpoch'u yalnız `rotateSiteKey` artırır (istemci kuralları bu alanları kapatır; taslak kurallar).
 
 ### Doğrulama sırası (maliyet sırası)
 
 1. Yöntem, gövde boyutu, JSON ve `branchId` kontrolü.
 2. Başlık biçimi ve ±5 dk penceresi. Bu adımda Firestore okuması yapılmaz.
 3. IP başına hız sınırı (bellekte tutulur, Firestore okuması yapılmaz).
-4. Şube belgesi okunur (`keyEpoch`).
+4. Şube belgesi okunur (`keyEpoch`). Menü uçlarında önbellek isabetinde okunmaz.
 5. HMAC karşılaştırması.
+
+`menuStatus` okuma sayısı (B2): önbellek isabeti → 1 (meta; meta yoksa şube varlığı önbellekten). Iska → 2 (şube + meta).
+Eskiden meta yokken yapılan ikinci okuma (şube varlığı) bu okumayla birleşti. Iskada geçersiz imza 1 okuma yapar (dönem
+bilinmeden doğrulanamaz); menü uçlarının önüne bu yüzden IP sınırı (600/dk, örnek başına, çağrı uçlarından ayrı) eklendi.
 
 İmzasız, biçimsiz ya da süresi dolmuş istek Firestore okuması tetiklemez. Şube belgesi yoksa 401 döner; 404 dönülmez, böylece şubenin var olup olmadığı sızmaz.
 
@@ -109,17 +115,103 @@ const sig = `t=${t},v1=${createHmac("sha256", siteKey).update(`${t}.${body}`).di
 
 `siteKey`'i loglamayın ve tarayıcıya göndermeyin. Bu uçlar sunucudan sunucuya çağrılır ve CORS kapalıdır.
 
+## `POST pairSite` (WP eklentisi, kimliksiz; Faz C bunu kullanır)
+
+Akış: admin uygulamada "Siteyi bağla" → `createPairingCode` 8 karakterlik kod verir (15 dk, tek kullanımlık; Crockford
+base32: `0-9 A-Z`, `I L O U` yok) → yönetici kodu eklentiye girer → eklenti **sunucudan** `pairSite` çağırır → yanıttaki
+anahtarları WP seçeneklerinde saklar (tarayıcıya ya da loga yazmaz).
+
+- Adres: `https://europe-west1-<projectId>.cloudfunctions.net/pairSite`
+- Yalnız `POST`, `Content-Type: application/json`, gövde ≤ 1024 bayt, imza YOK (kodun kendisi kimlik belgesidir). CORS kapalı.
+- Gövde:
+  - `kod` (zorunlu): `"AB3D-EF7H"`, `"ab3def7h"` de kabul (büyük harfe çevrilir, tire/boşluk atılır, `O→0`, `I/L→1`).
+  - `siteUrl` (zorunlu): `https://`, en çok 200 karakter, kullanıcı adı/şifre içermez. Sorgu/parça atılır, sondaki `/` kırpılır.
+  - `eklentiSurumu` (isteğe bağlı): `[0-9A-Za-z.+-]{1,32}`.
+- Başarıda (200) kod tüketilir (`used=true`), `branches/{id}.siteUrl` ve `sonEslesme` güncellenir.
+
+Örnek (SAHTE değerler):
+
+```http
+POST /pairSite
+Content-Type: application/json
+
+{"kod":"AB3D-EF7H","siteUrl":"https://lokanta.example","eklentiSurumu":"1.4.0"}
+```
+
+```json
+{
+  "ok": true,
+  "projectId": "ornek-proje",
+  "branchId": "ornekSube01",
+  "epoch": 1,
+  "qrSiteKey": "SAHTE-qr-0123456789abcdef0123456789abcdef0123456789abcdef01234567",
+  "menuSiteKey": "SAHTE-menu-0123456789abcdef0123456789abcdef0123456789abcdef0123",
+  "uclar": {
+    "createCall": "https://europe-west1-ornek-proje.cloudfunctions.net/createCall",
+    "callStatus": "https://europe-west1-ornek-proje.cloudfunctions.net/callStatus",
+    "createQrOrder": "https://europe-west1-ornek-proje.cloudfunctions.net/createQrOrder",
+    "syncMenu": "https://europe-west1-ornek-proje.cloudfunctions.net/syncMenu",
+    "menuStatus": "https://europe-west1-ornek-proje.cloudfunctions.net/menuStatus"
+  }
+}
+```
+
+Gerçek anahtarlar 64 karakter küçük harf hex'tir. `qrSiteKey` → `createQrOrder`/`createCall`/`callStatus`, `menuSiteKey` →
+`syncMenu`/`menuStatus` imzası. `epoch` bilgi amaçlıdır; anahtar zaten o döneme göre türetilmiştir. Yanıtta
+`Cache-Control: no-store` vardır.
+
+Hata kodları (`{"ok": false, "hata": "<kod>", "mesaj": "<Türkçe>"}`):
+
+| HTTP | `hata` | Anlam | Kodu tüketir mi / kilit sayacı |
+|---|---|---|---|
+| 401 | `gecersiz-kod` | Kod yok, kullanılmış, süresi dolmuş, biçimsiz ya da şubesi silinmiş. **Hepsi aynı gövde**; ayırt edilmez. | Hayır / **evet** |
+| 429 | `cok-fazla-deneme` | Bu IP 15 dk içinde 10 hatalı kod denedi; 15 dk kilit. Kilitliyken geçerli kod da reddedilir. | Hayır / — |
+| 429 | `cok-fazla-istek` | IP başına 20 istek/dk aşıldı. | Hayır / hayır |
+| 400 | `govde-gecersiz`, `site-adresi-gecersiz`, `eklenti-surumu-gecersiz` | Gövde/alan hatası (kod kontrolünden önce). | Hayır / hayır |
+| 405 | `yalnizca-post` | | Hayır / hayır |
+| 413 | `govde-cok-buyuk` | > 1024 bayt | Hayır / hayır |
+| 500 | `sunucu-yapilandirilmamis`, `sunucu-hatasi` | Sır/proje eksik ya da beklenmeyen hata. Tekrar deneyin. | Hayır / hayır |
+
+Eklenti 401'de kullanıcıya "Kod geçersiz veya süresi dolmuş; uygulamadan yeni kod alın" demelidir.
+
+### Uygulama tarafı (callable, yalnız admin; Faz D'de "sahip")
+
+- `createPairingCode {branchId}` → `{success, branchId, kod, expiresAt, gecerlilikSn: 900, uyari?: "zaten-bagli", bagliSite?}`.
+  Kod yalnız bu yanıtta döner; `pairings/{sha256(kod)}` = `{branchId, expiresAt, used:false, createdBy, createdAt}` saklanır.
+  Aynı şubenin kullanılmamış eski kodları silinir. `uyari`: yeni kodla bağlanan site eklenir, eski site bağlı kalır; koparmak
+  için `rotateSiteKey {hemen:true}`.
+- `rotateSiteKey {branchId, hemen?: false}` → `{success, branchId, epoch, oncekiGecerliBitis: ISO | null}`. Yeni anahtar
+  **dönmez**; site yeniden eşleştirilir. `hemen=false`: önceki dönem 24 sa geçerli. `hemen=true`: önceki dönem anında geçersiz.
+- İkisi de `rate_limits/site_{uid}` ile 10 dk'da 20 işlemle sınırlı. Olaylar: `siteAnahtarOlaylari/{oto}` =
+  `{branchId, olay, epoch, yapanUid, zaman}` (`kod-olusturuldu`, `anahtar-yenilendi-24s|hemen`, `eslesme-basarili|basarisiz`
+  + `neden`, `siteUrl`). Kod, kodun özeti ve anahtar bu kayıtlara yazılmaz.
+
 ## Fonksiyon ayarları
 
 | Fonksiyon | maxInstances | Bellek / süre | Not |
 |---|---|---|---|
 | `createCall` | 10 | 256MiB / 15 sn | IP sınırı 600/dk (imza öncesi), şube sınırı 120/dk (sayaçlar örnek başına) |
 | `callStatus` | 10 | 256MiB / 15 sn | IP sınırı 600/dk, şube sınırı 600/dk (müşteri sayfası durum yoklaması) |
+| `pairSite` | 5 | 256MiB / 15 sn | IP 20/dk + 10 hatada 15 dk kilit (örnek başına); sırlar: QR_ORDER_SECRET + MENU_SYNC_SECRET |
+| `createPairingCode`, `rotateSiteKey` | 5 | 256MiB / 30 sn | callable, yalnız admin |
+| `syncMenu`, `menuStatus` | 5 | 256MiB / 120 / 30 sn | B2: keyEpoch önbelleği 60 sn + IP sınırı 600/dk |
 
 ## Bilinen sınırlar
 
-- **Menü uçlarında epoch yok:** `syncMenu` ve `menuStatus` B1'de keyEpoch uygulamaz, yalnızca epoch 0 anahtarını kabul eder. Sebep: `menuStatus`'un "geçerli istekte tek okuma, imza hatasında hiç okuma yok" sözleşmesi, ki mevcut testler bunu doğrular. Epoch'u bu uçlara taşımak, şube başına bellek içi önbellek gerektirir; bu iş B2'de anahtar döndürme fonksiyonuyla birlikte yapılmalıdır. O zamana kadar keyEpoch elle artırılırsa menü anahtarı **değişmez**.
+- **Menü uçlarında dönem önbelleği (≤60 sn):** anahtar yenilendikten sonra eski dönem, önbelleği dolu örneklerde en çok
+  60 sn daha kabul edilebilir (`hemen=true` dahil). Yalnız menü uçları için; çağrı/sipariş uçları her istekte okur.
+  24 sa geçiş penceresi yanında önemsiz; anlık kopuş gerekiyorsa menü uçlarında 60 sn hesaba katılmalı.
+- **Menü uçlarında ıskada geçersiz imza 1 okuma yapar** (eskiden 0). IP sınırı ve önbellek bunu sınırlar; çok sayıda farklı
+  sahte `branchId` ile her istek bir okuma maliyetidir (IP başına 600/dk × örnek).
+- **pairSite kilidi örnek başınadır:** 10 hata/15 dk sayacı bellektedir; gerçek tavan `5 örnek × 10` deneme/15 dk/IP.
+  40 bit kod uzayında (≈10¹²) 15 dk ömür için yeterli; dağıtık (çok IP'li) deneme yine de IP başına sınırlanır, küresel değil.
+- **Kod özeti tuzsuz sha256:** `pairings` belgesi okunabilse 40 bit kod kaba kuvvetle bulunabilir; belge istemcilere kapalı
+  ve 15 dk ömürlüdür. `pairings.expiresAt` için Firestore TTL politikası önerilir (kullanılmış kayıtlar birikir).
+- **Eşzamanlı iki `createPairingCode`** aynı şube için nadiren iki geçerli kod bırakabilir (sorgu kilidi yok); ikisi de 15 dk'da biter.
 - **Hız sınırları örnek başınadır:** sınırlar bellekte tutulur; gerçek tavan `maxInstances × sınır`'dır. IP için `req.ip` kullanılır. Cloud Run'ın vekil sunucu arkasında bu değerin gerçek istemci IP'si olup olmadığı canlıda doğrulanmadı. Değer vekil sunucunun IP'siyse sınır, örnek başına genel bir tavana dönüşür.
 - **Eski çağrılarla tekilleştirme yok:** tekilleştirme kilidi (`call_dedup/{branchId}__{masa}__{tip}`) yalnızca `createCall` ile yazılan çağrıları bilir. WP'nin geçiş döneminde doğrudan yazdığı çağrılarla tekilleştirme yapılmaz.
 - **Masa doğrulanmıyor:** `masaNo`'nun `tables` koleksiyonunda bulunup bulunmadığı kontrol edilmez, yalnızca desen doğrulanır. Masa senkronu bütün sitelerde çalışmadan zorunlu kılınmamalıdır.
-- **`call_dedup` için kural yok:** koleksiyonun Firestore kuralı olmadığından istemci erişimi varsayılan olarak kapalıdır. Yalnızca Admin SDK erişir.
+- **`call_dedup`, `pairings` canlı kurallarda yok:** canlı `firestore.rules`'ta eşleşme olmadığından istemci erişimi varsayılan
+  olarak kapalıdır. Taslakta (`firestore.rules.f1-taslak`) açıkça kapatıldı; `siteAnahtarOlaylari` yalnız admin okur.
+  Korunan şube alanları (`keyEpoch`, `keyEpochOncekiBitis`, `siteUrl`, `sonEslesme`, `sonAnahtarYenileme`) **canlı kurallarda
+  admin tarafından hâlâ yazılabilir**; taslak canlıya alınana kadar bu bir açıktır.

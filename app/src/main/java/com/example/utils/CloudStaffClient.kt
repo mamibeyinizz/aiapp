@@ -131,6 +131,28 @@ class CloudStaffClient(
         }
     }
 
+    /** B2: tek kullanımlık eşleştirme kodu (yalnız admin). Yeni kod aynı şubenin önceki kodlarını geçersiz kılar. */
+    fun createPairingCode(idToken: String, branchId: String): SitePairing.CodeResult {
+        val r = post(SitePairing.CREATE_CODE, idToken, mapOf("branchId" to branchId))
+            ?: return SitePairing.CodeResult.Error(SitePairing.MSG_NOT_FOUND)
+        return if (r is TransportResult.Response) SitePairing.parseCreateCode(r.code, r.body)
+        else SitePairing.CodeResult.Error(CloudUserCreate.networkErrorMessage())
+    }
+
+    /**
+     * B2: site anahtarını yeniler (yalnız admin). Gönderildikten sonra bağlantı koparsa yenilenmiş OLABİLİR → ayrı mesaj
+     * (körlemesine tekrar ikinci kez yeniler ve 24 sa geçişini bozar).
+     */
+    fun rotateSiteKey(idToken: String, branchId: String, hemen: Boolean): SitePairing.RotateResult {
+        val r = post(SitePairing.ROTATE_KEY, idToken, mapOf("branchId" to branchId, "hemen" to hemen))
+            ?: return SitePairing.RotateResult.Error(SitePairing.MSG_NOT_FOUND)
+        return when (r) {
+            is TransportResult.Response -> SitePairing.parseRotate(r.code, r.body)
+            is TransportResult.ConnectFailure -> SitePairing.RotateResult.Error(CloudUserCreate.networkErrorMessage())
+            is TransportResult.Failure -> SitePairing.RotateResult.Error(SitePairing.MSG_ROTATE_UNCERTAIN)
+        }
+    }
+
     private fun call(
         function: String, idToken: String, fields: Map<String, String>, requireUid: Boolean,
     ): CloudUserCreate.Result {
