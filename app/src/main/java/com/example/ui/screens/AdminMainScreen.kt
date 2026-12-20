@@ -733,7 +733,7 @@ fun ConfirmDeleteUserDialog(
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Text(
-                    text = "Bu işlem kullanıcının hesabını ve sisteme erişimini tamamen sonlandırır. Geri alınamaz.",
+                    text = "Kullanıcının kaydı silinir. Geri alınamaz.",
                     color = TextSecondary,
                     style = MaterialTheme.typography.bodySmall
                 )
