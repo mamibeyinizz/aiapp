@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { expireAt } from "./retention";
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { QR_KEY_PREFIX } from "./siteKey";
 import { BRANCH_ID_RE, MemoryRateLimiter, verifySiteRequest, type SyncResponse } from "./siteAuth";
@@ -148,11 +149,11 @@ export async function createCallCore(db: Firestore, c: SiteRequestContext): Prom
     // Alanlar: Android Call modeli (AppViewModel.parseCallDoc / CallsForegroundService) ile birebir.
     const doc: Record<string, unknown> = {
       branchId, masaNo: input.masaNo, tip: input.tip, durum: "bekliyor", createdAt: FieldValue.serverTimestamp(),
-      istemciKimligi: input.istemciKimligi, kaynak: CALL_SOURCE,
+      istemciKimligi: input.istemciKimligi, kaynak: CALL_SOURCE, expireAt: expireAt("calls", c.nowMs),
     };
     if (input.odemeYontemi) doc.odemeYontemi = input.odemeYontemi;
     tx.create(callRef, doc);
-    tx.set(lockRef, { branchId, masaNo: input.masaNo, tip: input.tip, callId: callRef.id, createdAt: Timestamp.fromMillis(c.nowMs) });
+    tx.set(lockRef, { branchId, masaNo: input.masaNo, tip: input.tip, callId: callRef.id, createdAt: Timestamp.fromMillis(c.nowMs), expireAt: expireAt("call_dedup", c.nowMs) });
     return { status: 200, body: { id: callRef.id, yeni: true } };
   });
 }

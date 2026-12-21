@@ -57,4 +57,12 @@ object FeatureFlags {
      * `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
      */
     val USER_ADMIN_V2_ENABLED: Boolean = false
+
+    /**
+     * KVKK: "Şube sil" → "İşletmeyi ve tüm verisini sil" (dışa aktarma → etki özeti → kodu yazarak onay → ilerleme;
+     * functions: deleteBranchData/branchDeletionSummary/exportBranchData). Kapalıyken eski davranış (yalnız şube
+     * belgesi) + "Yalnız şube kaydı silinir, veriler kalır" uyarısı.
+     * Neden kapalı: fonksiyonlar deploy edilmedi; silmeIsleri kuralı yalnız firestore.rules.f1-taslak'ta.
+     */
+    val BRANCH_DELETE_V2_ENABLED: Boolean = false
 }

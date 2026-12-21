@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { expireAt } from "./retention";
 import { FieldValue, Timestamp, type DocumentReference, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
@@ -88,7 +89,7 @@ function currentEpoch(data: FirebaseFirestore.DocumentData | undefined): number 
 }
 
 const eventDoc = (p: { branchId: string | null; olay: string; epoch: number | null; yapanUid: string | null; [k: string]: unknown }) =>
-  ({ ...p, zaman: FieldValue.serverTimestamp() });
+  ({ ...p, zaman: FieldValue.serverTimestamp(), expireAt: expireAt("siteAnahtarOlaylari", Date.now()) });
 
 // ───────── rotateSiteKey (callable) ─────────
 
@@ -161,6 +162,7 @@ export async function createPairingCodeCore(deps: Deps, uid: string | undefined,
     for (const d of eski.docs) if (d.data().used !== true) tx.delete(d.ref);
     tx.create(ref, {
       branchId, expiresAt: Timestamp.fromMillis(nowMs + PAIRING_TTL_MS), used: false,
+      expireAt: expireAt("pairings", nowMs + PAIRING_TTL_MS),
       createdBy: uid!, createdAt: FieldValue.serverTimestamp(),
     });
     tx.create(db.collection(SITE_KEY_EVENTS).doc(), eventDoc({ branchId, olay: "kod-olusturuldu", epoch, yapanUid: uid! }));
@@ -285,7 +287,7 @@ export async function pairSiteCore(db: Firestore, c: PairSiteContext): Promise<S
       const epochs = acceptedEpochs(branch.data(), c.nowMs);
       if (!epochs) throw new Error("keyEpoch geçersiz");
       const epoch = epochs[0];
-      tx.update(ref, { used: true, usedAt: FieldValue.serverTimestamp(), siteUrl, eklentiSurumu: surum });
+      tx.update(ref, { used: true, usedAt: FieldValue.serverTimestamp(), siteUrl, eklentiSurumu: surum, expireAt: expireAt("pairings", c.nowMs) });
       tx.update(branchRef, { siteUrl, sonEslesme: FieldValue.serverTimestamp() });
       tx.create(db.collection(SITE_KEY_EVENTS).doc(), eventDoc({
         branchId, olay: "eslesme-basarili", epoch, yapanUid: null, siteUrl, eklentiSurumu: surum,

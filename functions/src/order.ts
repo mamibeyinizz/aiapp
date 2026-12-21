@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { expireAt } from "./retention";
 import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue } from "firebase-admin/firestore";
 import { consumeRateLimit, loadActor, str, type Deps, type RateLimit } from "./staffUser";
@@ -267,6 +268,7 @@ export function writeTickets(tx: FirebaseFirestore.Transaction, db: FirebaseFire
     const doc: Record<string, unknown> = {
       orderId: src.orderId, branchId: src.branchId, tableId: src.tableId, masaAd: src.masaAd, istasyon: ist, kalemler,
       durum: "yeni", createdAt: now, olusturanUid: src.olusturanUid, olusturanAd: src.olusturanAd,
+      expireAt: expireAt("tickets", Date.now()),
     };
     if (src.kaynak) doc.kaynak = src.kaynak;
     if (src.musteriNotu) doc.musteriNotu = src.musteriNotu;
@@ -337,7 +339,7 @@ export async function createOrderCore(
       branchId, tableId, masaAd, kaynak: "garson", olusturanUid: callerUid, olusturanAd: actor.actorName,
       createdAt: FieldValue.serverTimestamp(), durum: "acik", araToplamKurus: total, fisler, istekOzeti: digest,
       // F7: gün sonu/hesap için kalem anlık görüntüsü (QR'daki gibi); temizlik sorgusu için acikKaldi:false.
-      kalemler: resolved.map(orderLine), acikKaldi: false,
+      kalemler: resolved.map(orderLine), acikKaldi: false, expireAt: expireAt("orders", nowMs),
     });
     return { success: true, orderId, tekrar: false, fisler, araToplamKurus: total } as CreateOrderResult;
   });

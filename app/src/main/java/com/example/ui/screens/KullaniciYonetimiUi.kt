@@ -354,6 +354,24 @@ internal fun KullaniciYonetDialog(
                 OutlinedButton(onClick = onSil, enabled = !calisiyor, modifier = Modifier.heightIn(min = 48.dp).testTag("user_manage_delete")) {
                     Text("Hesabı tamamen sil", style = MaterialTheme.typography.labelLarge, color = StatusRedText)
                 }
+                // KVKK md. 11: kişinin verilerini paylaş menüsüyle ilet (exportStaffData).
+                OutlinedButton(
+                    onClick = {
+                        calisiyor = true
+                        viewModel.exportStaffJson(user.uid) { json, hata ->
+                            calisiyor = false
+                            if (json == null) { Toast.makeText(context, hata, Toast.LENGTH_LONG).show(); return@exportStaffJson }
+                            val gonder = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(android.content.Intent.EXTRA_SUBJECT, "$ad — kişisel veriler")
+                                putExtra(android.content.Intent.EXTRA_TEXT, json)
+                            }
+                            context.startActivity(android.content.Intent.createChooser(gonder, "Verilerini paylaş"))
+                        }
+                    },
+                    enabled = !calisiyor,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("user_export_data")
+                ) { Text("Verilerini indir", style = MaterialTheme.typography.labelLarge, color = BrandGoldLight) }
 
                 HorizontalDivider(color = BorderColor.copy(alpha = 0.3f))
                 Text("Son olaylar", color = TextPrimary, style = MaterialTheme.typography.labelLarge)

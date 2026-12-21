@@ -115,6 +115,8 @@ fun BranchDetailScreen(
     var showSendAnnouncementDialog by remember { mutableStateOf(false) }
     var showEditBranchDialog by remember { mutableStateOf(false) }
     var showDeleteBranchDialog by remember { mutableStateOf(false) }
+    // KVKK (BRANCH_DELETE_V2_ENABLED): tam silme akışı ekranı.
+    var showBranchDeleteV2 by remember { mutableStateOf(false) }
     var showRenewApiKeyDialog by remember { mutableStateOf(false) }
     var showManualLocationDialog by remember { mutableStateOf(false) }
     var showMapLocationDialog by remember { mutableStateOf(false) }
@@ -153,6 +155,10 @@ fun BranchDetailScreen(
     val showMenuButton = com.example.utils.FeatureFlags.ORDERS_ENABLED && currentUserRole == "admin"
     if (showStationsScreen && showMenuButton) {
         StationPickerScreen(viewModel = viewModel, fixedBranchId = branchId, onBack = { showStationsScreen = false }, modifier = modifier)
+        return
+    }
+    if (showBranchDeleteV2 && com.example.utils.FeatureFlags.BRANCH_DELETE_V2_ENABLED && branch != null) {
+        IsletmeSilmeEkrani(viewModel = viewModel, branch = branch, onBack = { showBranchDeleteV2 = false }, onBitti = { showBranchDeleteV2 = false; onBackClick() })
         return
     }
     if (showMenuScreen && showMenuButton) {
@@ -1222,7 +1228,7 @@ fun BranchDetailScreen(
                                         )
                                         Spacer(modifier = Modifier.height(14.dp))
                                         Button(
-                                            onClick = { showDeleteBranchDialog = true },
+                                            onClick = { if (com.example.utils.FeatureFlags.BRANCH_DELETE_V2_ENABLED) showBranchDeleteV2 = true else showDeleteBranchDialog = true },
                                             colors = ButtonDefaults.buttonColors(containerColor = StatusRed, contentColor = BrandOffWhite),
                                             shape = RoundedCornerShape(8.dp),
                                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("delete_branch_danger_button")

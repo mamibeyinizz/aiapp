@@ -185,7 +185,9 @@ test("taşıma: hedefte aynı ad (kod içinde) → already-exists, e-posta ve be
 // ───────── 4. tam silme ─────────
 test("tam silme: Auth + users silinir, açık vardiya ve mola kapanır; geçmiş vardiya ve çağrı kayıtları KALIR", async () => {
   const v = await acikVardiya("g1");
-  await db().collection("shifts").doc("gecmis").set({ garsonUid: "g1", branchId: "b1", durum: "kapali", bitis: Timestamp.now() });
+  await db().collection("shifts").doc("gecmis").set({ garsonUid: "g1", garsonAd: "Garson Bir", branchId: "b1", durum: "kapali", bitis: Timestamp.now() });
+  await db().collection("shifts").doc("baskasi").set({ garsonUid: "k1", garsonAd: "Mutfak Bir", branchId: "b1", durum: "kapali" });
+  await revokeStaffSessionsCore(deps(), "m1", { targetUid: "g1" }); // önceki olay: hedefAd anonimleşmeli
   await db().collection("calls").doc("c1").set({ branchId: "b1", onaylayanUid: "g1", onaylayanAd: "Garson Bir", durum: "tamamlandi" });
   await rejects(deleteStaffUserCore(deps(), "m1", { targetUid: "g1", onayKullaniciAdi: "garson" }), "invalid-argument");
   await rejects(deleteStaffUserCore(deps(), "m1", { targetUid: "g1" }), "invalid-argument");
@@ -200,10 +202,17 @@ test("tam silme: Auth + users silinir, açık vardiya ve mola kapanır; geçmiş
   assert.equal(vd.molada, false);
   assert.ok((await v.collection("molalar").doc("m1").get()).get("bitis") instanceof Timestamp);
   assert.equal((await db().collection("shifts").doc("gecmis").get()).exists, true);
-  assert.equal((await db().collection("calls").doc("c1").get()).get("onaylayanAd"), "Garson Bir");
+  assert.equal((await db().collection("calls").doc("c1").get()).get("onaylayanAd"), "Silinmiş kullanıcı");
+  assert.equal((await db().collection("calls").doc("c1").get()).get("onaylayanUid"), "g1");
   const o = (await olaylar()).find((x) => x.olay === "silme")!;
-  assert.equal(o.onceki.kullaniciAdi, "garson1");
+  assert.equal(o.onceki.kullaniciAdi, undefined, "silme olayında kullanıcı adı tutulmaz");
+  assert.equal(o.onceki.ad, undefined);
   assert.equal(o.yeni.kapatilanVardiya, 1);
+  // KVKK anonimleştirme: ad → "Silinmiş kullanıcı", uid kalır; başkasına dokunulmaz.
+  const gecmis = (await db().collection("shifts").doc("gecmis").get()).data()!;
+  assert.deepEqual([gecmis.garsonAd, gecmis.garsonUid], ["Silinmiş kullanıcı", "g1"]);
+  assert.equal((await db().collection("shifts").doc("baskasi").get()).get("garsonAd"), "Mutfak Bir");
+  for (const x of (await olaylar()).filter((x) => x.hedefUid === "g1")) assert.equal(x.hedefAd, "Silinmiş kullanıcı");
   assert.equal(await signIn("garson1+kafe-a@qrservis.local"), 400);
 });
 

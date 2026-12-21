@@ -8,6 +8,7 @@
  *  - kimse kendi hesabını hedefleyemez.
  * Şifre hiçbir kayda yazılmaz.
  */
+import { expireAt } from "./retention";
 import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, type DocumentData, type Firestore, type WriteBatch } from "firebase-admin/firestore";
 import {
@@ -65,6 +66,7 @@ export function olayBelgesi(p: {
     yapanAd: p.yapanAd,
     branchId: p.branchId,
     zaman: FieldValue.serverTimestamp(),
+    expireAt: expireAt("kullaniciOlaylari", Date.now()),
   };
 }
 
@@ -223,7 +225,7 @@ export interface DeleteUserInput { targetUid?: unknown; onayKullaniciAdi?: unkno
 
 /**
  * Auth hesabı → (açık vardiya + açık molaları kapat, users belgesini sil, olay) tek batch.
- * Geçmiş (shifts, calls.onaylayanAd, audit_logs) KALIR. Auth zaten yoksa sürer (yeniden deneme güvenli).
+ * Geçmiş (shifts, calls, audit_logs) KALIR; içlerindeki ad "Silinmiş kullanıcı" olur (uid kalır, KVKK). Auth zaten yoksa sürer (yeniden deneme güvenli).
  */
 export async function deleteStaffUserCore(deps: Deps, callerUid: string | undefined, data: DeleteUserInput | undefined) {
   const { auth, db } = deps;
@@ -258,18 +260,48 @@ export async function deleteStaffUserCore(deps: Deps, callerUid: string | undefi
       batch.update(v.ref, { durum: "kapali", bitis: now, endAt: now, molada: false, molaBaslangic: null, kapatmaNedeni: "hesap_silindi" });
     }
     batch.delete(db.collection("users").doc(hedef.uid));
+    // KVKK: silme olayında ad/kullanıcı adı tutulmaz (uid kalır).
     olayYaz(db, batch, {
-      hedefUid: hedef.uid, hedefAd: hedefAdi(hedef), olay: "silme", branchId: hedef.branchId,
+      hedefUid: hedef.uid, hedefAd: SILINMIS_KULLANICI, olay: "silme", branchId: hedef.branchId,
       yapanUid: callerUid!, yapanAd: caller.actorName,
-      onceki: { kullaniciAdi: hedef.kullaniciAdi, isletmeKodu: hedef.isletmeKodu, rol: hedef.rol, ad: hedef.ad, branchId: hedef.branchId },
+      onceki: { isletmeKodu: hedef.isletmeKodu, rol: hedef.rol, branchId: hedef.branchId },
       yeni: { kapatilanVardiya: acik.length },
     });
     await batch.commit();
+    await anonimlestir(db, hedef.uid);
   } catch (e) {
     console.error("deleteStaffUser: Firestore yazılamadı (Auth silindi; yeniden deneme güvenli)", hedef.uid, e);
     throw new HttpsError("internal", "Giriş hesabı silindi ama kayıt silinemedi. Tekrar deneyin.");
   }
   return { success: true as const, authSilindi, kapatilanVardiya: acik.length };
+}
+
+export const SILINMIS_KULLANICI = "Silinmiş kullanıcı";
+
+/**
+ * KVKK: silinen kullanıcının adını geçmiş kayıtlarda anonimleştirir — shifts.garsonAd, calls.onaylayanAd,
+ * kullaniciOlaylari.hedefAd (uid'ler kalır). Yalnız yeni silmelerde çağrılır; geriye dönük toplu işlem yok.
+ * Sayfalı (400); tekrar çalıştırmak güvenli.
+ */
+export async function anonimlestir(db: Firestore, uid: string): Promise<number> {
+  const hedefler: [string, string, string][] = [
+    ["shifts", "garsonUid", "garsonAd"], ["calls", "onaylayanUid", "onaylayanAd"], ["kullaniciOlaylari", "hedefUid", "hedefAd"],
+  ];
+  let n = 0;
+  for (const [kol, uidAlani, adAlani] of hedefler) {
+    for (;;) {
+      const q = await db.collection(kol).where(uidAlani, "==", uid).get();
+      const docs = q.docs.filter((d) => d.get(adAlani) !== SILINMIS_KULLANICI && d.get(adAlani) !== undefined);
+      if (docs.length === 0) break;
+      for (let i = 0; i < docs.length; i += 400) {
+        const b = db.batch();
+        for (const d of docs.slice(i, i + 400)) b.update(d.ref, { [adAlani]: SILINMIS_KULLANICI });
+        await b.commit();
+      }
+      n += docs.length;
+    }
+  }
+  return n;
 }
 
 // ───────── 5. oturumları kapat ─────────

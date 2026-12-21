@@ -919,3 +919,26 @@ test('users.oturumKapatildi: istemci (admin, müdür, kendisi) yazamaz; oluştur
   await assertSucceeds(updateDoc(doc(as('g1'), 'users', 'g1'), { fcmToken: 'x' }));
   await assertSucceeds(updateDoc(doc(as('admin'), 'users', 'g1'), { aktif: false }));
 });
+
+// ───────── KVKK: silmeKayitlari / silmeIsleri / sistem ─────────
+test('silmeKayitlari + silmeIsleri: yalnız admin okur; istemci (admin dahil) yazamaz; sistem kapalı', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'silmeKayitlari', 'k1'), { branchId: 'b1', isletmeKodu: 'kafe-a', koleksiyonBasinaSayilar: { users: 2 }, yapanUid: 'admin', bitis: T0 });
+    await setDoc(doc(db, 'silmeIsleri', 'b1'), { adim: 'veri', sayilar: {}, guncellenme: T0 });
+    await setDoc(doc(db, 'sistem', 'saklamaSupurme'), { sira: 0 });
+  });
+  for (const [kol, id] of [['silmeKayitlari', 'k1'], ['silmeIsleri', 'b1']]) {
+    await assertSucceeds(getDoc(doc(as('admin'), kol, id)));
+    await assertSucceeds(getDocs(collection(as('admin'), kol)));
+    for (const uid of ['m1', 'g1', 'k1', 'pasif']) await assertFails(getDoc(doc(as(uid), kol, id)));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), kol, id)));
+    for (const uid of ['admin', 'm1', 'g1']) {
+      await assertFails(setDoc(doc(as(uid), kol, `x_${uid}`), { branchId: 'b1' }));
+      await assertFails(updateDoc(doc(as(uid), kol, id), { adim: 'bitti' }));
+      await assertFails(deleteDoc(doc(as(uid), kol, id)));
+    }
+  }
+  await assertFails(getDoc(doc(as('admin'), 'sistem', 'saklamaSupurme')));
+  await assertFails(setDoc(doc(as('admin'), 'sistem', 'saklamaSupurme'), { sira: 3 }));
+});

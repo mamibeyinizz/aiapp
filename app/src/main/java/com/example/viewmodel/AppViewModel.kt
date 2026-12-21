@@ -1646,6 +1646,66 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Silme başarısız.")) }
     }
 
+    // ===================== KVKK: işletme verisi silme / dışa aktarma (BRANCH_DELETE_V2_ENABLED) =====================
+
+    private suspend fun userAdminSuspend(function: String, fields: Map<String, Any?>): com.example.utils.UserAdminApi.Sonuc =
+        kotlinx.coroutines.suspendCancellableCoroutine { c -> userAdminCall(function, fields) { c.resumeWith(Result.success(it)) } }
+
+    fun branchDeletionSummary(branchId: String, onResult: (Map<String, Long>?, String?) -> Unit) {
+        userAdminCall(com.example.utils.IsletmeSilme.FN_OZET, mapOf("branchId" to branchId)) { r ->
+            when (r) {
+                is com.example.utils.UserAdminApi.Basari -> onResult(com.example.utils.IsletmeSilme.ozetAyikla(r.result), null)
+                is com.example.utils.UserAdminApi.Hata -> onResult(null, r.mesaj)
+                is com.example.utils.UserAdminApi.VardiyaUyarisi -> onResult(null, r.mesaj)
+            }
+        }
+    }
+
+    /** deleteBranchData: bütçe dolarsa sunucu kaldığı yerden sürer; ilerleme silmeIsleri dinleyicisinden gelir. */
+    fun deleteBranchData(branchId: String, onayMetni: String, onResult: (com.example.utils.UserAdminApi.Sonuc) -> Unit) =
+        userAdminCall(com.example.utils.IsletmeSilme.FN_SIL, mapOf("branchId" to branchId, "onayMetni" to onayMetni), onResult)
+
+    /** silmeIsleri/{branchId} (yalnız admin okur). */
+    fun listenDeletionJob(branchId: String, onChange: (String?, Map<String, Long>, String?) -> Unit): ListenerRegistration =
+        db.collection("silmeIsleri").document(branchId).addSnapshotListener { snap, err ->
+            if (err != null || snap == null || !snap.exists()) return@addSnapshotListener
+            val sayilar = ((snap.get("sayilar") as? Map<*, *>) ?: emptyMap<String, Any?>()).entries
+                .mapNotNull { (k, v) -> (k as? String)?.let { key -> (v as? Number)?.toLong()?.let { key to it } } }.toMap()
+            onChange(snap.getString("adim"), sayilar, snap.getString("hata"))
+        }
+
+    /** exportBranchData sayfalarını (orders, tickets, shifts) tek JSON belgesinde toplar. */
+    fun exportBranchJson(branchId: String, onDone: (String?, String?) -> Unit) {
+        viewModelScope.launch {
+            val out = linkedMapOf<String, Any?>("branchId" to branchId, "olusturma" to java.util.Date().toString())
+            for (kol in com.example.utils.IsletmeSilme.DISA_KOLEKSIYONLAR) {
+                val kayitlar = mutableListOf<Any?>()
+                var sonraki: String? = null
+                do {
+                    val r = userAdminSuspend(com.example.utils.IsletmeSilme.FN_DISA, mapOf("branchId" to branchId, "koleksiyon" to kol, "sonraki" to sonraki))
+                    if (r !is com.example.utils.UserAdminApi.Basari) {
+                        onDone(null, (r as? com.example.utils.UserAdminApi.Hata)?.mesaj ?: com.example.utils.UserAdminApi.MSG_UNKNOWN); return@launch
+                    }
+                    kayitlar.addAll((r.result["kayitlar"] as? List<*>).orEmpty())
+                    sonraki = r.result["sonraki"] as? String
+                } while (sonraki != null)
+                out[kol] = kayitlar
+            }
+            onDone(com.example.utils.JsonYaz.yaz(out), null)
+        }
+    }
+
+    /** exportStaffData → JSON metni (paylaş menüsüyle iletilir). */
+    fun exportStaffJson(uid: String, onDone: (String?, String?) -> Unit) {
+        userAdminCall(com.example.utils.IsletmeSilme.FN_PERSONEL_DISA, mapOf("uid" to uid)) { r ->
+            when (r) {
+                is com.example.utils.UserAdminApi.Basari -> onDone(com.example.utils.JsonYaz.yaz(r.result - "success"), null)
+                is com.example.utils.UserAdminApi.Hata -> onDone(null, r.mesaj)
+                is com.example.utils.UserAdminApi.VardiyaUyarisi -> onDone(null, r.mesaj)
+            }
+        }
+    }
+
     // Listen to users of a specific branch (for Admin Detail view)
     private var branchUsersListener: ListenerRegistration? = null
     fun listenToBranchUsers(branchId: String) {

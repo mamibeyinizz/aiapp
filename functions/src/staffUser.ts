@@ -1,4 +1,5 @@
 import { HttpsError } from "firebase-functions/v2/https";
+import { expireAt } from "./retention";
 import type { Auth } from "firebase-admin/auth";
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { ALAN_ADI, eposta, gecerli as kodGecerli, gosterim, normalize as kodNormalize } from "./isletmeKodu";
@@ -140,7 +141,7 @@ export async function consumeRateLimit(
     const start: number = d?.pencereBaslangic instanceof Timestamp ? d.pencereBaslangic.toMillis() : 0;
     const count: number = typeof d?.sayac === "number" ? d.sayac : 0;
     if (!snap.exists || nowMs - start >= limit.windowMs) {
-      tx.set(ref, { pencereBaslangic: Timestamp.fromMillis(nowMs), sayac: 1 });
+      tx.set(ref, { pencereBaslangic: Timestamp.fromMillis(nowMs), sayac: 1, expireAt: expireAt("rate_limits", nowMs) });
       return;
     }
     if (count >= limit.max) {
