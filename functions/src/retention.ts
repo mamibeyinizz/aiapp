@@ -33,6 +33,9 @@ export const POLITIKALAR: Politika[] = [
   { koleksiyon: "pairings", gun: 1, yontem: "ttl", zamanAlani: "expiresAt", not: "Süre dolumu (15 dk) veya kullanım + 1 gün." },
   { koleksiyon: "call_dedup", gun: 1, yontem: "ttl", zamanAlani: "createdAt" },
   { koleksiyon: "rate_limits", gun: 1, yontem: "ttl", zamanAlani: "pencereBaslangic" },
+  { koleksiyon: "announcements", gun: 365, yontem: "supurme", zamanAlani: "createdAt", altKoleksiyonlar: ["reads"], not: "İstemci yazar." },
+  { koleksiyon: "audit_logs", gun: 730, yontem: "supurme", zamanAlani: "createdAt", not: "İstemci + sunucu yazar; tek yol süpürme." },
+  { koleksiyon: "daily_tasks", gun: 365, yontem: "supurme", zamanAlani: "createdAt", not: "Uygulamada yazım yok (kuralda var); eski belgeler için." },
   { koleksiyon: "silmeKayitlari", gun: 5 * 365, yontem: "ttl", zamanAlani: "bitis" },
 ];
 

@@ -382,6 +382,7 @@ fun ManagerTopBarActions(
             item("Gün Sonu Raporu", Icons.Default.Assessment, "manager_report_button", onReport)
             item("Ayarlar", Icons.Default.Settings, "settings_button", onSettings)
             item("Şube Konumu", Icons.Default.LocationOn, "manager_location_button", onLocation)
+            item(com.example.utils.Gizlilik.POLITIKA_ETIKETI, Icons.Default.Lock, "privacy_policy_button") { com.example.utils.Gizlilik.politikayiAc(context) }
             HorizontalDivider(color = BorderColor)
             DropdownMenuItem(
                 text = { Text("Çıkış Yap", style = MaterialTheme.typography.bodyLarge, color = StatusRedText) },

@@ -17,8 +17,8 @@ const eski = (gun: number) => Timestamp.fromMillis(NOW - gun * GUN_MS);
 test("politika tablosu: istenen süreler; TTL alanları listesi", () => {
   const g = Object.fromEntries(POLITIKALAR.map((p) => [p.koleksiyon, p.gun]));
   assert.deepEqual(
-    [g.calls, g.orders, g.tickets, g.shifts, g.kullaniciOlaylari, g.siteAnahtarOlaylari, g.pairings, g.call_dedup, g.rate_limits, g.silmeKayitlari],
-    [90, 365, 365, 730, 730, 730, 1, 1, 1, 1825],
+    [g.calls, g.orders, g.tickets, g.shifts, g.kullaniciOlaylari, g.siteAnahtarOlaylari, g.pairings, g.call_dedup, g.rate_limits, g.silmeKayitlari, g.announcements, g.audit_logs, g.daily_tasks],
+    [90, 365, 365, 730, 730, 730, 1, 1, 1, 1825, 365, 730, 365],
   );
   assert.equal(politika("shifts").yontem, "supurme", "istemci yazar → TTL değil süpürme");
   assert.ok(TTL_ALANLARI.includes("calls.expireAt") && !TTL_ALANLARI.includes("shifts.expireAt"));
@@ -80,4 +80,21 @@ test("süpürücü: 400'lük sayfalar; süre bütçesi dolunca durur, sonraki ç
   assert.equal(r2.silinen.tickets, 1);
   assert.equal((await d.collection("calls").count().get()).data().count, 0);
   assert.equal((await d.collection("sistem").doc("saklamaSupurme").get()).get("sira"), 0);
+});
+
+test("süpürücü: announcements (+reads) 365, audit_logs 730, daily_tasks 365 gün; istemci yazdığı için TTL değil", async () => {
+  const d = db();
+  for (const k of ["announcements", "audit_logs", "daily_tasks"]) assert.equal(politika(k).yontem, "supurme");
+  await d.collection("announcements").doc("a1").set({ createdAt: eski(366) });
+  await d.collection("announcements").doc("a1").collection("reads").doc("u").set({ uid: "u" });
+  await d.collection("announcements").doc("a2").set({ createdAt: eski(364) });
+  await d.collection("audit_logs").doc("l1").set({ createdAt: eski(731) });
+  await d.collection("audit_logs").doc("l2").set({ createdAt: eski(729) });
+  await d.collection("daily_tasks").doc("t1").set({ createdAt: eski(366) });
+  await d.collection("daily_tasks").doc("t2").set({ createdAt: eski(10) });
+  const r = await saklamaSupur(d, NOW);
+  assert.deepEqual(r.silinen, { announcements: 1, audit_logs: 1, daily_tasks: 1 });
+  const ids = async (k: string) => (await d.collection(k).get()).docs.map((x) => x.id);
+  assert.deepEqual([await ids("announcements"), await ids("audit_logs"), await ids("daily_tasks")], [["a2"], ["l2"], ["t2"]]);
+  assert.equal((await d.collection("announcements").doc("a1").collection("reads").get()).size, 0);
 });

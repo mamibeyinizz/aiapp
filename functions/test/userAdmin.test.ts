@@ -7,6 +7,7 @@ import { initEmulatorApp, clearEmulators, rejects, authHost } from "./helpers";
 import {
   changeStaffRoleCore, moveStaffBranchCore, deleteStaffUserCore, revokeStaffSessionsCore, staffLastSignInCore,
   temizle, AKTIF_VARDIYA_ROL, bulkSetStaffActiveCore, TOPLU_LIMIT,
+  anonimlestir,
 } from "../src/userAdmin";
 import { updateStaffPasswordCore } from "../src/staffPassword";
 import type { Deps } from "../src/staffUser";
@@ -324,4 +325,33 @@ test("bulkSetStaffActive: her değişen kullanıcı için kullaniciOlaylari kayd
   assert.deepEqual([g1[0].onceki, g1[0].yeni, g1[1].onceki, g1[1].yeni], [{ aktif: true }, { aktif: false }, { aktif: false }, { aktif: true }]);
   assert.ok(ol.every((o) => o.yapanUid === "m1" && o.branchId === "b1" && o.zaman instanceof Timestamp));
   assert.ok(!ol.some((o) => o.hedefUid === "g2"));
+});
+
+test("anonimlestir: iptal/audit/duyuru ad alanları → 'Silinmiş kullanıcı'; uid kalır; başka şube/kişi dokunulmaz", async () => {
+  const d = db();
+  await d.collection("calls").doc("i1").set({ branchId: "b1", durum: "iptal", iptalEdenAd: "Ayşe" });
+  await d.collection("calls").doc("i2").set({ branchId: "b2", durum: "iptal", iptalEdenAd: "Ayşe" });
+  await d.collection("calls").doc("i3").set({ branchId: "b1", durum: "iptal", iptalEdenAd: "Veli" });
+  await d.collection("tickets").doc("t1").set({ branchId: "b1", iptalEdenUid: "g1", iptalEdenAd: "Ayşe" });
+  await d.collection("audit_logs").doc("l1").set({ branchId: "b1", actorUid: "g1", actorName: "Ayşe", details: "x" });
+  await d.collection("audit_logs").doc("l2").set({ branchId: "b1", actorUid: "m1", actorName: "Müdür", details: "Ayşe (ayse@K1) — rol: garson" });
+  await d.collection("audit_logs").doc("l3").set({ branchId: "b2", actorUid: "m2", actorName: "M2", details: "Ayşe eklendi" });
+  await d.collection("audit_logs").doc("l4").set({ branchId: "b1", actorUid: "m1", actorName: "Müdür", details: "Ayşegül (aysegul@K1) — rol: garson" });
+  await d.collection("announcements").doc("a1").set({ branchId: "b1", senderUid: "g1", senderName: "Ayşe" });
+  await d.collection("announcements").doc("a2").set({ branchId: "b1", senderUid: "m1", senderName: "Müdür", targetUserUid: "g1", targetUserName: "Ayşe" });
+  await anonimlestir(d, "g1", { ad: "Ayşe", branchId: "b1" });
+  const g = async (k: string, id: string) => (await d.collection(k).doc(id).get()).data()!;
+  const S = "Silinmiş kullanıcı";
+  assert.equal((await g("calls", "i1")).iptalEdenAd, S);
+  assert.equal((await g("calls", "i2")).iptalEdenAd, "Ayşe", "başka şube");
+  assert.equal((await g("calls", "i3")).iptalEdenAd, "Veli");
+  assert.deepEqual([(await g("tickets", "t1")).iptalEdenAd, (await g("tickets", "t1")).iptalEdenUid], [S, "g1"]);
+  assert.deepEqual([(await g("audit_logs", "l1")).actorName, (await g("audit_logs", "l1")).actorUid], [S, "g1"]);
+  assert.equal((await g("audit_logs", "l2")).details, `${S} (ayse@K1) — rol: garson`);
+  assert.equal((await g("audit_logs", "l2")).actorName, "Müdür");
+  assert.equal((await g("audit_logs", "l3")).details, "Ayşe eklendi", "başka şube");
+  assert.equal((await g("audit_logs", "l4")).details, "Ayşegül (aysegul@K1) — rol: garson", "kelime içinde geçen ad değişmez");
+  assert.deepEqual([(await g("announcements", "a1")).senderName, (await g("announcements", "a1")).senderUid], [S, "g1"]);
+  assert.deepEqual([(await g("announcements", "a2")).targetUserName, (await g("announcements", "a2")).senderName], [S, "Müdür"]);
+  await anonimlestir(d, "g1", { ad: "Ayşe", branchId: "b1" }); // tekrar güvenli
 });

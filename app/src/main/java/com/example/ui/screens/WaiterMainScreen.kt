@@ -500,11 +500,17 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
         }
     }
 
+    var konumKaliciRet by remember { mutableStateOf(false) }
+    var konumAciklama by remember { mutableStateOf(com.example.utils.KonumAciklama.Durum.KAPALI) }
     val startShiftPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         val fineGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
         val coarseGranted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] ?: false
+        val act = context as? Activity
+        val gerekce = act != null && (act.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) ||
+            act.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION))
+        konumKaliciRet = com.example.utils.KonumAciklama.izinSonucu(fineGranted || coarseGranted, gerekce).first
         if (fineGranted || coarseGranted) {
             viewModel.startShiftWithLocationCheck(
                 context = context,
@@ -514,6 +520,45 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
         } else {
             Toast.makeText(context, "Vardiya başlatmak için konum izni gerekli", Toast.LENGTH_LONG).show()
         }
+    }
+
+    if (konumAciklama != com.example.utils.KonumAciklama.Durum.KAPALI) {
+        val ayarlar = konumAciklama == com.example.utils.KonumAciklama.Durum.AYARLAR
+        AlertDialog(
+            onDismissRequest = { konumAciklama = com.example.utils.KonumAciklama.vazgec().first },
+            containerColor = DarkSurface,
+            title = { Text("Konum izni", color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.screenHeading()) },
+            text = {
+                Text(
+                    if (ayarlar) "${com.example.utils.KonumAciklama.METIN}\n\n${com.example.utils.KonumAciklama.KALICI_RET_METNI}"
+                    else com.example.utils.KonumAciklama.METIN,
+                    color = TextSecondary, style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("location_rationale_text")
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val (yeni, eylem) = com.example.utils.KonumAciklama.devam(konumAciklama)
+                        konumAciklama = yeni
+                        when (eylem) {
+                            com.example.utils.KonumAciklama.Eylem.SISTEM_IZNI_ISTE -> startShiftPermissionLauncher.launch(
+                                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                            )
+                            com.example.utils.KonumAciklama.Eylem.AYARLARI_AC -> com.example.utils.Gizlilik.uygulamaAyarlariniAc(context)
+                            else -> Unit
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("location_rationale_continue")
+                ) { Text(if (ayarlar) "Ayarları aç" else "Devam", color = BrandGoldLight, style = MaterialTheme.typography.labelLarge) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { konumAciklama = com.example.utils.KonumAciklama.vazgec().first },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("location_rationale_cancel")
+                ) { Text("Vazgeç", color = TextSecondary, style = MaterialTheme.typography.labelLarge) }
+            }
+        )
     }
 
     val isShiftOpen = activeShift != null
@@ -764,12 +809,7 @@ fun WaiterShiftTab(viewModel: AppViewModel) {
                                             onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
                                         )
                                     } else {
-                                        startShiftPermissionLauncher.launch(
-                                            arrayOf(
-                                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                                Manifest.permission.ACCESS_COARSE_LOCATION
-                                            )
-                                        )
+                                        konumAciklama = com.example.utils.KonumAciklama.basla(false, konumKaliciRet).first
                                     }
                                 }
                             }
@@ -926,6 +966,7 @@ fun WaiterProfileTab(
     onNavigateToSettings: () -> Unit,
     onNavigateToHistory: (() -> Unit)? = null
 ) {
+    val privacyContext = LocalContext.current
     val userAd by viewModel.userAd.collectAsStateWithLifecycle()
     val userKullaniciAdi by viewModel.userKullaniciAdi.collectAsStateWithLifecycle()
     val userRole by viewModel.userRole.collectAsStateWithLifecycle()
@@ -1151,6 +1192,16 @@ fun WaiterProfileTab(
                     subtitle = "QR Servis · v${com.aistudio.qrservis.pqwtzm.BuildConfig.VERSION_NAME}",
                     onClick = { showAboutDialog = true },
                     testTag = "profile_about_row"
+                )
+
+                HorizontalDivider(color = BorderColor, thickness = 1.dp)
+
+                ProfileMenuRow(
+                    icon = Icons.Default.Lock,
+                    title = com.example.utils.Gizlilik.POLITIKA_ETIKETI,
+                    subtitle = "Tarayıcıda açılır",
+                    onClick = { com.example.utils.Gizlilik.politikayiAc(privacyContext) },
+                    testTag = "profile_privacy_row"
                 )
 
                 HorizontalDivider(color = BorderColor, thickness = 1.dp)
