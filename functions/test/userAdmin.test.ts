@@ -336,6 +336,7 @@ test("anonimlestir: iptal/audit/duyuru ad alanları → 'Silinmiş kullanıcı';
   await d.collection("audit_logs").doc("l1").set({ branchId: "b1", actorUid: "g1", actorName: "Ayşe", details: "x" });
   await d.collection("audit_logs").doc("l2").set({ branchId: "b1", actorUid: "m1", actorName: "Müdür", details: "Ayşe (ayse@K1) — rol: garson" });
   await d.collection("audit_logs").doc("l3").set({ branchId: "b2", actorUid: "m2", actorName: "M2", details: "Ayşe eklendi" });
+  await d.collection("audit_logs").doc("l4").set({ branchId: "b1", actorUid: "m1", actorName: "Müdür", details: "Ayşegül (aysegul@K1) — rol: garson" });
   await d.collection("announcements").doc("a1").set({ branchId: "b1", senderUid: "g1", senderName: "Ayşe" });
   await d.collection("announcements").doc("a2").set({ branchId: "b1", senderUid: "m1", senderName: "Müdür", targetUserUid: "g1", targetUserName: "Ayşe" });
   await anonimlestir(d, "g1", { ad: "Ayşe", branchId: "b1" });
@@ -349,6 +350,7 @@ test("anonimlestir: iptal/audit/duyuru ad alanları → 'Silinmiş kullanıcı';
   assert.equal((await g("audit_logs", "l2")).details, `${S} (ayse@K1) — rol: garson`);
   assert.equal((await g("audit_logs", "l2")).actorName, "Müdür");
   assert.equal((await g("audit_logs", "l3")).details, "Ayşe eklendi", "başka şube");
+  assert.equal((await g("audit_logs", "l4")).details, "Ayşegül (aysegul@K1) — rol: garson", "kelime içinde geçen ad değişmez");
   assert.deepEqual([(await g("announcements", "a1")).senderName, (await g("announcements", "a1")).senderUid], [S, "g1"]);
   assert.deepEqual([(await g("announcements", "a2")).targetUserName, (await g("announcements", "a2")).senderName], [S, "Müdür"]);
   await anonimlestir(d, "g1", { ad: "Ayşe", branchId: "b1" }); // tekrar güvenli

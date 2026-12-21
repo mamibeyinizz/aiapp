@@ -317,8 +317,10 @@ export async function anonimlestir(db: Firestore, uid: string, k: { ad?: string;
     const iptal = await db.collection("calls").where("branchId", "==", k.branchId).where("iptalEdenAd", "==", ad).get();
     await yaz(iptal.docs, () => ({ iptalEdenAd: SILINMIS_KULLANICI }));
     const loglar = await db.collection("audit_logs").where("branchId", "==", k.branchId).get();
-    await yaz(loglar.docs.filter((d) => typeof d.get("details") === "string" && (d.get("details") as string).includes(ad)),
-      (d) => ({ details: (d.get("details") as string).split(ad).join(SILINMIS_KULLANICI) }));
+    // Tam kelime eşleşmesi (Unicode harf/rakam sınırı): "Ali" adı "Alican" içinde değişmez.
+    const adRe = new RegExp(`(?<![\\p{L}\\p{N}])${ad.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu");
+    await yaz(loglar.docs.filter((d) => typeof d.get("details") === "string" && new RegExp(adRe.source, "u").test(d.get("details") as string)),
+      (d) => ({ details: (d.get("details") as string).replace(adRe, SILINMIS_KULLANICI) }));
   }
   return n;
 }
