@@ -346,7 +346,9 @@ service cloud.firestore {
         (resource.data.durum == 'bekliyor' &&
           resource.data.tip == 'siparis' &&
           request.resource.data.durum == 'iptal' &&
-          changedKeys().hasOnly(['durum', 'iptalNedeni', 'iptalEdenAd', 'iptalAt']) &&
+          // iptalEdenUid isteğe bağlı (v33 ve öncesi yazmıyor); yazılırsa kişinin kendisi olmalı.
+          changedKeys().hasOnly(['durum', 'iptalNedeni', 'iptalEdenUid', 'iptalEdenAd', 'iptalAt']) &&
+          request.resource.data.get('iptalEdenUid', request.auth.uid) == request.auth.uid &&
           timeOk('iptalAt'))
       );
 

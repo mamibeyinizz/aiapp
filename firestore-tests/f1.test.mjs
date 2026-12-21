@@ -942,3 +942,16 @@ test('silmeKayitlari + silmeIsleri: yalnız admin okur; istemci (admin dahil) ya
   await assertFails(getDoc(doc(as('admin'), 'sistem', 'saklamaSupurme')));
   await assertFails(setDoc(doc(as('admin'), 'sistem', 'saklamaSupurme'), { sira: 3 }));
 });
+
+test('calls iptal: iptalEdenUid isteğe bağlı, yazılırsa yalnız kendi uid', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    for (const id of ['iu1', 'iu2']) {
+      await setDoc(doc(ctx.firestore(), 'calls', id), { branchId: 'b1', masaNo: '2', tip: 'siparis', durum: 'bekliyor' });
+    }
+  });
+  const iptal = { durum: 'iptal', iptalNedeni: 'x', iptalEdenAd: 'G', iptalAt: serverTimestamp() };
+  const ref = (id) => doc(as('g1'), 'calls', id);
+  await assertFails(updateDoc(ref('iu1'), { ...iptal, iptalEdenUid: 'm1' }));
+  await assertSucceeds(updateDoc(ref('iu1'), { ...iptal, iptalEdenUid: 'g1' }));
+  await assertSucceeds(updateDoc(ref('iu2'), iptal));
+});

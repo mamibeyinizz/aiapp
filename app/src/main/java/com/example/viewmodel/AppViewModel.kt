@@ -2944,11 +2944,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelCall(callId: String, reason: String, onSuccess: () -> Unit = {}, onError: (String) -> Unit = {}) {
+        val uid = auth.currentUser?.uid
+        if (uid == null) {
+            onError("Oturum bulunamadı.")
+            return
+        }
         val ad = _userAd.value.ifEmpty { "Personel" }
 
         val updateData = mapOf(
             "durum" to "iptal",
             "iptalNedeni" to reason,
+            "iptalEdenUid" to uid,
             "iptalEdenAd" to ad,
             "iptalAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
         )
