@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { expireAt } from "./retention";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
@@ -221,7 +222,7 @@ export async function createQrOrderCore(
       const doc: Record<string, unknown> = {
         branchId, tableId, masaAd, kaynak: "qr", olusturanUid: "", olusturanAd: QR_ORDER_NAME,
         createdAt: FieldValue.serverTimestamp(), durum: "onay_bekliyor", araToplamKurus, fisler: [],
-        kalemler, callId, wpOrderId, istekOzeti: digest,
+        kalemler, callId, wpOrderId, istekOzeti: digest, expireAt: expireAt("orders", nowMs),
       };
       if (musteriNotu) doc.musteriNotu = musteriNotu;
       if (fiyatFarkUyari) {
@@ -245,7 +246,7 @@ export async function createQrOrderCore(
             if (typeof k.fiyatKurus === "number") it.birimFiyat = k.fiyatKurus / 100;
             return it;
           }),
-          createdAt: FieldValue.serverTimestamp(), kaynak: QR_CALL_SOURCE,
+          createdAt: FieldValue.serverTimestamp(), kaynak: QR_CALL_SOURCE, expireAt: expireAt("calls", nowMs),
         });
       }
       return {

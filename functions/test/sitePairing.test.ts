@@ -78,10 +78,12 @@ test("createPairingCode: yalnız admin; kod sha256 kimlikli belgede, düz metin 
   assert.equal(d.used, false);
   assert.equal(d.createdBy, "admin");
   assert.equal(d.expiresAt.toMillis(), NOW + PAIRING_TTL_MS);
+  assert.equal(d.expireAt.toMillis(), NOW + PAIRING_TTL_MS + 24 * 60 * 60 * 1000, "KVKK TTL: süre dolumu + 1 gün");
   assert.ok(!JSON.stringify(d).includes(r.kod), "kod düz metin saklanmaz");
   const ev = await events();
   assert.equal(ev.length, 1);
   assert.equal(ev[0].olay, "kod-olusturuldu");
+  assert.ok(ev[0].expireAt.toMillis() > Date.now() + 729 * 24 * 60 * 60 * 1000, "KVKK TTL: siteAnahtarOlaylari 2 yıl");
   assert.ok(!JSON.stringify(ev).includes(r.kod));
   await rejects(code("b1", "m1"), "permission-denied");
   await rejects(code("b1", "pasifAdmin"), "permission-denied");
@@ -125,6 +127,7 @@ test("pairSite: başarı → anahtarlar epoch'la türetilir, uçlar; kod tek kul
   const p = (await db().collection(PAIRINGS).doc(pairingHash(kod)).get()).data()!;
   assert.equal(p.used, true);
   assert.ok(p.usedAt instanceof Timestamp);
+  assert.equal(p.expireAt.toMillis(), NOW + 24 * 60 * 60 * 1000, "KVKK TTL: kullanım + 1 gün");
   assert.equal(p.siteUrl, "https://lokanta.example");
   const second = await pair(kod);
   assert.equal(second.status, 401);
@@ -211,7 +214,8 @@ test("rotateSiteKey 24 sa: epoch 1, eski dönem 24 sa geçerli; anahtar DÖNMEZ;
   assert.equal((await qrAuth("b1", deriveSiteKey(QR, QR_KEY_PREFIX, "b1", 0), later)).ok, false, "24 sa sonra eski red");
   const ev = await events();
   assert.equal(ev.length, 1);
-  assert.deepEqual({ ...ev[0], zaman: null }, { branchId: "b1", olay: "anahtar-yenilendi-24s", epoch: 1, yapanUid: "admin", zaman: null });
+  assert.ok(ev[0].expireAt instanceof Timestamp, "KVKK TTL");
+  assert.deepEqual({ ...ev[0], zaman: null, expireAt: null }, { branchId: "b1", olay: "anahtar-yenilendi-24s", epoch: 1, yapanUid: "admin", zaman: null, expireAt: null });
 });
 
 test("rotateSiteKey hemen: eski dönem anında geçersiz; art arda → epoch 2; yetki/doğrulama", async () => {

@@ -280,3 +280,23 @@ Eklenti 401'de kullanıcıya "Kod geçersiz veya süresi dolmuş; uygulamadan ye
   olarak kapalıdır. Taslakta (`firestore.rules.f1-taslak`) açıkça kapatıldı; `siteAnahtarOlaylari` yalnız admin okur.
   Korunan şube alanları (`keyEpoch`, `keyEpochOncekiBitis`, `siteUrl`, `sonEslesme`, `sonAnahtarYenileme`) **canlı kurallarda
   admin tarafından hâlâ yazılabilir**; taslak canlıya alınana kadar bu bir açıktır.
+
+## Veri saklama (KVKK): TTL alanları (deploy edilmedi)
+
+Süreler `src/retention.ts` içindeki `POLITIKALAR` tablosundan gelir. Firestore TTL politikası açılması gereken alanlar (konsol veya gcloud; **bu dalda uygulanmadı**):
+
+| Koleksiyon | Alan | Süre |
+|---|---|---|
+| calls | expireAt | 90 gün |
+| orders | expireAt | 365 gün |
+| tickets | expireAt | 365 gün |
+| kullaniciOlaylari | expireAt | 730 gün |
+| siteAnahtarOlaylari | expireAt | 730 gün |
+| pairings | expireAt | süre sonu/kullanım + 1 gün |
+| call_dedup | expireAt | 1 gün |
+| rate_limits | expireAt | 1 gün |
+| silmeKayitlari | expireAt | 1825 gün |
+
+Örnek (yalnız belge): `gcloud firestore fields ttls update expireAt --collection-group=calls --enable-ttl`
+
+TTL dışı (istemci yazar veya eski belgeler): `shifts` (730 gün, `baslangic`, alt `molalar`/`breaks`) ve `table_closes` (365 gün, `kapandiAt`) `cleanupOrders` içinde `saklamaSupur` ile silinir. Tarama sayfalıdır (400), 240 sn bütçeyle çalışır ve `sistem/saklamaSupurme.sira` ile kaldığı yerden sürer.

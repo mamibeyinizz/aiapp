@@ -620,9 +620,10 @@ fun ConfirmDeleteBranchDialog(
                         style = MaterialTheme.typography.bodySmall)
                 }
                 Text(
-                    text = "Bu işlem geri alınamaz.",
+                    text = "Bu işlem geri alınamaz. ${com.example.utils.IsletmeSilme.ESKI_UYARI}",
                     color = TextSecondary,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("delete_branch_legacy_warning")
                 )
             }
         },

@@ -600,6 +600,22 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // KVKK: işletme verisi silme. Yalnız sunucu (deleteBranchData) yazar; yalnız admin okur.
+    // silmeKayitlari: {branchId, isletmeKodu, koleksiyonBasinaSayilar, yapanUid, baslangic, bitis, expireAt} — kişisel veri yok.
+    match /silmeKayitlari/{kayitId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    // silmeIsleri/{branchId}: ilerleme {adim, sayilar, hata?, guncellenme}; Android ilerleme ekranı dinler.
+    match /silmeIsleri/{branchId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    // Saklama süpürücüsünün durum belgesi (sistem/saklamaSupurme): yalnız sunucu.
+    match /sistem/{docId} {
+      allow read, write: if false;
+    }
+
     match /audit_logs/{logId} {
       allow read: if isAdmin() ||
         (isManager() && resource.data.branchId == myBranch());

@@ -130,9 +130,13 @@ test("kalemler istasyona ayrılır; boş istasyona fiş yazılmaz; sipariş alan
   assert.equal(o.kaynak, "garson"); assert.equal(o.durum, "acik"); assert.equal(o.olusturanUid, "g1");
   assert.equal(o.olusturanAd, "Garson 1"); assert.equal(o.araToplamKurus, r.araToplamKurus);
   assert.ok(o.createdAt instanceof Timestamp);
+  // KVKK TTL: orders + tickets 365 gün
+  const gun = (t: Timestamp) => Math.round((t.toMillis() - Date.now()) / (24 * 60 * 60 * 1000));
+  assert.equal(gun(o.expireAt), 365);
   const mutfak = (await db().collection("tickets").doc(`${r.orderId}_mutfak`).get()).data()!;
   assert.equal(mutfak.istasyon, "mutfak"); assert.equal(mutfak.durum, "yeni"); assert.equal(mutfak.masaAd, "5");
   assert.equal(mutfak.olusturanUid, "g1"); assert.equal(mutfak.kalemler.length, 2);
+  assert.equal(gun(mutfak.expireAt), 365);
   assert.deepEqual(mutfak.kalemler[0], { itemId: "kofte", ad: "Köfte", adet: 2, fiyatKurus: 32000, not: "az pişmiş" });
   const bar = (await db().collection("tickets").doc(`${r.orderId}_bar`).get()).data()!;
   assert.deepEqual(bar.kalemler, [{ itemId: "cay", ad: "Çay", adet: 3, fiyatKurus: 3000 }]);

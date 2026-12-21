@@ -294,11 +294,13 @@ test("C1b callId'siz başarı: calls + orders tek transaction; çağrı alanlar�
   assert.equal(o.callId, callId);
   assert.equal(o.kalemler[0].fiyatKurus, 25000, "sipariş fiyatı eskisi gibi WP'nin imzalı fiyatı");
   const c = (await callDoc(callId))!;
-  assert.deepEqual(Object.keys(c).sort(), [...WP_CALL_KEYS, "kaynak"].sort());
+  assert.deepEqual(Object.keys(c).sort(), [...WP_CALL_KEYS, "kaynak", "expireAt"].sort());
   assert.ok(c.createdAt instanceof Timestamp);
-  assert.deepEqual({ ...c, createdAt: null }, {
+  assert.equal(c.expireAt.toMillis(), NOW + 90 * 24 * 60 * 60 * 1000, "KVKK TTL: calls 90 gün");
+  assert.equal(o.expireAt.toMillis(), NOW + 365 * 24 * 60 * 60 * 1000, "KVKK TTL: orders 365 gün");
+  assert.deepEqual({ ...c, createdAt: null, expireAt: null }, {
     branchId: "b1", masaNo: "5", tip: "siparis", durum: "bekliyor", onaylayanUid: "", onaylayanAd: "", notDili: "en", kaynak: "site",
-    createdAt: null,
+    createdAt: null, expireAt: null,
     items: [
       { urunAdi: "Köfte", adet: 2, notOrijinal: "no onion", notTr: "soğansız", ceviri_hata: false, birimFiyat: 250 },
       { urunAdi: "Çay", adet: 1, notOrijinal: "", notTr: "", ceviri_hata: false, birimFiyat: 30 },

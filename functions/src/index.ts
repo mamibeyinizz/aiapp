@@ -7,6 +7,11 @@ import { getMessaging } from "firebase-admin/messaging";
 import { onTicketCreatedCore, onTicketUpdatedCore, type PushMessenger } from "./ticketPush";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as logger from "firebase-functions/logger";
+import { saklamaSupur } from "./retention";
+import {
+  branchDeletionSummaryCore, deleteBranchDataCore, devamEdenSilmeler, exportBranchDataCore, exportStaffDataCore,
+  type DeleteBranchInput, type ExportBranchInput, type ExportStaffInput,
+} from "./branchData";
 import { tableBillCore, closeTableCore, cleanupOrdersCore, type TableBillInput, type CloseTableInput } from "./bill";
 import { defineSecret } from "firebase-functions/params";
 import { createStaffUserCore, type CreateStaffUserInput } from "./staffUser";
@@ -190,10 +195,33 @@ export const closeTable = onCall(OPTS, (request) =>
 );
 
 /** cleanupOrders (zamanlanmış, saatte bir, F7): 12 sa onay_bekliyor → zaman_asimi; 24 sa açık → acikKaldi. */
-export const cleanupOrders = onSchedule({ schedule: "every 60 minutes", region: "europe-west1", maxInstances: 1, timeoutSeconds: 120 }, async () => {
+export const cleanupOrders = onSchedule({ schedule: "every 60 minutes", region: "europe-west1", maxInstances: 1, timeoutSeconds: 300 }, async () => {
   const r = await cleanupOrdersCore(getFirestore(), Date.now());
   if (r.zamanAsimi || r.acikKaldi) logger.info("cleanupOrders", r);
+  // KVKK: saklama süresi dolanları sil (retention.ts). Süre bütçeli; bitmezse sonraki saat kaldığı yerden sürer.
+  const s = await saklamaSupur(getFirestore(), Date.now(), 240_000);
+  if (Object.keys(s.silinen).length || !s.bitti) logger.info("saklamaSupur", s);
 });
+
+// ───────── KVKK: işletme verisi silme / dışa aktarma ─────────
+const deps = () => ({ auth: getAuth(), db: getFirestore() });
+export const branchDeletionSummary = onCall(OPTS, (request) =>
+  branchDeletionSummaryCore(deps(), request.auth?.uid, request.data as { branchId?: unknown } | undefined),
+);
+export const deleteBranchData = onCall({ ...OPTS, maxInstances: 2, timeoutSeconds: 120 }, (request) =>
+  deleteBranchDataCore(deps(), request.auth?.uid, request.data as DeleteBranchInput | undefined, { butceMs: 100_000 }),
+);
+/** Uzun silmeleri kaldığı adımdan sürdürür (deleteBranchData bütçesi dolduğunda). */
+export const continueBranchDeletions = onSchedule({ schedule: "every 5 minutes", region: "europe-west1", maxInstances: 1, timeoutSeconds: 300 }, async () => {
+  const r = await devamEdenSilmeler(deps(), { butceMs: 240_000 });
+  if (Object.keys(r).length) logger.info("continueBranchDeletions", r);
+});
+export const exportBranchData = onCall(OPTS, (request) =>
+  exportBranchDataCore(deps(), request.auth?.uid, request.data as ExportBranchInput | undefined),
+);
+export const exportStaffData = onCall(OPTS, (request) =>
+  exportStaffDataCore(deps(), request.auth?.uid, request.data as ExportStaffInput | undefined),
+);
 
 /** F8: yeni fiş → istasyon rolüne FCM data mesajı. Hata fiş akışını bozmaz (yakalanır, loglanır). */
 const messenger = (): PushMessenger => getMessaging() as unknown as PushMessenger;

@@ -157,7 +157,10 @@ test("yazılan belge: Android Call modeliyle aynı alan adları/tipleri; created
   const r = await create(callBody({ tip: "hesap", odemeYontemi: "nakit", masaNo: "masa-2" }));
   const snap = await db().collection("calls").doc(String(r.body.id)).get();
   const d = snap.data()!;
-  assert.deepEqual(Object.keys(d).sort(), ["branchId", "createdAt", "durum", "istemciKimligi", "kaynak", "masaNo", "odemeYontemi", "tip"]);
+  assert.deepEqual(Object.keys(d).sort(), ["branchId", "createdAt", "durum", "expireAt", "istemciKimligi", "kaynak", "masaNo", "odemeYontemi", "tip"]);
+  assert.equal(d.expireAt.toMillis(), NOW + 90 * 24 * 60 * 60 * 1000, "KVKK TTL: calls 90 gün");
+  const kilit = (await db().collection("call_dedup").get()).docs.map((x) => x.data());
+  assert.ok(kilit.length > 0 && kilit.every((k) => k.expireAt.toMillis() === NOW + 24 * 60 * 60 * 1000), "KVKK TTL: call_dedup 1 gün");
   assert.equal(d.branchId, "b1");
   assert.equal(d.masaNo, "masa-2");
   assert.equal(d.tip, "hesap");
