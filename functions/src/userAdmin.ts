@@ -282,6 +282,7 @@ export const SILINMIS_KULLANICI = "Silinmiş kullanıcı";
 export const ANONIM_UID_ALANLARI: [string, string, string][] = [
   ["shifts", "garsonUid", "garsonAd"],
   ["calls", "onaylayanUid", "onaylayanAd"],
+  ["calls", "iptalEdenUid", "iptalEdenAd"],
   ["tickets", "iptalEdenUid", "iptalEdenAd"],
   ["kullaniciOlaylari", "hedefUid", "hedefAd"],
   ["audit_logs", "actorUid", "actorName"],
@@ -293,8 +294,7 @@ export const ANONIM_UID_ALANLARI: [string, string, string][] = [
  * KVKK: silinen kullanıcının adını geçmiş kayıtlarda anonimleştirir (uid'ler kalır). Yalnız yeni silmelerde çağrılır;
  * geriye dönük toplu işlem yok. Tekrar çalıştırmak güvenli.
  * - ANONIM_UID_ALANLARI: uid ile eşleşir.
- * - calls.iptalEdenAd: çağrı iptalinde uid yazılmıyor (canlı kural izin vermiyor) → aynı şubede ad birebir eşleşir
- *   (şube içinde ad tekildir).
+ * - calls.iptalEdenAd: v33 ve öncesi iptalde uid yazmıyordu → uid'siz eski kayıtlarda aynı şubede ad birebir eşleşir.
  * - audit_logs.details: hedef ad serbest metinde → aynı şubede ad geçen kayıtlarda metin değiştirilir.
  */
 export async function anonimlestir(db: Firestore, uid: string, k: { ad?: string; branchId?: string } = {}): Promise<number> {
@@ -315,7 +315,7 @@ export async function anonimlestir(db: Firestore, uid: string, k: { ad?: string;
   const ad = k.ad?.trim();
   if (ad && k.branchId) {
     const iptal = await db.collection("calls").where("branchId", "==", k.branchId).where("iptalEdenAd", "==", ad).get();
-    await yaz(iptal.docs, () => ({ iptalEdenAd: SILINMIS_KULLANICI }));
+    await yaz(iptal.docs.filter((d) => !d.get("iptalEdenUid")), () => ({ iptalEdenAd: SILINMIS_KULLANICI }));
     const loglar = await db.collection("audit_logs").where("branchId", "==", k.branchId).get();
     // Tam kelime eşleşmesi (Unicode harf/rakam sınırı): "Ali" adı "Alican" içinde değişmez.
     const adRe = new RegExp(`(?<![\\p{L}\\p{N}])${ad.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu");
