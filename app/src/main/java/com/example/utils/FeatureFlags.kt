@@ -48,4 +48,13 @@ object FeatureFlags {
      * [ISLETME_KODU_ENABLED] de açık olmalı. `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
      */
     val ONBOARDING_WIZARD_ENABLED: Boolean = false
+
+    /**
+     * Admin turu: kullanıcı yönetimi v2 — rol değiştir, şube taşı, tam silme, oturumları kapat, son giriş, kullanıcı
+     * olayları (functions: changeStaffRole/moveStaffBranch/deleteStaffUser/revokeStaffSessions/staffLastSignIn).
+     * Kapalıyken eski akışlar AYNEN. Arama ve toplu pasife alma bu bayraktan bağımsızdır.
+     * Neden kapalı: fonksiyonlar deploy edilmedi; kullaniciOlaylari kuralları yalnız firestore.rules.f1-taslak'ta.
+     * `const` değil: derleyici/lint "her zaman false" uyarısı üretmesin.
+     */
+    val USER_ADMIN_V2_ENABLED: Boolean = false
 }

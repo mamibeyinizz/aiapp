@@ -89,6 +89,14 @@ fun BranchDetailScreen(
     var selectedUserForEdit by remember { mutableStateOf<User?>(null) }
     var selectedUserForPassword by remember { mutableStateOf<User?>(null) }
     var userToDelete by remember { mutableStateOf<User?>(null) }
+    // Admin turu: arama (8) ve toplu pasif (9) bayraksız; yönet/tam silme (1–7) USER_ADMIN_V2_ENABLED.
+    var userSearch by remember { mutableStateOf("") }
+    var bulkMode by remember { mutableStateOf(false) }
+    var bulkSelection by remember { mutableStateOf(com.example.utils.TopluSecim()) }
+    var userToManage by remember { mutableStateOf<User?>(null) }
+    var userToFullDelete by remember { mutableStateOf<User?>(null) }
+    var createdPassword by remember { mutableStateOf(com.example.utils.TekSeferlikSifre()) }
+    var createdAccount by remember { mutableStateOf("") }
     // Geri alınması zor işlemler (pasife alma, duyuru silme) için ortak onay.
     var pendingConfirm by remember { mutableStateOf<PendingConfirm?>(null) }
     val setUserActive: (User, Boolean) -> Unit = { u, newStatus ->
@@ -155,7 +163,11 @@ fun BranchDetailScreen(
     // Filtre çipleri: sayısı 0 olan rol çipi gizlenir; seçili çip gizlenirse "Tümü"ne düşer.
     val filterChips = remember(branchUsers) { com.example.utils.UserFilters.chips(branchUsers) }
     val activeFilter = com.example.utils.UserFilters.effectiveFilter(userFilter, filterChips)
-    val filteredUsers = remember(branchUsers, activeFilter) { com.example.utils.UserFilters.apply(branchUsers, activeFilter) }
+    val chipUsers = remember(branchUsers, activeFilter) { com.example.utils.UserFilters.apply(branchUsers, activeFilter) }
+    val filteredUsers = remember(chipUsers, userSearch) { com.example.utils.KullaniciArama.suz(chipUsers, userSearch) }
+    val activeShifts by viewModel.branchActiveShifts.collectAsStateWithLifecycle()
+    val lastSignIns by viewModel.lastSignIns.collectAsStateWithLifecycle()
+    val myUid = remember { viewModel.myUid }
 
     Scaffold(
         modifier = modifier.background(DarkBg),
@@ -249,11 +261,49 @@ fun BranchDetailScreen(
                     when (branchSection) {
                         0 -> {
                             // --- TAB 0: KULLANICILAR ---
+                            // "şu an vardiyada" rozeti: Personel sekmesiyle aynı dinleyici; sekme değişince kapanır (önce eski dispose).
+                            DisposableEffect(branchId) {
+                                viewModel.startBranchActiveShiftsListener(branchId)
+                                onDispose { viewModel.stopBranchActiveShiftsListener() }
+                            }
+                            val userUids = remember(branchUsers) { branchUsers.map { it.uid } }
+                            LaunchedEffect(userUids) {
+                                if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) viewModel.loadLastSignIns(userUids)
+                            }
+                            val nowMs = remember(lastSignIns) { System.currentTimeMillis() }
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(vertical = 12.dp)
                             ) {
+                                KullaniciAramaAlani(
+                                    sorgu = userSearch,
+                                    onChange = { userSearch = it },
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                                Box(Modifier.padding(horizontal = 8.dp)) {
+                                    TopluSecimCubugu(
+                                        secimModu = bulkMode,
+                                        adet = bulkSelection.adet,
+                                        onSecimModu = { bulkMode = it; bulkSelection = bulkSelection.temizle() },
+                                        onTumu = { bulkSelection = bulkSelection.tumunu(filteredUsers, myUid) },
+                                        onPasif = {
+                                            val targets = bulkSelection.hedefler(branchUsers)
+                                            pendingConfirm = PendingConfirm(
+                                                "Toplu pasife al", com.example.utils.TopluSecim.onayMetni(targets.size), "Pasife al", "bulk_deactivate"
+                                            ) {
+                                                viewModel.bulkDeactivate(
+                                                    users = targets,
+                                                    onSuccess = { n ->
+                                                        bulkMode = false; bulkSelection = bulkSelection.temizle()
+                                                        Toast.makeText(context, "$n kullanıcı pasife alındı.", Toast.LENGTH_SHORT).show()
+                                                    },
+                                                    onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                                                )
+                                            }
+                                        }
+                                    )
+                                }
                                 // Filtre çipleri: LazyRow + contentPadding → kenardan kenara kayar, ilk/son çip kesilmez.
                                 LazyRow(
                                     modifier = Modifier.fillMaxWidth().testTag("user_filter_row"),
@@ -304,6 +354,7 @@ fun BranchDetailScreen(
                                             Spacer(modifier = Modifier.height(8.dp))
                                             Text(
                                                 if (branchUsers.isEmpty()) "Bu şubede henüz kullanıcı yok. Eklemek için + düğmesine dokunun."
+                                                else if (userSearch.isNotBlank()) "\"$userSearch\" ile eşleşen kullanıcı yok."
                                                 else "Bu filtreye uygun kullanıcı bulunamadı.",
                                                 color = TextSecondary, style = MaterialTheme.typography.bodyMedium
                                             )
@@ -331,8 +382,20 @@ fun BranchDetailScreen(
                                                         .fillMaxWidth()
                                                         .padding(14.dp)
                                                 ) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    if (bulkMode) {
+                                                        val selectable = bulkSelection.secilebilir(u, myUid)
+                                                        Checkbox(
+                                                            checked = u.uid in bulkSelection.secili,
+                                                            onCheckedChange = { bulkSelection = bulkSelection.degistir(u, myUid) },
+                                                            enabled = selectable,
+                                                            modifier = Modifier
+                                                                .semantics { contentDescription = "${u.ad.ifEmpty { u.kullaniciAdi }} seç" }
+                                                                .testTag("user_bulk_check_${u.uid}")
+                                                        )
+                                                    }
                                                     // Kullanıcı bilgisi TEK odak (ad, rol, kullanıcı adı); anahtar ve düğmeler ayrı odak.
-                                                    Column(modifier = Modifier.semantics(mergeDescendants = true) {}.testTag("user_info_${u.uid}")) {
+                                                    Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}.testTag("user_info_${u.uid}")) {
                                                     // Top Row: Ad Soyad, Rol Rozeti (durum yalnızca alttaki anahtar + etiketinde)
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
@@ -375,7 +438,15 @@ fun BranchDetailScreen(
                                                             style = MaterialTheme.typography.bodyMedium
                                                         )
                                                     }
+                                                    KullaniciDurumSatiri(
+                                                        vardiyada = activeShifts.containsKey(u.uid),
+                                                        sonGirisMs = lastSignIns[u.uid],
+                                                        sonGirisYuklendi = com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED && u.uid in lastSignIns,
+                                                        nowMs = nowMs,
+                                                        tag = "user_status_${u.uid}"
+                                                    )
 
+                                                    }
                                                     }
                                                     Spacer(modifier = Modifier.height(10.dp))
                                                     HorizontalDivider(color = BorderColor.copy(alpha = 0.25f), thickness = 0.5.dp)
@@ -410,6 +481,12 @@ fun BranchDetailScreen(
                                                                 }
                                                             }
 
+                                                            if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) {
+                                                                IconButton(onClick = { userToManage = u }, modifier = Modifier.testTag("user_manage_btn_${u.uid}")) {
+                                                                    Icon(Icons.Default.ManageAccounts, contentDescription = "${u.ad.ifEmpty { u.kullaniciAdi }} hesabını yönet", tint = BrandGoldLight)
+                                                                }
+                                                            }
+
                                                             // Edit User
                                                             IconButton(
                                                                 onClick = {
@@ -423,7 +500,7 @@ fun BranchDetailScreen(
                                                             // Delete User
                                                             IconButton(
                                                                 onClick = {
-                                                                    userToDelete = u
+                                                                    if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) userToFullDelete = u else userToDelete = u
                                                                 },
                                                                 modifier = Modifier.testTag("delete_user_button_${u.uid}")
                                                             ) {
@@ -1210,6 +1287,26 @@ fun BranchDetailScreen(
         )
     }
 
+    userToManage?.let { u ->
+        KullaniciYonetDialog(
+            user = u,
+            viewModel = viewModel,
+            isAdmin = currentUserRole == Roles.ADMIN,
+            vardiyada = activeShifts.containsKey(u.uid),
+            onSifre = if (com.example.utils.FeatureFlags.PASSWORD_UPDATE_ENABLED) ({ userToManage = null; selectedUserForPassword = u }) else null,
+            onSil = { userToManage = null; userToFullDelete = u },
+            onDismiss = { userToManage = null }
+        )
+    }
+
+    userToFullDelete?.let { u ->
+        TamSilmeDialog(user = u, viewModel = viewModel, onDismiss = { userToFullDelete = null })
+    }
+
+    if (createdPassword.birKezGoster) {
+        SifreBirKezDialog(hesap = createdAccount, sifre = createdPassword.sifre, onKapat = { createdPassword = createdPassword.tuket(); createdAccount = "" })
+    }
+
     // Confirm Delete User Dialog
     userToDelete?.let { u ->
         ConfirmDeleteUserDialog(
@@ -1319,6 +1416,12 @@ fun BranchDetailScreen(
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("dialog_user_password_input")
                     )
+                    if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) {
+                        SifreUretDugmesi(
+                            onUret = { userSifre = com.example.utils.TekSeferlikSifre().uret().sifre; userSifreVisible = true },
+                            tag = "dialog_user_generate_password"
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -1344,6 +1447,11 @@ fun BranchDetailScreen(
                                     userSaving = false
                                     showAddUserDialog = false
                                     Toast.makeText(context, "Kullanıcı başarıyla oluşturuldu.", Toast.LENGTH_SHORT).show()
+                                    if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) {
+                                        createdAccount = com.example.utils.IsletmeKodu.kartEtiketi(username, branch?.isletmeKodu)
+                                        createdPassword = com.example.utils.TekSeferlikSifre(sifre = password, tekrar = password).kaydet()
+                                        userSifre = ""
+                                    }
                                 },
                                 onError = {
                                     userSaving = false

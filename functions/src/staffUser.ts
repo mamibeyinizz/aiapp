@@ -151,6 +151,35 @@ export async function consumeRateLimit(
 }
 
 /**
+ * Faz D: şubenin işletme kodu (istemci göndermez). Kodlu şubede kod geçerli ve isletmeKodlari/{kod}.branchId
+ * bu şube olmalı; değilse failed-precondition (yanlış biçimde hesap/e-posta oluşmaz). Kodsuz şube → "".
+ */
+export async function subeKodu(db: Firestore, branchId: string, raw: unknown): Promise<string> {
+  const kod = kodNormalize(raw);
+  if (!kod) return "";
+  const kodSnap = kodGecerli(kod) ? await db.collection("isletmeKodlari").doc(kod).get() : null;
+  if (!kodSnap?.exists || kodSnap.get("branchId") !== branchId) {
+    throw new HttpsError("failed-precondition", "Şubenin işletme kodu kaydı tutarsız. Yöneticinize başvurun.");
+  }
+  return kod;
+}
+
+/**
+ * Ad çakışması (pasif hesaplar dahil; Auth e-postası ayrıca denetlenir). Kodlu: aynı kod + aynı şubedeki eski
+ * biçimli aynı ad. Kodsuz: eski (global) ad alanı. [haricUid]: taşınan kullanıcının kendisi sayılmaz.
+ */
+export async function adCakisiyor(
+  db: Firestore, kullaniciAdi: string, kod: string, branchId: string, haricUid = "",
+): Promise<boolean> {
+  const sameName = await db.collection("users").where("kullaniciAdi", "==", kullaniciAdi).get();
+  return sameName.docs.some((d) => {
+    if (d.id === haricUid) return false;
+    const k = kodNormalize(d.get("isletmeKodu"));
+    return kod ? k === kod || (!k && d.get("branchId") === branchId) : !k;
+  });
+}
+
+/**
  * Çekirdek akış (callable sarmalayıcıdan bağımsız; emülatörde test edilir).
  * Sıra: kimlik → yetki → doğrulama → şube → oran sınırı → ad çakışması → Auth → (users + audit_logs) tek batch.
  * Batch başarısız olursa Auth kullanıcısı silinir.
@@ -205,26 +234,13 @@ export async function createStaffUserCore(
   const branchSnap = await db.collection("branches").doc(branchId).get();
   if (!branchSnap.exists) throw new HttpsError("not-found", "Şube bulunamadı.");
 
-  // Faz D: işletme kodu şubeden okunur (istemci göndermez). Kodlu şubede kod geçerli ve
-  // isletmeKodlari/{kod}.branchId bu şube olmalı; değilse hesap AÇILMAZ (yanlış biçim yok).
-  const isletmeKodu = kodNormalize(branchSnap.get("isletmeKodu"));
-  if (isletmeKodu) {
-    const kodSnap = kodGecerli(isletmeKodu) ? await db.collection("isletmeKodlari").doc(isletmeKodu).get() : null;
-    if (!kodSnap?.exists || kodSnap.get("branchId") !== branchId) {
-      throw new HttpsError("failed-precondition", "Şubenin işletme kodu kaydı tutarsız. Yöneticinize başvurun.");
-    }
-  }
+  const isletmeKodu = await subeKodu(db, branchId, branchSnap.get("isletmeKodu"));
 
   await consumeRateLimit(db, callerUid, nowMs);
 
-  // Ad çakışması (pasif hesaplar dahil; Auth e-postası da ayrıca denetlenir).
-  // Kodlu: aynı kod + aynı şubedeki eski biçimli aynı ad. Kodsuz: eski (global) ad alanı.
-  const sameName = await db.collection("users").where("kullaniciAdi", "==", kullaniciAdi).get();
-  const clash = sameName.docs.some((d) => {
-    const k = kodNormalize(d.get("isletmeKodu"));
-    return isletmeKodu ? k === isletmeKodu || (!k && d.get("branchId") === branchId) : !k;
-  });
-  if (clash) throw new HttpsError("already-exists", "Bu kullanıcı adı zaten kullanılıyor.");
+  if (await adCakisiyor(db, kullaniciAdi, isletmeKodu, branchId)) {
+    throw new HttpsError("already-exists", "Bu kullanıcı adı zaten kullanılıyor.");
+  }
 
   const email = eposta(kullaniciAdi, isletmeKodu);
   let uid: string;

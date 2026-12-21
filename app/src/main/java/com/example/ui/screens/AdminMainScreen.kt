@@ -815,6 +815,16 @@ fun UserPasswordDialog(
     var isSubmitting by remember { mutableStateOf(false) }
     var showConfirmModal by remember { mutableStateOf(false) }
     var showResetConfirmModal by remember { mutableStateOf(false) }
+    // Admin turu (USER_ADMIN_V2_ENABLED): başarıda şifre yalnız bu pencerede bir kez gösterilir, kapanınca tüketilir.
+    var birKez by remember { mutableStateOf(com.example.utils.TekSeferlikSifre()) }
+    if (birKez.birKezGoster) {
+        SifreBirKezDialog(
+            hesap = com.example.utils.IsletmeKodu.kartEtiketi(user.kullaniciAdi, user.isletmeKodu),
+            sifre = birKez.sifre,
+            onKapat = { birKez = birKez.tuket(); onDismiss() }
+        )
+        return
+    }
 
     val isMinLength = newPassword.length >= 6
     val isMatch = newPassword.isNotEmpty() && newPassword == confirmPassword
@@ -851,7 +861,12 @@ fun UserPasswordDialog(
                             onSuccess = {
                                 isSubmitting = false
                                 Toast.makeText(context, "Şifre başarıyla güncellendi.", Toast.LENGTH_SHORT).show()
-                                onDismiss()
+                                if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) {
+                                    birKez = com.example.utils.TekSeferlikSifre(sifre = newPassword, tekrar = newPassword).kaydet()
+                                    newPassword = ""; confirmPassword = ""
+                                } else {
+                                    onDismiss()
+                                }
                             },
                             onError = { err ->
                                 isSubmitting = false
@@ -1034,6 +1049,17 @@ fun UserPasswordDialog(
                     ),
                     modifier = Modifier.fillMaxWidth().testTag("confirm_password_input")
                 )
+
+                if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) {
+                    SifreUretDugmesi(
+                        onUret = {
+                            val s = com.example.utils.TekSeferlikSifre().uret()
+                            newPassword = s.sifre; confirmPassword = s.tekrar
+                            isNewPasswordVisible = true; isConfirmPasswordVisible = true
+                        },
+                        tag = "generate_password_btn"
+                    )
+                }
 
                 // Real-time validation hints
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

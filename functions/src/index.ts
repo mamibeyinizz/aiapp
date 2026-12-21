@@ -10,6 +10,10 @@ import * as logger from "firebase-functions/logger";
 import { tableBillCore, closeTableCore, cleanupOrdersCore, type TableBillInput, type CloseTableInput } from "./bill";
 import { defineSecret } from "firebase-functions/params";
 import { createStaffUserCore, type CreateStaffUserInput } from "./staffUser";
+import {
+  changeStaffRoleCore, moveStaffBranchCore, deleteStaffUserCore, revokeStaffSessionsCore, staffLastSignInCore,
+  type ChangeRoleInput, type MoveBranchInput, type DeleteUserInput, type RevokeInput, type LastSignInInput,
+} from "./userAdmin";
 import { createOrderCore, type CreateOrderInput } from "./order";
 import { syncMenuCore, setItemSoldOutCore, menuStatusCore, SIGNATURE_HEADER, MENU_IP_LIMITER, MENU_STATUS_LIMITER, type SetItemSoldOutInput } from "./menu";
 import {
@@ -53,6 +57,23 @@ export const updateStaffPassword = onCall(
 );
 
 const OPTS = { region: "europe-west1", maxInstances: 5, memory: "256MiB", timeoutSeconds: 30 } as const;
+
+// Admin turu — kullanıcı yönetimi (yetki tablosu: userAdmin.ts başı).
+export const changeStaffRole = onCall(OPTS, (request) =>
+  changeStaffRoleCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as ChangeRoleInput | undefined),
+);
+export const moveStaffBranch = onCall(OPTS, (request) =>
+  moveStaffBranchCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as MoveBranchInput | undefined),
+);
+export const deleteStaffUser = onCall(OPTS, (request) =>
+  deleteStaffUserCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as DeleteUserInput | undefined),
+);
+export const revokeStaffSessions = onCall(OPTS, (request) =>
+  revokeStaffSessionsCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as RevokeInput | undefined),
+);
+export const staffLastSignIn = onCall(OPTS, (request) =>
+  staffLastSignInCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as LastSignInInput | undefined),
+);
 
 /** createOrder (callable): garson/müdür kendi şubesi, admin her şube. Fiyat/ad/istasyon menüden. */
 export const createOrder = onCall(OPTS, (request) =>

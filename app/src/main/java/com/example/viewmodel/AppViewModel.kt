@@ -230,8 +230,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val handledSeenAt: StateFlow<Map<String, Long>> = _handledSeenAt
     private var callsListenerRegistration: ListenerRegistration? = null
 
+    // Admin turu (kullanıcı yönetimi): ilk init'ten ÖNCE tanımlı olmalı (checkCurrentUser → startSessionWatch).
+    private val _lastSignIns = MutableStateFlow<Map<String, Long?>>(emptyMap())
+    /** uid → Auth son giriş (ms; null = hiç). Yüklenmemiş uid haritada yok. */
+    val lastSignIns: StateFlow<Map<String, Long?>> = _lastSignIns
+    /** Oturumdaki kullanıcının uid'i (toplu seçimde kendini hariç tutmak için). */
+    val myUid: String get() = auth.currentUser?.uid.orEmpty()
+    private var ownUserListener: ListenerRegistration? = null
+    /** SDK token yenilemede hesabı düşürürse (iptal/silme) uygulama da çıkışa geçer. */
+    private val authDropListener = FirebaseAuth.AuthStateListener { a ->
+        if (a.currentUser == null && _userRole.value.isNotEmpty()) forceSessionEnd()
+    }
+
     init {
         checkCurrentUser()
+        if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) auth.addAuthStateListener(authDropListener)
     }
 
     private fun checkCurrentUser() {
@@ -249,6 +262,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _userKullaniciAdi.value = kullaniciAdi
 
             listenShiftForUser(currentUser.uid)
+            startSessionWatch(currentUser.uid)
             updateFcmTokenIfAvailable()
 
             if (role.isNotEmpty()) {
@@ -482,6 +496,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             }
 
                             listenShiftForUser(uid)
+                            startSessionWatch(uid)
 
                             setupListenersForRole(role, branchId)
                             updateFcmTokenIfAvailable()
@@ -507,6 +522,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun logout() {
         if (logoutJob?.isActive == true) return
+        stopSessionWatch()
+        _lastSignIns.value = emptyMap()
         com.example.utils.SoundSettingsManager.stopActiveSound()
         stopForegroundService()
         shiftListenerRegistration?.remove()
@@ -2523,6 +2540,127 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Kullanıcı durumu güncellenemedi.")) }
     }
 
+    // ===================== Admin turu: kullanıcı yönetimi =====================
+
+    /**
+     * Toplu pasife alma (bayraksız; mevcut aktif alanı). Tek batch ≤400 yazım; kurallar admin için aktif güncellemesine izin verir.
+     * Çağıran onay penceresinden geçirir (BranchDetailScreen PendingConfirm).
+     */
+    fun bulkDeactivate(users: List<User>, onSuccess: (Int) -> Unit, onError: (String) -> Unit) {
+        val hedef = users.filter { it.aktif && it.rol != Roles.ADMIN && it.uid != auth.currentUser?.uid }
+        if (hedef.isEmpty()) { onSuccess(0); return }
+        viewModelScope.launch {
+            try {
+                hedef.chunked(400).forEach { parca ->
+                    val batch = db.batch()
+                    parca.forEach { batch.update(db.collection("users").document(it.uid), "aktif", false) }
+                    batch.commit().awaitTask()
+                }
+                onSuccess(hedef.size)
+            } catch (e: Exception) {
+                onError(ErrorUtils.parseError(e, "Kullanıcılar pasife alınamadı."))
+            }
+        }
+    }
+
+    /** USER_ADMIN_V2_ENABLED: callable çağrısı; sonuç ana iş parçacığında. */
+    private fun userAdminCall(function: String, fields: Map<String, Any?>, onResult: (com.example.utils.UserAdminApi.Sonuc) -> Unit) {
+        withIdToken({ msg -> onResult(com.example.utils.UserAdminApi.Hata(msg ?: com.example.utils.UserAdminApi.MSG_UNKNOWN)) }) { client, idToken ->
+            val r = client.userAdmin(function, idToken, fields)
+            withContext(Dispatchers.Main) { onResult(r) }
+        }
+    }
+
+    /** Rol değiştir. Açık vardiyada ilk çağrı VardiyaUyarisi döner; kullanıcı onaylarsa [vardiyaOnay]=true ile yeniden çağrılır. */
+    fun changeStaffRole(uid: String, rol: String, vardiyaOnay: Boolean, onResult: (com.example.utils.UserAdminApi.Sonuc) -> Unit) =
+        userAdminCall(com.example.utils.UserAdminApi.CHANGE_ROLE, mapOf("targetUid" to uid, "rol" to rol, "vardiyaUyarisiOnaylandi" to vardiyaOnay), onResult)
+
+    /** Şube taşı (yalnız admin; sunucu açık vardiyada reddeder, gerekirse giriş e-postasını yeni koda çevirir). */
+    fun moveStaffBranch(uid: String, branchId: String, onResult: (com.example.utils.UserAdminApi.Sonuc) -> Unit) =
+        userAdminCall(com.example.utils.UserAdminApi.MOVE_BRANCH, mapOf("targetUid" to uid, "branchId" to branchId), onResult)
+
+    /** Tam silme: Auth + users + açık vardiya kapanır; geçmiş kalır. [onayKullaniciAdi] sunucuda da doğrulanır. */
+    fun deleteStaffUserFully(uid: String, onayKullaniciAdi: String, onResult: (com.example.utils.UserAdminApi.Sonuc) -> Unit) =
+        userAdminCall(com.example.utils.UserAdminApi.DELETE_USER, mapOf("targetUid" to uid, "onayKullaniciAdi" to onayKullaniciAdi), onResult)
+
+    fun revokeStaffSessions(uid: String, onResult: (com.example.utils.UserAdminApi.Sonuc) -> Unit) =
+        userAdminCall(com.example.utils.UserAdminApi.REVOKE, mapOf("targetUid" to uid), onResult)
+
+
+    /** Son girişleri 100'lük parçalarla okur (hata sessiz: kartta satır görünmez). */
+    fun loadLastSignIns(uids: List<String>) {
+        if (!com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) return
+        uids.distinct().filter { it.isNotEmpty() }.chunked(100).forEach { parca ->
+            userAdminCall(com.example.utils.UserAdminApi.LAST_SIGN_IN, mapOf("uids" to parca)) { r ->
+                if (r is com.example.utils.UserAdminApi.Basari) _lastSignIns.value = _lastSignIns.value + com.example.utils.UserAdminApi.sonGirisler(r.result)
+            }
+        }
+    }
+
+    /**
+     * Kullanıcının son 20 olayı (kullaniciOlaylari, tek okuma). Müdür sorgusu branchId süzgeci taşımak ZORUNDA (kural).
+     * İndeksler: (hedefUid, zaman desc) ve (branchId, hedefUid, zaman desc) — firestore.indexes.json.
+     */
+    fun loadUserEvents(uid: String, branchId: String, onLoaded: (List<com.example.utils.KullaniciOlayi>?, String?) -> Unit) {
+        var q: com.google.firebase.firestore.Query = db.collection("kullaniciOlaylari").whereEqualTo("hedefUid", uid)
+        if (_userRole.value != Roles.ADMIN) q = q.whereEqualTo("branchId", branchId)
+        q.orderBy("zaman", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(com.example.utils.KullaniciOlayi.LIMIT)
+            .get()
+            .addOnSuccessListener { snap ->
+                onLoaded(snap.documents.map { d ->
+                    com.example.utils.KullaniciOlayi(
+                        id = d.id,
+                        olay = d.getString("olay") ?: "",
+                        onceki = d.get("onceki") as? Map<*, *>,
+                        yeni = d.get("yeni") as? Map<*, *>,
+                        yapanAd = d.getString("yapanAd") ?: "",
+                        zamanMs = d.getTimestamp("zaman")?.toDate()?.time
+                    )
+                }, null)
+            }
+            .addOnFailureListener { e -> onLoaded(null, ErrorUtils.parseError(e, "Olaylar yüklenemedi.")) }
+    }
+
+
+    /**
+     * USER_ADMIN_V2_ENABLED: "oturumları kapat" bu cihaza ulaşsın. (1) Açılışta token zorla yenilenir; iptal/silinmiş/devre dışı
+     * hesapta çıkış. (2) Kendi users belgesi dinlenir: belge silindiyse ya da oturumKapatildi bu cihazdaki girişten yeniyse çıkış.
+     * Ağ hatası çıkış sebebi DEĞİLDİR.
+     */
+    private fun startSessionWatch(uid: String) {
+        if (!com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED || uid.isEmpty()) return
+        ownUserListener?.remove()
+        auth.currentUser?.getIdToken(true)?.addOnFailureListener { e ->
+            val kod = (e as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
+            if (com.example.utils.OturumKapatma.tokenGecersiz(kod) && auth.currentUser?.uid == uid) forceSessionEnd()
+        }
+        ownUserListener = db.collection("users").document(uid).addSnapshotListener { snap, err ->
+            if (err != null || snap == null || auth.currentUser?.uid != uid) return@addSnapshotListener
+            if (!snap.exists()) {
+                if (!snap.metadata.isFromCache) forceSessionEnd()
+                return@addSnapshotListener
+            }
+            val kapatildi = snap.getTimestamp("oturumKapatildi")?.toDate()?.time
+            val sonGiris = auth.currentUser?.metadata?.lastSignInTimestamp
+            if (com.example.utils.OturumKapatma.zorunluCikis(kapatildi, sonGiris)) forceSessionEnd()
+        }
+    }
+
+    private fun stopSessionWatch() {
+        ownUserListener?.remove()
+        ownUserListener = null
+    }
+
+    private fun forceSessionEnd() {
+        if (logoutJob?.isActive == true || _userRole.value.isEmpty()) return
+        logout()
+        viewModelScope.launch {
+            logoutJob?.join()
+            _loginState.value = LoginState.Error(com.example.utils.OturumKapatma.MESAJ)
+        }
+    }
+
     fun updateUserDetails(uid: String, ad: String, rol: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         if (ad.isBlank()) {
             onError("Ad Soyad alanı boş bırakılamaz.")
@@ -3317,6 +3455,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        auth.removeAuthStateListener(authDropListener)
+        stopSessionWatch()
         clearAllListeners()
         shiftListenerRegistration?.remove()
         branchUsersListener?.remove()

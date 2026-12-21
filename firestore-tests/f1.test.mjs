@@ -885,3 +885,37 @@ test('Faz D users.isletmeKodu: istemci (admin/müdür/kendisi) yazamaz/değişti
   await assertSucceeds(updateDoc(doc(as('admin'), 'users', 'g9'), { aktif: false }));
   await assertSucceeds(setDoc(doc(as('admin'), 'users', 'yeni3'), { rol: 'garson', branchId: 'b1' }));
 });
+
+// ───────── Admin turu: kullaniciOlaylari ─────────
+test('kullaniciOlaylari: admin tümünü, müdür yalnız kendi şubesini (süzgeçli) okur; saha rolleri okumaz; istemci (admin dahil) yazamaz', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'kullaniciOlaylari', 'o1'), { hedefUid: 'g1', olay: 'rol', onceki: { rol: 'garson' }, yeni: { rol: 'komi' }, yapanUid: 'admin', yapanAd: 'Y', branchId: 'b1', zaman: T0 });
+    await setDoc(doc(db, 'kullaniciOlaylari', 'o2'), { hedefUid: 'g2', olay: 'oturum', onceki: null, yeni: null, yapanUid: 'admin', yapanAd: 'Y', branchId: 'b2', zaman: T0 });
+  });
+  await assertSucceeds(getDoc(doc(as('admin'), 'kullaniciOlaylari', 'o2')));
+  await assertSucceeds(getDocs(collection(as('admin'), 'kullaniciOlaylari')));
+  await assertSucceeds(getDoc(doc(as('m1'), 'kullaniciOlaylari', 'o1')));
+  await assertSucceeds(getDocs(query(collection(as('m1'), 'kullaniciOlaylari'), where('branchId', '==', 'b1'), where('hedefUid', '==', 'g1'))));
+  await assertFails(getDoc(doc(as('m1'), 'kullaniciOlaylari', 'o2')));
+  await assertFails(getDocs(collection(as('m1'), 'kullaniciOlaylari')));
+  await assertFails(getDocs(query(collection(as('m1'), 'kullaniciOlaylari'), where('hedefUid', '==', 'g1'))));
+  for (const uid of ['g1', 'k1', 'bar1', 'komi1', 'pasif']) {
+    await assertFails(getDoc(doc(as(uid), 'kullaniciOlaylari', 'o1')));
+  }
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'kullaniciOlaylari', 'o1')));
+  for (const uid of ['admin', 'm1', 'g1']) {
+    await assertFails(setDoc(doc(as(uid), 'kullaniciOlaylari', `x_${uid}`), { hedefUid: 'g1', olay: 'rol', branchId: 'b1', yapanUid: uid }));
+    await assertFails(updateDoc(doc(as(uid), 'kullaniciOlaylari', 'o1'), { olay: 'sahte' }));
+    await assertFails(deleteDoc(doc(as(uid), 'kullaniciOlaylari', 'o1')));
+  }
+});
+
+test('users.oturumKapatildi: istemci (admin, müdür, kendisi) yazamaz; oluştururken de eklenemez', async () => {
+  await assertFails(updateDoc(doc(as('admin'), 'users', 'g1'), { oturumKapatildi: T0 }));
+  await assertFails(updateDoc(doc(as('m1'), 'users', 'g1'), { oturumKapatildi: T0 }));
+  await assertFails(updateDoc(doc(as('g1'), 'users', 'g1'), { oturumKapatildi: T0 }));
+  await assertFails(setDoc(doc(as('admin'), 'users', 'yeniO'), { rol: 'garson', branchId: 'b1', oturumKapatildi: T0 }));
+  await assertSucceeds(updateDoc(doc(as('g1'), 'users', 'g1'), { fcmToken: 'x' }));
+  await assertSucceeds(updateDoc(doc(as('admin'), 'users', 'g1'), { aktif: false }));
+});

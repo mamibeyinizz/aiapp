@@ -153,6 +153,19 @@ class CloudStaffClient(
         }
     }
 
+    /**
+     * Admin turu (changeStaffRole, moveStaffBranch, deleteStaffUser, revokeStaffSessions, staffLastSignIn).
+     * Gönderildikten sonra kopma → sonuç belirsiz: Hata (kullanıcı listeyi yenileyip görür); bağlanamazsa ağ hatası.
+     */
+    fun userAdmin(function: String, idToken: String, fields: Map<String, Any?>): UserAdminApi.Sonuc {
+        val r = post(function, idToken, fields) ?: return UserAdminApi.Hata(UserAdminApi.MSG_NOT_FOUND)
+        return when (r) {
+            is TransportResult.Response -> UserAdminApi.parse(r.code, r.body)
+            is TransportResult.ConnectFailure -> UserAdminApi.Hata(CloudUserCreate.networkErrorMessage())
+            is TransportResult.Failure -> UserAdminApi.Hata("Bağlantı koptu; işlem yapılmış olabilir. Listeyi kontrol edin.")
+        }
+    }
+
     private fun call(
         function: String, idToken: String, fields: Map<String, String>, requireUid: Boolean,
     ): CloudUserCreate.Result {

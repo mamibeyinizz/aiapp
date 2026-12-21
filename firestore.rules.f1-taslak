@@ -189,11 +189,12 @@ service cloud.firestore {
       );
 
       // Faz D: isletmeKodu yalnız sunucu (createStaffUser / WP, Admin SDK) yazar; istemci yazamaz, değiştiremez.
-      allow create: if !('isletmeKodu' in request.resource.data) && (isAdmin() || (isManager() &&
+      // Admin turu: oturumKapatildi yalnız sunucu (revokeStaffSessions) yazar.
+      allow create: if !request.resource.data.keys().hasAny(['isletmeKodu', 'oturumKapatildi']) && (isAdmin() || (isManager() &&
         request.resource.data.rol in managedRoles() &&
         request.resource.data.branchId == myBranch()));
 
-      allow update: if signedIn() && !('isletmeKodu' in changedKeys()) && (
+      allow update: if signedIn() && !changedKeys().hasAny(['isletmeKodu', 'oturumKapatildi']) && (
         // Kendi dokümanında yalnızca bu alanlar
         (request.auth.uid == userId &&
           changedKeys().hasOnly(['fcmToken', 'passwordUpdatedAt'])) ||
@@ -592,6 +593,13 @@ service cloud.firestore {
     }
 
     // ───────── audit_logs ─────────
+    // Admin turu: kullanıcı yönetimi denetim kaydı (hedefUid, olay, onceki/yeni — şifre YOK, yapanUid, yapanAd, branchId, zaman).
+    // Yalnız sunucu (Admin SDK) yazar. Admin tümünü, müdür yalnız kendi şubesinin kayıtlarını okur (sorgu branchId süzgeçli olmalı).
+    match /kullaniciOlaylari/{olayId} {
+      allow read: if isAdmin() || (isManager() && resource.data.branchId == myBranch());
+      allow write: if false;
+    }
+
     match /audit_logs/{logId} {
       allow read: if isAdmin() ||
         (isManager() && resource.data.branchId == myBranch());

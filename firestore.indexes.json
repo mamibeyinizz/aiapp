@@ -124,6 +124,23 @@
         { "fieldPath": "branchId", "order": "ASCENDING" },
         { "fieldPath": "baslangic", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "kullaniciOlaylari",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "hedefUid", "order": "ASCENDING" },
+        { "fieldPath": "zaman", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "kullaniciOlaylari",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "branchId", "order": "ASCENDING" },
+        { "fieldPath": "hedefUid", "order": "ASCENDING" },
+        { "fieldPath": "zaman", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []
