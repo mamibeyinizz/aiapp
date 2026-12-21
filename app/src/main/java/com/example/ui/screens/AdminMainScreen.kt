@@ -109,6 +109,12 @@ fun AdminMainScreen(
                         Icon(Icons.Default.Campaign, contentDescription = "Duyuru Gönder", tint = BrandGoldLight)
                     }
                     IconButton(
+                        onClick = { com.example.utils.Gizlilik.politikayiAc(context) },
+                        modifier = Modifier.testTag("privacy_policy_button")
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = com.example.utils.Gizlilik.POLITIKA_ETIKETI, tint = TextSecondary)
+                    }
+                    IconButton(
                         onClick = { showLogoutDialog = true },
                         modifier = Modifier.testTag("logout_button")
                     ) {

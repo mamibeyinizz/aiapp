@@ -10,7 +10,7 @@
  */
 import { expireAt } from "./retention";
 import { HttpsError } from "firebase-functions/v2/https";
-import { FieldValue, type DocumentData, type Firestore, type WriteBatch } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type QueryDocumentSnapshot, type Firestore, type WriteBatch } from "firebase-admin/firestore";
 import {
   ADMIN_CREATABLE, MANAGER_CREATABLE, adCakisiyor, consumeRateLimit, loadCaller, str, subeKodu,
   type Caller, type Deps, type RateLimit,
@@ -225,7 +225,7 @@ export interface DeleteUserInput { targetUid?: unknown; onayKullaniciAdi?: unkno
 
 /**
  * Auth hesabı → (açık vardiya + açık molaları kapat, users belgesini sil, olay) tek batch.
- * Geçmiş (shifts, calls, audit_logs) KALIR; içlerindeki ad "Silinmiş kullanıcı" olur (uid kalır, KVKK). Auth zaten yoksa sürer (yeniden deneme güvenli).
+ * Geçmiş kayıtlar KALIR; içlerindeki ad "Silinmiş kullanıcı" olur, uid kalır (alan listesi: anonimlestir). Auth zaten yoksa sürer (yeniden deneme güvenli).
  */
 export async function deleteStaffUserCore(deps: Deps, callerUid: string | undefined, data: DeleteUserInput | undefined) {
   const { auth, db } = deps;
@@ -268,7 +268,7 @@ export async function deleteStaffUserCore(deps: Deps, callerUid: string | undefi
       yeni: { kapatilanVardiya: acik.length },
     });
     await batch.commit();
-    await anonimlestir(db, hedef.uid);
+    await anonimlestir(db, hedef.uid, { ad: hedef.ad, branchId: hedef.branchId });
   } catch (e) {
     console.error("deleteStaffUser: Firestore yazılamadı (Auth silindi; yeniden deneme güvenli)", hedef.uid, e);
     throw new HttpsError("internal", "Giriş hesabı silindi ama kayıt silinemedi. Tekrar deneyin.");
@@ -278,28 +278,47 @@ export async function deleteStaffUserCore(deps: Deps, callerUid: string | undefi
 
 export const SILINMIS_KULLANICI = "Silinmiş kullanıcı";
 
+/** uid alanıyla eşleşen ad alanları: [koleksiyon, uidAlanı, adAlanı]. */
+export const ANONIM_UID_ALANLARI: [string, string, string][] = [
+  ["shifts", "garsonUid", "garsonAd"],
+  ["calls", "onaylayanUid", "onaylayanAd"],
+  ["tickets", "iptalEdenUid", "iptalEdenAd"],
+  ["kullaniciOlaylari", "hedefUid", "hedefAd"],
+  ["audit_logs", "actorUid", "actorName"],
+  ["announcements", "senderUid", "senderName"],
+  ["announcements", "targetUserUid", "targetUserName"],
+];
+
 /**
- * KVKK: silinen kullanıcının adını geçmiş kayıtlarda anonimleştirir — shifts.garsonAd, calls.onaylayanAd,
- * kullaniciOlaylari.hedefAd (uid'ler kalır). Yalnız yeni silmelerde çağrılır; geriye dönük toplu işlem yok.
- * Sayfalı (400); tekrar çalıştırmak güvenli.
+ * KVKK: silinen kullanıcının adını geçmiş kayıtlarda anonimleştirir (uid'ler kalır). Yalnız yeni silmelerde çağrılır;
+ * geriye dönük toplu işlem yok. Tekrar çalıştırmak güvenli.
+ * - ANONIM_UID_ALANLARI: uid ile eşleşir.
+ * - calls.iptalEdenAd: çağrı iptalinde uid yazılmıyor (canlı kural izin vermiyor) → aynı şubede ad birebir eşleşir
+ *   (şube içinde ad tekildir).
+ * - audit_logs.details: hedef ad serbest metinde → aynı şubede ad geçen kayıtlarda metin değiştirilir.
  */
-export async function anonimlestir(db: Firestore, uid: string): Promise<number> {
-  const hedefler: [string, string, string][] = [
-    ["shifts", "garsonUid", "garsonAd"], ["calls", "onaylayanUid", "onaylayanAd"], ["kullaniciOlaylari", "hedefUid", "hedefAd"],
-  ];
+export async function anonimlestir(db: Firestore, uid: string, k: { ad?: string; branchId?: string } = {}): Promise<number> {
   let n = 0;
-  for (const [kol, uidAlani, adAlani] of hedefler) {
-    for (;;) {
-      const q = await db.collection(kol).where(uidAlani, "==", uid).get();
-      const docs = q.docs.filter((d) => d.get(adAlani) !== SILINMIS_KULLANICI && d.get(adAlani) !== undefined);
-      if (docs.length === 0) break;
-      for (let i = 0; i < docs.length; i += 400) {
-        const b = db.batch();
-        for (const d of docs.slice(i, i + 400)) b.update(d.ref, { [adAlani]: SILINMIS_KULLANICI });
-        await b.commit();
-      }
-      n += docs.length;
+  const yaz = async (docs: QueryDocumentSnapshot[], guncelle: (d: QueryDocumentSnapshot) => DocumentData) => {
+    for (let i = 0; i < docs.length; i += 400) {
+      const b = db.batch();
+      for (const d of docs.slice(i, i + 400)) b.update(d.ref, guncelle(d));
+      await b.commit();
     }
+    n += docs.length;
+  };
+  for (const [kol, uidAlani, adAlani] of ANONIM_UID_ALANLARI) {
+    const q = await db.collection(kol).where(uidAlani, "==", uid).get();
+    await yaz(q.docs.filter((d) => typeof d.get(adAlani) === "string" && d.get(adAlani) !== SILINMIS_KULLANICI),
+      () => ({ [adAlani]: SILINMIS_KULLANICI }));
+  }
+  const ad = k.ad?.trim();
+  if (ad && k.branchId) {
+    const iptal = await db.collection("calls").where("branchId", "==", k.branchId).where("iptalEdenAd", "==", ad).get();
+    await yaz(iptal.docs, () => ({ iptalEdenAd: SILINMIS_KULLANICI }));
+    const loglar = await db.collection("audit_logs").where("branchId", "==", k.branchId).get();
+    await yaz(loglar.docs.filter((d) => typeof d.get("details") === "string" && (d.get("details") as string).includes(ad)),
+      (d) => ({ details: (d.get("details") as string).split(ad).join(SILINMIS_KULLANICI) }));
   }
   return n;
 }

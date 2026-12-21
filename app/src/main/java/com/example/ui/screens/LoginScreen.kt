@@ -551,6 +551,14 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(bottomSpacing))
 
+                val politikaContext = androidx.compose.ui.platform.LocalContext.current
+                TextButton(
+                    onClick = { com.example.utils.Gizlilik.politikayiAc(politikaContext) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("login_privacy_link")
+                ) {
+                    Text(com.example.utils.Gizlilik.POLITIKA_ETIKETI, color = BrandTextMuted, style = MaterialTheme.typography.labelSmall)
+                }
+
                 // Bottom Footer Branding Text
                 Text(
                     text = "QRMENUOFFICIAL",
