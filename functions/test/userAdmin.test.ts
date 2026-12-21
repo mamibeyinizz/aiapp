@@ -6,7 +6,7 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { initEmulatorApp, clearEmulators, rejects, authHost } from "./helpers";
 import {
   changeStaffRoleCore, moveStaffBranchCore, deleteStaffUserCore, revokeStaffSessionsCore, staffLastSignInCore,
-  temizle, AKTIF_VARDIYA_ROL,
+  temizle, AKTIF_VARDIYA_ROL, bulkSetStaffActiveCore, TOPLU_LIMIT,
 } from "../src/userAdmin";
 import { updateStaffPasswordCore } from "../src/staffPassword";
 import type { Deps } from "../src/staffUser";
@@ -257,4 +257,62 @@ test("denetim kaydı: şifre değişikliği olay olarak yazılır; hiçbir olayd
   assert.ok(!json.includes("GizliSifre!42"));
   assert.ok(!/"[^"]*(sifre|şifre|password|parola)[^"]*"\s*:/i.test(json), "şifre anahtarı yok");
   assert.deepEqual(temizle({ rol: "x", sifre: "a", yeniSifre: "b", password: "c" }), { rol: "x" });
+});
+
+// ───────── Admin turu kapanış ─────────
+
+const pw = (targetUid: string) => ({ targetUid, sifre: "yeni123" });
+
+test("updateStaffPassword: admin hedefi herkes için reddedilir; kendini hedefleme reddedilir", async () => {
+  await rejects(updateStaffPasswordCore(deps(), "admin", pw("admin2")), "permission-denied", /Yönetici/);
+  await rejects(updateStaffPasswordCore(deps(), "admin", pw("admin")), "permission-denied");
+  await rejects(updateStaffPasswordCore(deps(), "m1", pw("m1")), "permission-denied");
+  await rejects(updateStaffPasswordCore(deps(), "m1", pw("admin")), "permission-denied");
+  assert.equal(await signIn(email(USERS.admin2)), 200, "admin2 şifresi değişmedi");
+  const r = await updateStaffPasswordCore(deps(), "admin", pw("m1"));
+  assert.equal(r.success, true);
+});
+
+test("bulkSetStaffActive: yetki matrisi, kısmi başarı ve satır sonuçları", async () => {
+  await rejects(bulkSetStaffActiveCore(deps(), undefined, { uids: ["g1"], aktif: false }), "unauthenticated");
+  await rejects(bulkSetStaffActiveCore(deps(), "g1", { uids: ["k1"], aktif: false }), "permission-denied");
+  await rejects(bulkSetStaffActiveCore(deps(), "m1", { uids: ["g1"], aktif: "hayir" }), "invalid-argument");
+
+  const r = await bulkSetStaffActiveCore(deps(), "m1", { uids: ["g1", "k1", "g1", "g2", "m1b", "admin", "m1", "yok", "a/b"], aktif: false });
+  const by = Object.fromEntries(r.sonuc.map((x) => [x.uid, x]));
+  assert.equal(r.basarili, 2);
+  assert.equal(r.sonuc.length, 8, "tekrar eden uid tekilleşir");
+  assert.equal(by.g1.ok, true); assert.equal(by.k1.ok, true);
+  for (const u of ["g2", "m1b", "admin", "m1"]) assert.equal(by[u].kod, "permission-denied", u);
+  assert.equal(by.yok.kod, "not-found");
+  assert.equal(by["a/b"].kod, "invalid-argument");
+  const aktif = async (u: string) => (await db().collection("users").doc(u).get()).get("aktif");
+  assert.equal(await aktif("g1"), false); assert.equal(await aktif("k1"), false);
+  assert.equal(await aktif("g2"), true); assert.equal(await aktif("m1b"), true);
+
+  // admin: müdür dahil (admin hariç) her şube
+  const a = await bulkSetStaffActiveCore(deps(), "admin", { uids: ["g2", "m1b", "admin2", "g1"], aktif: false });
+  assert.deepEqual(a.sonuc.map((x) => [x.uid, x.ok, x.degisti ?? null]),
+    [["g2", true, true], ["m1b", true, true], ["admin2", false, null], ["g1", true, false]]);
+});
+
+test("bulkSetStaffActive: 50 sınırı", async () => {
+  const elli = Array.from({ length: TOPLU_LIMIT }, (_, i) => `x${i}`);
+  const r = await bulkSetStaffActiveCore(deps(), "admin", { uids: elli, aktif: false });
+  assert.equal(r.sonuc.length, 50);
+  assert.ok(r.sonuc.every((x) => x.kod === "not-found"));
+  await rejects(bulkSetStaffActiveCore(deps(), "admin", { uids: [...elli, "x50"], aktif: false }), "invalid-argument");
+  await rejects(bulkSetStaffActiveCore(deps(), "admin", { uids: [], aktif: false }), "invalid-argument");
+});
+
+test("bulkSetStaffActive: her değişen kullanıcı için kullaniciOlaylari kaydı (önceki/yeni aktif)", async () => {
+  await bulkSetStaffActiveCore(deps(), "m1", { uids: ["g1", "bar1", "g2"], aktif: false });
+  await bulkSetStaffActiveCore(deps(), "m1", { uids: ["g1"], aktif: true });
+  await bulkSetStaffActiveCore(deps(), "m1", { uids: ["g1"], aktif: true }); // değişmedi → kayıt yok
+  const ol = (await db().collection("kullaniciOlaylari").where("olay", "==", "aktif").get()).docs.map((d) => d.data());
+  assert.equal(ol.length, 3);
+  const g1 = ol.filter((o) => o.hedefUid === "g1").sort((x, y) => Number(x.yeni.aktif) - Number(y.yeni.aktif));
+  assert.deepEqual([g1[0].onceki, g1[0].yeni, g1[1].onceki, g1[1].yeni], [{ aktif: true }, { aktif: false }, { aktif: false }, { aktif: true }]);
+  assert.ok(ol.every((o) => o.yapanUid === "m1" && o.branchId === "b1" && o.zaman instanceof Timestamp));
+  assert.ok(!ol.some((o) => o.hedefUid === "g2"));
 });
