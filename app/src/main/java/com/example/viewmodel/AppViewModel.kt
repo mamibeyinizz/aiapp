@@ -2549,11 +2549,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun bulkDeactivate(users: List<User>, onSuccess: (Int) -> Unit, onError: (String) -> Unit) {
         val hedef = users.filter { it.aktif && it.rol != Roles.ADMIN && it.uid != auth.currentUser?.uid }
         if (hedef.isEmpty()) { onSuccess(0); return }
+        val (callable, parcalar) = com.example.utils.KullaniciYonlendirme.topluParcalar(
+            com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED, hedef.map { it.uid })
+        if (callable) {
+            // Sunucu: her uid için yetki + kullaniciOlaylari; kısmi başarıda satır sonuçları.
+            viewModelScope.launch {
+                var basarili = 0
+                val hatalar = mutableListOf<String>()
+                for (p in parcalar) {
+                    val r = kotlinx.coroutines.suspendCancellableCoroutine<com.example.utils.UserAdminApi.Sonuc> { c ->
+                        userAdminCall(com.example.utils.UserAdminApi.BULK_ACTIVE, mapOf("uids" to p, "aktif" to false)) { c.resumeWith(Result.success(it)) }
+                    }
+                    when (r) {
+                        is com.example.utils.UserAdminApi.Basari -> com.example.utils.UserAdminApi.topluSonuc(r.result).let { (n, h) -> basarili += n; hatalar += h }
+                        is com.example.utils.UserAdminApi.VardiyaUyarisi -> hatalar += r.mesaj
+                        is com.example.utils.UserAdminApi.Hata -> hatalar += r.mesaj
+                    }
+                }
+                if (hatalar.isEmpty()) onSuccess(basarili)
+                else onError("$basarili kullanıcı pasife alındı, ${hatalar.size} işlem başarısız: ${hatalar.distinct().first()}")
+            }
+            return
+        }
         viewModelScope.launch {
             try {
-                hedef.chunked(400).forEach { parca ->
+                parcalar.forEach { parca ->
                     val batch = db.batch()
-                    parca.forEach { batch.update(db.collection("users").document(it.uid), "aktif", false) }
+                    parca.forEach { batch.update(db.collection("users").document(it), "aktif", false) }
                     batch.commit().awaitTask()
                 }
                 onSuccess(hedef.size)
@@ -2661,18 +2683,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateUserDetails(uid: String, ad: String, rol: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+    /**
+     * Düzenle. USER_ADMIN_V2_ENABLED açıkken rol istemciden yazılmaz: önce ad, sonra changeStaffRole (açık vardiyada
+     * [onShiftWarning] — onaylanırsa changeStaffRole(..., vardiyaOnay = true)). Kapalıyken eski davranış aynen.
+     */
+    fun updateUserDetails(
+        uid: String, ad: String, rol: String, onSuccess: () -> Unit, onError: (String) -> Unit,
+        eskiRol: String = "", onShiftWarning: ((String) -> Unit)? = null,
+    ) {
         if (ad.isBlank()) {
             onError("Ad Soyad alanı boş bırakılamaz.")
             return
         }
-        db.collection("users").document(uid).update(
-            mapOf(
-                "ad" to ad.trim(),
-                "rol" to rol
-            )
-        ).addOnSuccessListener { onSuccess() }
-         .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Kullanıcı bilgileri güncellenemedi.")) }
+        val plan = com.example.utils.KullaniciYonlendirme.duzenle(com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED, eskiRol, ad, rol)
+        db.collection("users").document(uid).update(plan.istemciAlanlari)
+            .addOnSuccessListener {
+                val yeniRol = plan.callableRol ?: return@addOnSuccessListener onSuccess()
+                changeStaffRole(uid, yeniRol, false) { r ->
+                    when (r) {
+                        is com.example.utils.UserAdminApi.Basari -> onSuccess()
+                        is com.example.utils.UserAdminApi.VardiyaUyarisi -> onShiftWarning?.invoke(r.mesaj) ?: onError(r.mesaj)
+                        is com.example.utils.UserAdminApi.Hata -> onError(r.mesaj)
+                    }
+                }
+            }
+            .addOnFailureListener { e -> onError(ErrorUtils.parseError(e, "Kullanıcı bilgileri güncellenemedi.")) }
     }
 
     fun updateUserPassword(

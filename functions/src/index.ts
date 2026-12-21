@@ -11,7 +11,7 @@ import { tableBillCore, closeTableCore, cleanupOrdersCore, type TableBillInput, 
 import { defineSecret } from "firebase-functions/params";
 import { createStaffUserCore, type CreateStaffUserInput } from "./staffUser";
 import {
-  changeStaffRoleCore, moveStaffBranchCore, deleteStaffUserCore, revokeStaffSessionsCore, staffLastSignInCore,
+  changeStaffRoleCore, moveStaffBranchCore, deleteStaffUserCore, revokeStaffSessionsCore, staffLastSignInCore, bulkSetStaffActiveCore, type BulkActiveInput,
   type ChangeRoleInput, type MoveBranchInput, type DeleteUserInput, type RevokeInput, type LastSignInInput,
 } from "./userAdmin";
 import { createOrderCore, type CreateOrderInput } from "./order";
@@ -70,6 +70,9 @@ export const deleteStaffUser = onCall(OPTS, (request) =>
 );
 export const revokeStaffSessions = onCall(OPTS, (request) =>
   revokeStaffSessionsCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as RevokeInput | undefined),
+);
+export const bulkSetStaffActive = onCall(OPTS, (request) =>
+  bulkSetStaffActiveCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as BulkActiveInput | undefined),
 );
 export const staffLastSignIn = onCall(OPTS, (request) =>
   staffLastSignInCore({ auth: getAuth(), db: getFirestore() }, request.auth?.uid, request.data as LastSignInInput | undefined),

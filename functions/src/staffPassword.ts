@@ -1,7 +1,7 @@
 import { HttpsError } from "firebase-functions/v2/https";
 import { FieldValue } from "firebase-admin/firestore";
-import { consumeRateLimit, loadCaller, str, buildAuditDoc, MANAGER_CREATABLE, type Deps } from "./staffUser";
-import { olayYaz } from "./userAdmin";
+import { consumeRateLimit, loadCaller, str, buildAuditDoc, type Deps } from "./staffUser";
+import { hedefYetkisi, olayYaz } from "./userAdmin";
 
 export interface UpdateStaffPasswordInput {
   targetUid?: unknown;
@@ -18,7 +18,7 @@ export interface UpdateStaffPasswordResult {
 export const passwordRateKey = (uid: string) => `pwd_${uid}`;
 
 /**
- * Yetki: admin herkesin; müdür yalnızca kendi şubesindeki garson/mutfak/bar/komi'nin.
+ * Yetki (hedefYetkisi): admin, admin olmayan herkesin; müdür yalnızca kendi şubesindeki garson/mutfak/bar/komi'nin.
  * Kendi şifresini DEĞİŞTİREMEZ (o istemci akışında). Şifre 6..128.
  * Sıra: kimlik → çağıran → doğrulama → hedef → oran sınırı → Auth şifre → (users.passwordUpdatedAt + audit) batch.
  */
@@ -41,16 +41,11 @@ export async function updateStaffPasswordCore(
     throw new HttpsError("permission-denied", "Kendi şifrenizi bu ekrandan değiştiremezsiniz.");
   }
 
-  const targetSnap = await db.collection("users").doc(targetUid).get();
-  if (!targetSnap.exists) throw new HttpsError("not-found", "Kullanıcı bulunamadı.");
-  const target = targetSnap.data() ?? {};
-  const targetRole = typeof target.rol === "string" ? target.rol : "";
-  const targetBranch = str(target.branchId);
-  if (caller.role === "mudur") {
-    if (targetBranch !== caller.branchId || !MANAGER_CREATABLE.includes(targetRole)) {
-      throw new HttpsError("permission-denied", "Yalnızca kendi şubenizdeki personelin şifresini değiştirebilirsiniz.");
-    }
-  }
+  // Admin turu kapanış: hedef yetkisi userAdmin ile AYNI kural (admin hedef reddi, müdür yalnız kendi şubesi + saha rolleri).
+  const hedef = await hedefYetkisi(db, caller, callerUid, targetUid);
+  const target = hedef.data;
+  const targetRole = hedef.rol;
+  const targetBranch = hedef.branchId;
 
   await consumeRateLimit(db, passwordRateKey(callerUid), nowMs);
 

@@ -27,7 +27,7 @@ export const AKTIF_VARDIYA_ROL =
   "Kullanıcının açık vardiyası var. Rol değişikliği vardiyayı kapatmaz; onaylayıp tekrar deneyin.";
 export const AKTIF_VARDIYA_TASIMA = "Kullanıcının açık vardiyası var. Önce vardiyayı kapatın, sonra şubesini değiştirin.";
 
-export type OlayTuru = "sifre" | "rol" | "sube" | "silme" | "oturum";
+export type OlayTuru = "sifre" | "rol" | "sube" | "silme" | "oturum" | "aktif";
 
 export interface Hedef {
   uid: string;
@@ -296,6 +296,51 @@ export async function revokeStaffSessionsCore(deps: Deps, callerUid: string | un
   });
   await batch.commit();
   return { success: true as const };
+}
+
+// ───────── toplu aktif/pasif ─────────
+
+export const TOPLU_LIMIT = 50;
+export interface BulkActiveInput { uids?: unknown; aktif?: unknown }
+export interface BulkActiveSatir { uid: string; ok: boolean; kod?: string; mesaj?: string; degisti?: boolean }
+
+/**
+ * Her uid için hedefYetkisi; yetkili olanlar tek tek yazılır (users.aktif + kullaniciOlaylari olay:"aktif", aynı batch).
+ * Kısmi başarı: hata fırlatmaz, satır listesi döner. ≤50 uid; tekrarlar tekilleştirilir. Oran sınırı çağrı başına 1.
+ */
+export async function bulkSetStaffActiveCore(deps: Deps, callerUid: string | undefined, data: BulkActiveInput | undefined) {
+  const { db } = deps;
+  if (!callerUid) throw new HttpsError("unauthenticated", "Oturum bulunamadı. Lütfen tekrar giriş yapın.");
+  const caller = await loadCaller(db, callerUid);
+  const raw = Array.isArray(data?.uids) ? data!.uids as unknown[] : null;
+  if (!raw || raw.length === 0 || raw.length > TOPLU_LIMIT) {
+    throw new HttpsError("invalid-argument", `Bir seferde 1–${TOPLU_LIMIT} kullanıcı seçilebilir.`);
+  }
+  if (typeof data?.aktif !== "boolean") throw new HttpsError("invalid-argument", "Geçersiz durum.");
+  const aktif = data.aktif;
+  await consumeRateLimit(db, userAdminRateKey(callerUid), (deps.now ?? Date.now)(), USER_ADMIN_RATE);
+
+  const sonuc: BulkActiveSatir[] = [];
+  for (const r of [...new Set(raw.map((u) => (typeof u === "string" ? u : "")))]) {
+    try {
+      const hedef = await hedefYetkisi(db, caller, callerUid, hedefUidOku(r));
+      const onceki = hedef.data.aktif !== false;
+      if (onceki === aktif) { sonuc.push({ uid: hedef.uid, ok: true, degisti: false }); continue; }
+      const batch = db.batch();
+      batch.update(db.collection("users").doc(hedef.uid), { aktif });
+      olayYaz(db, batch, {
+        hedefUid: hedef.uid, hedefAd: hedefAdi(hedef), olay: "aktif", branchId: hedef.branchId,
+        yapanUid: callerUid, yapanAd: caller.actorName, onceki: { aktif: onceki }, yeni: { aktif },
+      });
+      await batch.commit();
+      sonuc.push({ uid: hedef.uid, ok: true, degisti: true });
+    } catch (e) {
+      const he = e instanceof HttpsError ? e : null;
+      if (!he) console.error("bulkSetStaffActive: yazılamadı", r, e);
+      sonuc.push({ uid: r, ok: false, kod: he?.code ?? "internal", mesaj: he?.message ?? "Kaydedilemedi." });
+    }
+  }
+  return { success: true as const, basarili: sonuc.filter((x) => x.ok).length, sonuc };
 }
 
 // ───────── 6. son giriş ─────────

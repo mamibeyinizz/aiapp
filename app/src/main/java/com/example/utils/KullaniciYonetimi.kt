@@ -133,6 +133,8 @@ object UserAdminApi {
     const val DELETE_USER = "deleteStaffUser"
     const val REVOKE = "revokeStaffSessions"
     const val LAST_SIGN_IN = "staffLastSignIn"
+    const val BULK_ACTIVE = "bulkSetStaffActive"
+    const val TOPLU_LIMIT = 50
     const val MSG_UNKNOWN = "İşlem tamamlanamadı. Lütfen tekrar deneyin."
     const val MSG_NOT_FOUND = "Kullanıcı yönetimi servisi bulunamadı. Yöneticinize başvurun."
 
@@ -161,9 +163,17 @@ object UserAdminApi {
             (k as? String)?.let { it to (v as? Long ?: (v as? Double)?.toLong()) }
         }.toMap()
 
+    /** bulkSetStaffActive sonucu: (başarılı sayısı, başarısız satırların mesajları). */
+    fun topluSonuc(r: Map<*, *>): Pair<Int, List<String>> {
+        val satirlar = (r["sonuc"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
+        val hatalar = satirlar.filter { it["ok"] != true }.map { (it["mesaj"] as? String).orEmpty().ifBlank { MSG_UNKNOWN } }
+        return satirlar.count { it["ok"] == true } to hatalar
+    }
+
     val OLAY_ETIKETI = mapOf(
         "sifre" to "Şifre belirlendi", "rol" to "Rol değişti", "sube" to "Şube değişti",
         "silme" to "Hesap silindi", "oturum" to "Oturumlar kapatıldı",
+        "aktif" to "Aktiflik değişti",
     )
 
     /** Olay satırı metni (şifre hiçbir zaman yer almaz; kayıtta da yok). */
@@ -193,4 +203,21 @@ data class KullaniciOlayi(
     companion object {
         const val LIMIT = 20L
     }
+}
+
+/**
+ * Admin turu kapanış — bayrak yönlendirmesi (birim testli).
+ * USER_ADMIN_V2_ENABLED açıkken rol istemciden YAZILMAZ (changeStaffRole: vardiya uyarısı + olay kaydı);
+ * toplu aktiflik bulkSetStaffActive ile ≤50'lik parçalarla gider. Kapalıyken eski istemci yolları aynen.
+ */
+object KullaniciYonlendirme {
+    data class DuzenlePlani(val istemciAlanlari: Map<String, String>, val callableRol: String?)
+
+    fun duzenle(v2: Boolean, eskiRol: String, ad: String, rol: String): DuzenlePlani =
+        if (!v2) DuzenlePlani(mapOf("ad" to ad.trim(), "rol" to rol), null)
+        else DuzenlePlani(mapOf("ad" to ad.trim()), rol.takeIf { it != eskiRol })
+
+    /** Toplu pasif: callable (true) mı istemci batch'i (false) mı, ve parça boyutu. */
+    fun topluParcalar(v2: Boolean, uids: List<String>): Pair<Boolean, List<List<String>>> =
+        v2 to uids.chunked(if (v2) UserAdminApi.TOPLU_LIMIT else 400)
 }

@@ -1272,7 +1272,19 @@ fun BranchDetailScreen(
                         selectedUserForEdit = null
                         Toast.makeText(context, "Kullanıcı güncellendi.", Toast.LENGTH_SHORT).show()
                     },
-                    onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                    onError = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() },
+                    eskiRol = u.rol,
+                    // Yalnız USER_ADMIN_V2_ENABLED: açık vardiyada rol değişikliği onaylı ikinci çağrıyla.
+                    onShiftWarning = { msg ->
+                        pendingConfirm = PendingConfirm("Açık vardiya", "$msg Yine de rol değiştirilsin mi?", "Değiştir", "edit_role_shift") {
+                            viewModel.changeStaffRole(u.uid, newRole, true) { r ->
+                                if (r is com.example.utils.UserAdminApi.Basari) {
+                                    selectedUserForEdit = null
+                                    Toast.makeText(context, "Kullanıcı güncellendi.", Toast.LENGTH_SHORT).show()
+                                } else Toast.makeText(context, (r as? com.example.utils.UserAdminApi.Hata)?.mesaj ?: (r as com.example.utils.UserAdminApi.VardiyaUyarisi).mesaj, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
                 )
             },
             onDismiss = { selectedUserForEdit = null }
