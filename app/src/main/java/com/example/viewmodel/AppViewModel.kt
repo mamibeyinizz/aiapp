@@ -242,11 +242,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (a.currentUser == null && _userRole.value.isNotEmpty()) forceSessionEnd()
     }
 
-    init {
-        checkCurrentUser()
-        if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) auth.addAuthStateListener(authDropListener)
-    }
-
     private fun checkCurrentUser() {
         val currentUser = auth.currentUser
         if (currentUser != null) {
@@ -3563,6 +3558,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         branchUsersListener?.remove()
         branchActiveShiftsListener?.remove()
         super.onCleared()
+    }
+
+    // SINIFIN SONUNDA KALMALI: Kotlin alanları yazılış sırasıyla kurulur. Oturum açıkken checkCurrentUser() hemen
+    // setupListenersForRole/clearAllListeners çağırır; init yukarıda olursa sonraki alanlar henüz null'dır ve
+    // uygulama açılışta çöker (AppViewModelInitOrderTest).
+    init {
+        checkCurrentUser()
+        if (com.example.utils.FeatureFlags.USER_ADMIN_V2_ENABLED) auth.addAuthStateListener(authDropListener)
     }
 }
 
