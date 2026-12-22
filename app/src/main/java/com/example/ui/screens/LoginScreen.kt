@@ -26,13 +26,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
@@ -81,6 +90,73 @@ private val loginGoldParticles = listOf(
     GoldParticle(0.76f, 0.22f, 0.7f, 3.0f, 0.26f, 2.3f),
     GoldParticle(0.88f, 0.02f, 0.9f, 2.6f, 0.22f, 3.0f)
 )
+
+/** Başlık altı ayraç: uçlara doğru sönen altın çizgi, ortada küçük baklava. Süsleme, erişilebilirlik ağacında yok. */
+@Composable
+internal fun LoginGoldDivider(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.width(200.dp).height(10.dp)) {
+        val y = size.height / 2
+        val cx = size.width / 2
+        val gap = 12.dp.toPx()
+        val stroke = 1.2.dp.toPx()
+        drawLine(
+            Brush.horizontalGradient(listOf(Color.Transparent, BrandGold, BrandGoldLight), startX = 0f, endX = cx - gap),
+            Offset(0f, y), Offset(cx - gap, y), stroke
+        )
+        drawLine(
+            Brush.horizontalGradient(listOf(BrandGoldLight, BrandGold, Color.Transparent), startX = cx + gap, endX = size.width),
+            Offset(cx + gap, y), Offset(size.width, y), stroke
+        )
+        val r = 4.dp.toPx()
+        drawPath(
+            Path().apply { moveTo(cx, y - r); lineTo(cx + r, y); lineTo(cx, y + r); lineTo(cx - r, y); close() },
+            BrandGoldLight
+        )
+    }
+}
+
+private const val SNAKE_KATMAN = 24
+private const val SNAKE_UZUNLUK = 0.28f
+
+/**
+ * Kenarlıkta dolaşan altın "yılan": başı parlak, kuyruğu söner. İlerleme yalnızca çizim aşamasında okunur
+ * (yeniden kompozisyon yok). [enabled] false (sistemde animasyonlar kapalı) ise hiçbir şey çizmez.
+ */
+@Composable
+internal fun Modifier.snakeBorder(enabled: Boolean, cornerRadius: Dp): Modifier {
+    if (!enabled) return this
+    val progress = rememberInfiniteTransition(label = "snakeBorder").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 3600, easing = LinearEasing), RepeatMode.Restart),
+        label = "snakeProgress"
+    )
+    return drawWithCache {
+        val w = 2.2.dp.toPx()
+        val outline = Path().apply {
+            addRoundRect(RoundRect(Rect(Offset.Zero, size).deflate(w / 2), CornerRadius(cornerRadius.toPx() - w / 2)))
+        }
+        val measure = PathMeasure().apply { setPath(outline, true) }
+        val length = measure.length
+        val stroke = Stroke(w, cap = StrokeCap.Round)
+        val segment = Path()
+        onDrawWithContent {
+            drawContent()
+            if (length > 0f) {
+                // Hepsi başta biten, giderek kısalan yarı saydam katmanlar: üst üste binince kuyruk eksiz söner.
+                val tail = progress.value * length
+                val head = tail + length * SNAKE_UZUNLUK
+                for (i in 0 until SNAKE_KATMAN) {
+                    val from = tail + (head - tail) * i / SNAKE_KATMAN
+                    segment.reset()
+                    if (from < length) measure.getSegment(from, head.coerceAtMost(length), segment, true)
+                    if (head > length) measure.getSegment((from - length).coerceAtLeast(0f), head - length, segment, true)
+                    drawPath(segment, BrandGoldLight.copy(alpha = 0.12f), style = stroke)
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -284,41 +360,23 @@ fun LoginScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             val viewportHeight = maxHeight
-            val density = LocalDensity.current
-            val isImeVisible = WindowInsets.ime.getBottom(density) > 0
-
-            // Estimated height of the centered form (~390dp, Faz D işletme kodu alanı dahil) + footer (~36dp)
-            val neededContentHeight = if (com.example.utils.FeatureFlags.ISLETME_KODU_ENABLED) 426.dp else 356.dp
-            val freeVerticalSpace = (viewportHeight - neededContentHeight).coerceAtLeast(0.dp)
-
-            // When keyboard is visible or screen is compact: keep top spacing tight and stable.
-            // When keyboard is closed: center the form comfortably in the viewport.
-            val topSpacing = if (isImeVisible || viewportHeight < 560.dp) {
-                (freeVerticalSpace * 0.30f).coerceIn(8.dp, 20.dp)
-            } else {
-                (freeVerticalSpace * 0.42f).coerceAtLeast(20.dp)
-            }
-
-            val bottomSpacing = if (isImeVisible || viewportHeight < 560.dp) {
-                16.dp
-            } else {
-                (freeVerticalSpace * 0.58f).coerceAtLeast(16.dp)
-            }
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState)
-                    .padding(horizontal = 28.dp),
+                    // Form + alt bilgi tek grup olarak ortalanır; sığmazsa (klavye, küçük pencere) kaydırılır.
+                    .heightIn(min = viewportHeight)
+                    .padding(horizontal = 28.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(topSpacing))
 
                 // Center Login Content Card with Entrance Animation
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .widthIn(max = 360.dp)
+                        .fillMaxWidth()
                         .graphicsLayer {
                             alpha = entranceAlpha
                             translationY = entranceTranslationY.dp.toPx()
@@ -337,7 +395,7 @@ fun LoginScreen(
                             .onSizeChanged { titleWidthPx = it.width.toFloat() }
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    LoginGoldDivider(modifier = Modifier.padding(vertical = 12.dp))
 
                     // Subtitle with clear hierarchy
                     Text(
@@ -501,6 +559,7 @@ fun LoginScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp)
+                                .snakeBorder(enabled = !isReducedMotion, cornerRadius = 12.dp)
                                 .testTag("login_button")
                                 .semantics {
                                     if (loginState is LoginState.Loading) {
@@ -513,7 +572,7 @@ fun LoginScreen(
                                 disabledContainerColor = BrandSecondaryForest.copy(alpha = 0.50f),
                                 disabledContentColor = BrandOffWhite.copy(alpha = 0.50f)
                             ),
-                            border = BorderStroke(1.2.dp, BrandGold.copy(alpha = 0.85f)),
+                            border = BorderStroke(1.2.dp, BrandGold.copy(alpha = if (isReducedMotion) 0.85f else 0.35f)),
                             shape = RoundedCornerShape(12.dp),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 0.dp)
                         ) {
@@ -549,7 +608,7 @@ fun LoginScreen(
                         }
                 }
 
-                Spacer(modifier = Modifier.height(bottomSpacing))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 val politikaContext = androidx.compose.ui.platform.LocalContext.current
                 TextButton(
@@ -564,8 +623,7 @@ fun LoginScreen(
                     text = "QRMENUOFFICIAL",
                     color = BrandTextMuted.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    textAlign = TextAlign.Center
                 )
             }
         }
