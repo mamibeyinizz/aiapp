@@ -1,0 +1,103 @@
+# XcodeGen tanımı; .xcodeproj depoya girmez, CI'da `xcodegen generate` ile üretilir.
+name: QRServis
+options:
+  bundleIdPrefix: com.qrmenuofficial
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  developmentLanguage: tr
+
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    exactVersion: 13.3.0
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0" # iOS'un kendi sürümü; Android versionName/versionCode ile ilgisi yok
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    # Sertifikasız simülatör imzası: anahtar zinciri (Firebase Auth) tamamen imzasız uygulamada çalışmaz.
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  QRServis:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: Firebase
+        product: FirebaseAuth
+      - package: Firebase
+        product: FirebaseFirestore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.qrmenuofficial.qrservis
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        OTHER_LDFLAGS: "$(inherited) -ObjC"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: QR Servis
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: tr
+        CFBundleLocalizations: [tr]
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UIUserInterfaceStyle: Dark
+        UILaunchScreen:
+          UIColorName: AcilisZemini
+        UIAppFonts: [Inter-Regular.ttf, Inter-SemiBold.ttf, Inter-Bold.ttf]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Yalnız yerel ağ adreslerine düz HTTP: Firebase emülatör testleri. İnternet trafiği HTTPS kalır.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+
+  BirimTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/Birim, Tests/Ortak]
+    dependencies:
+      - target: QRServis
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+
+  ArayuzTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/Arayuz, Tests/Ortak]
+    dependencies:
+      - target: QRServis
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  QRServis:
+    build:
+      targets:
+        QRServis: all
+        BirimTests: [test]
+        ArayuzTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - name: BirimTests
+          parallelizable: false
+        - name: ArayuzTests
+          parallelizable: false
+    archive:
+      config: Release

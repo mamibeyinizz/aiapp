@@ -1,0 +1,69 @@
+name: iOS build
+
+# Yalnız ios/ değişince (belgeler hariç): macOS dakikası Linux'un ~10 katı fiyatına.
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - '!ios/**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Araçlar
+        run: |
+          xcodebuild -version
+          echo "JAVA_HOME=${JAVA_HOME_21_arm64:-$JAVA_HOME}" >> "$GITHUB_ENV"
+          brew install --quiet xcodegen
+          npm install --global --silent --no-fund --no-audit firebase-tools@14
+      - uses: actions/cache@v4
+        with:
+          path: ios/SourcePackages
+          key: ios-spm-${{ hashFiles('ios/project.yml') }}
+      - name: Proje üret
+        run: xcodegen generate
+      - name: Derle (sertifikasız, simülatör)
+        run: |
+          xcrun simctl boot "iPhone 17" || true
+          set -o pipefail
+          xcodebuild build-for-testing -project QRServis.xcodeproj -scheme QRServis \
+            -destination "generic/platform=iOS Simulator" ARCHS=arm64 \
+            -derivedDataPath DerivedData -clonedSourcePackagesDirPath SourcePackages \
+            -skipPackagePluginValidation -skipMacroValidation | xcbeautify --renderer github-actions
+      # Emülatör kök firebase.json'ı ve depodaki firestore.rules'u kullanır; "demo-" projesi canlıya bağlanamaz.
+      - name: Test (birim + emülatör + arayüz)
+        run: firebase --config ../firebase.json emulators:exec --only auth,firestore --project demo-qrservis "bash ci/test.sh"
+      - name: Ekran görüntülerini çıkar
+        if: ${{ !cancelled() }}
+        run: python3 ci/goruntuler.py
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ios-ekran-goruntuleri
+          path: ios/goruntuler
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-test-gunlugu
+          path: ios/sonuc/*.log
+          retention-days: 7
+          if-no-files-found: ignore

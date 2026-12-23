@@ -1,0 +1,13 @@
+# XcodeGen üretir (kaynak: project.yml)
+*.xcodeproj/
+DerivedData/
+SourcePackages/
+*.xcresult
+xcuserdata/
+# İmzalama malzemesi asla depoya girmez
+*.p8
+*.p12
+*.mobileprovision
+App/Info.plist
+sonuc/
+goruntuler/

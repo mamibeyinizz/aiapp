@@ -1,0 +1,197 @@
+import SwiftUI
+
+/// Garson > Çağrılar (Android `NotificationsTab`). Vardiya kapalıyken çağrılar gizlidir.
+struct CagrilarEkrani: View {
+    @ObservedObject var model: CagrilarModel
+    var vardiyamiAc: () -> Void
+    @State private var iptalEdilecek: Cagri?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let h = model.serit { HataSeridi(hata: h, tekrarDene: model.tekrarDene) }
+            switch model.vardiya {
+            case .bilinmiyor:
+                if model.serit == nil { ProgressView().tint(Renk.altin).accessibilityLabel("Yükleniyor") }
+            case .kapali:
+                ScrollView { KapaliVardiyaKarti(konumKontrolu: model.konumKontrolu).padding(16).frame(maxWidth: 720) }
+            case .acik(let v):
+                AcikVardiyaSeridi(vardiya: v, ac: vardiyamiAc)
+                liste
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .background(Renk.zemin)
+        .overlay(alignment: .top) { onaySeridi }
+        .animation(.easeOut(duration: 0.25), value: model.satirlar)
+        .bildirim($model.bildirim)
+        .sheet(item: $iptalEdilecek) { c in
+            SiparisIptalSayfasi { neden in Task { await model.iptalEt(c, neden: neden) } }
+        }
+    }
+
+    @ViewBuilder private var liste: some View {
+        if !model.satirlar.isEmpty {
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    ForEach(model.satirlar) { s in
+                        CanliSatirKarti(satir: s, islemde: model.islemde,
+                                        onayla: { c in Task { await model.onayla(c) } }, iptal: { iptalEdilecek = $0 })
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+        } else {
+            Spacer()
+            if model.yuklendi {
+                BosDurum(ikon: "bell", baslik: "Bekleyen çağrı yok",
+                         aciklama: "Masalardan gelen garson, hesap ve sipariş çağrıları anında burada belirir.")
+                    .accessibilityIdentifier("calls_empty_state")
+            } else if model.serit == nil {
+                ProgressView().tint(Renk.altin).accessibilityLabel("Yükleniyor")
+            }
+            Spacer()
+        }
+    }
+
+    @ViewBuilder private var onaySeridi: some View {
+        if let o = model.onayOlayi {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 26)).foregroundColor(Renk.yesil)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("\(CanliCagrilar.masaBasligi(o.masaNo)) Onaylandı").yazi(.titleMedium)
+                    Text("\(o.onaylayanAd.isEmpty ? "Personel" : o.onaylayanAd) tarafından onaylandı.").yazi(.bodyMedium, Renk.metinIkincil)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(16)
+            .kart(kenar: Renk.altin.opacity(0.4))
+            .shadow(radius: 6)
+            .padding(16)
+            .frame(maxWidth: 720)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("live_approval_banner")
+            .task(id: "\(o)") {
+                UIAccessibility.post(notification: .announcement, argument: "\(CanliCagrilar.masaBasligi(o.masaNo)) onaylandı")
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if !Task.isCancelled { withAnimation { model.onayOlayi = nil } }
+            }
+        }
+    }
+}
+
+private struct KapaliVardiyaKarti: View {
+    var konumKontrolu: Bool
+
+    var body: some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 14) {
+                HStack(spacing: 6) {
+                    Image(systemName: konumKontrolu ? "location.fill" : "location.slash")
+                        .font(.system(size: 12)).foregroundColor(konumKontrolu ? Renk.yesil : Renk.metinIkincil)
+                    Text(konumKontrolu ? "Konum Doğrulaması Aktif" : "Konum Doğrulaması Kapalı")
+                        .yazi(.labelMedium, konumKontrolu ? Renk.metin : Renk.metinIkincil)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Renk.yuzeyIkincil.opacity(konumKontrolu ? 1 : 0.5))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Renk.kenar))
+                Text("Vardiyanı başlatınca çağrılar görünecek").yazi(.titleMedium)
+                // Faz 1 vardiya yazmaz; Faz 2'de bu metnin yerini "Vardiyayı Başlat" düğmesi alır.
+                Text("Vardiya başlatma iPhone sürümünde henüz yok. Şimdilik Android uygulamasından başlatın; çağrılar burada kendiliğinden açılır.")
+                    .yazi(.bodyMedium, Renk.metinIkincil)
+            }
+            .multilineTextAlignment(.center)
+            .padding(20)
+            .frame(maxWidth: .infinity)
+            .kart()
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("shift_card_closed")
+            BosDurum(ikon: "clock", baslik: "Vardiya Kapalı")
+        }
+    }
+}
+
+private struct AcikVardiyaSeridi: View {
+    var vardiya: Vardiya
+    var ac: () -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { t in
+            let s = VardiyaSeridi(vardiya, simdi: t.date)
+            let uzun = s.onem != .normal
+            let renk = s.onem == .cokUzun ? Renk.kirmiziMetin : (s.uyari ? Renk.kehribar : Renk.metin)
+            Button(action: ac) {
+                HStack(spacing: 8) {
+                    Circle().fill(vardiya.molada ? Renk.kehribar : Renk.yesil).frame(width: 8, height: 8)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(s.metin).yazi(.labelLarge, renk)
+                        if uzun { Text(VardiyaSeridi.uzunVardiyaMesaji).yazi(.bodySmall, renk) }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Renk.metinIkincil)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(minHeight: 48)
+                .kart(kenar: uzun ? renk : Renk.kenar, kalinlik: uzun ? 2 : 1, kose: 12)
+            }
+            .accessibilityLabel([s.metin.replacingOccurrences(of: " · ", with: ", "), uzun ? VardiyaSeridi.uzunVardiyaMesaji : nil]
+                .compactMap { $0 }.joined(separator: ". "))
+            .accessibilityHint("Vardiyam sekmesini açar")
+            .accessibilityIdentifier("shift_card_open")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(maxWidth: 720)
+    }
+}
+
+private struct SiparisIptalSayfasi: View {
+    var iptalEt: (String) -> Void
+    @Environment(\.dismiss) private var kapat
+    @State private var neden = ""
+    @State private var hataVar = false
+    @FocusState private var odakta: Bool
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Siparişi İptal Et").yazi(.titleMedium).accessibilityAddTraits(.isHeader)
+                Text("Lütfen siparişin iptal edilme nedenini giriniz:").yazi(.bodyMedium, Renk.metinIkincil)
+                TextField("", text: $neden, prompt: Text("İptal nedeni").foregroundColor(Renk.metinIkincil), axis: .vertical)
+                    .lineLimit(1...3)
+                    .yazi(.bodyLarge)
+                    .focused($odakta)
+                    .padding(14)
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(hataVar ? Renk.kirmizi : (odakta ? Renk.metin : Renk.metinIkincil)))
+                    .onChange(of: neden) { _ in hataVar = false }
+                    .accessibilityLabel("İptal nedeni")
+                    .accessibilityIdentifier("cancel_reason_input")
+                if hataVar { Text("Lütfen iptal nedenini giriniz.").yazi(.bodyMedium, Renk.kirmiziMetin) }
+                HStack(spacing: 8) {
+                    Button("Vazgeç") { kapat() }
+                        .buttonStyle(CerceveDugme(renk: Renk.metinIkincil, kenar: .clear))
+                        .accessibilityIdentifier("dismiss_cancel_button")
+                    Button("İptal Et") {
+                        let n = neden.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if n.isEmpty { hataVar = true; return }
+                        iptalEt(n)
+                        kapat()
+                    }
+                    .buttonStyle(DolguDugme(zemin: Renk.kirmizi, metin: Renk.metin))
+                    .accessibilityIdentifier("confirm_cancel_button")
+                }
+            }
+            .padding(20)
+        }
+        .background(Renk.yuzey.ignoresSafeArea())
+        .presentationDetents([.medium])
+        .preferredColorScheme(.dark)
+        .onAppear { odakta = true }
+    }
+}
