@@ -36,32 +36,62 @@ class EkranTesti: XCTestCase {
         s.tap()
         s.typeText(sifre)
         app.buttons["login_button"].tap()
-        parolaKaydetmeyiKapat()
-    }
-
-    /// Başarılı girişten sonra iOS'un "Parolayı kaydet?" penceresi (uygulamanın değil) ekranı örtebilir.
-    private func parolaKaydetmeyiKapat() {
-        let sistem = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for _ in 0..<8 {
-            for p in [app!, sistem] {
-                for ad in ["Not Now", "Şimdi Değil"] where p.buttons[ad].firstMatch.exists {
-                    p.buttons[ad].firstMatch.tap()
-                    return
-                }
-            }
+        // Pencere geç gelebilir; gelmesi için kısa süre tanınır, geldiyse gidene kadar kapatılır.
+        for _ in 0..<12 {
             if oge("login_error_text").exists { return }
+            if parolaPenceresiniKapat() {
+                while parolaPenceresiniKapat() {}
+                return
+            }
             Thread.sleep(forTimeInterval: 0.4)
         }
+    }
+
+    /// Başarılı girişten sonra iOS'un (uygulamanın değil) "Parolayı kaydet?" penceresi gelebilir. Pencere, erişilebilirlik
+    /// ağacına ekranda çizilmeden saniyeler önce girer; o sırada yapılan dokunuş boşa gider. Bu yüzden tek deneme yetmez.
+    @discardableResult
+    private func parolaPenceresiniKapat() -> Bool {
+        for p in [app!, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            let b = p.buttons["Not Now"].firstMatch
+            guard b.exists else { continue }
+            if b.isHittable { b.tap() }
+            Thread.sleep(forTimeInterval: 1)
+            return true
+        }
+        return false
+    }
+
+    /// Öğe var olana ve üstü açık kalana kadar bekler; araya giren parola penceresini kapatır.
+    @discardableResult
+    func erisilir(_ e: XCUIElement, _ sure: TimeInterval = 25, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        if dokunulabilirBekle(e, sure) { return e }
+        XCTFail("erişilemiyor: \(e)", file: file, line: line)
+        return e
+    }
+
+    /// Süre dolunca yine dokunur: ekran dışında kalan öğeye `tap()` kendisi kaydırır, kaydıramazsa testi kırar.
+    func dokun(_ e: XCUIElement) {
+        dokunulabilirBekle(e, 10)
+        e.tap()
+    }
+
+    @discardableResult
+    private func dokunulabilirBekle(_ e: XCUIElement, _ sure: TimeInterval) -> Bool {
+        let son = Date().addingTimeInterval(sure)
+        while Date() < son {
+            if !parolaPenceresiniKapat(), e.exists, e.isHittable { return true }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        return false
     }
 
     /// Başlık yalnız var olmakla kalmaz, ekranda görünür (iPad'de sekme çubuğu başlığın yerini alır).
     func baslikGorunur(_ ad: String, file: StaticString = #filePath, line: UInt = #line) {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        let b = bekle(app.navigationBars[ad].staticTexts[ad], file: file, line: line)
-        XCTAssertTrue(b.isHittable, "başlık görünmüyor: \(ad)", file: file, line: line)
+        erisilir(app.navigationBars[ad].staticTexts[ad], file: file, line: line)
     }
 
-    func sekme(_ ad: String) { bekle(app.tabBars.buttons[ad].exists ? app.tabBars.buttons[ad] : app.buttons[ad].firstMatch).tap() }
+    func sekme(_ ad: String) { dokun(app.tabBars.buttons[ad].exists ? app.tabBars.buttons[ad] : app.buttons[ad].firstMatch) }
 }
 
 /// Bellek içi demo veriyle; ağ yok.
@@ -84,36 +114,37 @@ final class DemoEkranTests: EkranTesti {
         girisYap("garson", sifre)
         bekle(oge("shift_card_open"))
         bekle(app.buttons["approve_button_c4"])
+        erisilir(app.buttons["approve_button_c1"])
         XCTAssertTrue(app.staticTexts["Sipariş · 3 ürün"].exists || oge("call_card_c2").label.contains("sipariş, 3 ürün"))
         goruntu("03-garson-cagrilar")
 
-        app.buttons["approve_button_c1"].tap()
+        dokun(app.buttons["approve_button_c1"])
         XCTAssertTrue(bekle(oge("live_approval_banner")).label.contains("Masa 5 Onaylandı"))
         goruntu("04-garson-onaylandi")
         XCTAssertTrue(oge("live_approval_banner").waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.buttons["approve_button_c1"].exists)
 
-        app.buttons["cancel_button_c2"].tap()
+        dokun(app.buttons["cancel_button_c2"])
         let neden = bekle(oge("cancel_reason_input"))
-        app.buttons["confirm_cancel_button"].tap()
+        dokun(app.buttons["confirm_cancel_button"])
         bekle(app.staticTexts["Lütfen iptal nedenini giriniz."])
         neden.typeText("Ürün kalmadı")
         goruntu("05-siparis-iptal")
-        app.buttons["confirm_cancel_button"].tap()
+        dokun(app.buttons["confirm_cancel_button"])
         XCTAssertTrue(app.buttons["cancel_button_c2"].waitForNonExistence(timeout: 10))
 
         // Kapanan çağrılar 20 sn sonra düşer; kalanlar da onaylanınca liste boşalır.
-        app.buttons["approve_button_c3"].tap()
-        app.buttons["approve_button_c4"].tap()
+        dokun(app.buttons["approve_button_c3"])
+        dokun(app.buttons["approve_button_c4"])
         bekle(app.staticTexts["Bekleyen çağrı yok"], 40)
         goruntu("06-garson-bos")
 
         sekme("Profilim")
-        bekle(app.buttons["logout_button"])
+        erisilir(app.buttons["logout_button"])
         baslikGorunur("Profilim")
         goruntu("07-garson-profil")
-        app.buttons["logout_button"].tap()
-        bekle(app.alerts.buttons["Çıkış Yap"]).tap()
+        dokun(app.buttons["logout_button"])
+        dokun(app.alerts.buttons["Çıkış Yap"])
         bekle(app.buttons["login_button"])
     }
 
@@ -136,9 +167,9 @@ final class DemoEkranTests: EkranTesti {
             if ad == "mudur" {
                 sekme("Ekip")
                 bekle(app.navigationBars["Ekip"])
-                app.buttons["hesap_menusu"].firstMatch.tap()
-                bekle(app.buttons["Çıkış Yap"].firstMatch).tap()
-                bekle(app.alerts.buttons["Çıkış Yap"]).tap()
+                dokun(app.buttons["hesap_menusu"].firstMatch)
+                dokun(app.buttons["Çıkış Yap"].firstMatch)
+                dokun(app.alerts.buttons["Çıkış Yap"])
                 bekle(app.buttons["login_button"])
             }
         }
@@ -147,7 +178,7 @@ final class DemoEkranTests: EkranTesti {
     func test5_BuyukYazi() {
         ac(["-demoVeri", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         girisYap("garson", sifre)
-        bekle(app.buttons["approve_button_c1"])
+        erisilir(app.buttons["approve_button_c1"])
         goruntu("12-garson-buyuk-yazi")
     }
 }
@@ -163,12 +194,12 @@ final class EmulatorAkisTests: EkranTesti {
 
         ac(["-emulator"])
         girisYap("garson1", Emulator.sifre)
-        bekle(app.buttons["approve_button_e1"], 30)
+        erisilir(app.buttons["approve_button_e1"])
         // Uygulama açıkken gelen çağrı kendiliğinden listeye düşer.
         try await Emulator.yaz("calls/e2", ["branchId": "sube1", "masaNo": "4", "tip": "hesap", "durum": "bekliyor", "createdAt": Date()])
-        bekle(app.buttons["approve_button_e2"])
+        erisilir(app.buttons["approve_button_e2"])
         goruntu("13-emulator-canli-cagri")
-        app.buttons["approve_button_e1"].tap()
+        dokun(app.buttons["approve_button_e1"])
         bekle(oge("live_approval_banner"))
         var belge = try await Emulator.oku("calls/e1")
         for _ in 0..<20 where belge["durum"]?["stringValue"] as? String != "onaylandi" {
@@ -182,6 +213,6 @@ final class EmulatorAkisTests: EkranTesti {
         app.terminate()
         app.launchArguments = ["-emulator"]
         app.launch()
-        bekle(app.buttons["approve_button_e2"], 30)
+        erisilir(app.buttons["approve_button_e2"])
     }
 }
