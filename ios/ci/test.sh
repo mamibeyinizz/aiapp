@@ -9,6 +9,7 @@ kos() { # ad, cihaz, ek argümanlar
     -derivedDataPath DerivedData -resultBundlePath "sonuc/$ad.xcresult" "$@" 2>&1 | tee "sonuc/$ad.log" | xcbeautify
 }
 mkdir -p sonuc
+xcrun simctl boot "iPad (A16)" &  # iPhone testleri koşarken açılsın
 kos iphone "iPhone 17"; a=$?
 kos ipad "iPad (A16)" -only-testing:ArayuzTests/DemoEkranTests/test2_GarsonCagriOnaylar; b=$?
 exit $((a | b))

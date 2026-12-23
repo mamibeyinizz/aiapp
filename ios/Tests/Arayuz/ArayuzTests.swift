@@ -36,6 +36,22 @@ class EkranTesti: XCTestCase {
         s.tap()
         s.typeText(sifre)
         app.buttons["login_button"].tap()
+        parolaKaydetmeyiKapat()
+    }
+
+    /// Başarılı girişten sonra iOS'un "Parolayı kaydet?" penceresi (uygulamanın değil) ekranı örtebilir.
+    private func parolaKaydetmeyiKapat() {
+        let sistem = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<8 {
+            for p in [app!, sistem] {
+                for ad in ["Not Now", "Şimdi Değil"] where p.buttons[ad].firstMatch.exists {
+                    p.buttons[ad].firstMatch.tap()
+                    return
+                }
+            }
+            if oge("login_error_text").exists { return }
+            Thread.sleep(forTimeInterval: 0.4)
+        }
     }
 
     func sekme(_ ad: String) { bekle(app.tabBars.buttons[ad].exists ? app.tabBars.buttons[ad] : app.buttons[ad].firstMatch).tap() }
