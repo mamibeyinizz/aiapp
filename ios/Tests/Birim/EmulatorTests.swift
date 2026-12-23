@@ -69,7 +69,8 @@ final class EmulatorTests: XCTestCase {
 
     func testGarsonYalnizKendiSubesininSonCagrilariniGorur() async throws {
         _ = try await gir()
-        let anlik = try XCTUnwrap(await cagriSonucu("sube1")).get()
+        let sonuc = await cagriSonucu("sube1")
+        let anlik = try XCTUnwrap(sonuc).get()
         XCTAssertEqual(Set(anlik.cagrilar.map(\.id)), ["c1", "c2"])
         XCTAssertEqual(anlik.cagrilar.first { $0.id == "c2" }?.urunAdedi, 2)
         let diger = await cagriSonucu("sube2")
