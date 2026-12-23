@@ -40,8 +40,8 @@ class EkranTesti: XCTestCase {
         for _ in 0..<12 {
             if oge("login_error_text").exists { return }
             if parolaPenceresiniKapat() {
-                while parolaPenceresiniKapat() {}
-                return
+                for _ in 0..<10 where !parolaPenceresiniKapat() { return }
+                return XCTFail("parola penceresi kapanmıyor")
             }
             Thread.sleep(forTimeInterval: 0.4)
         }
