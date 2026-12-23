@@ -54,6 +54,13 @@ class EkranTesti: XCTestCase {
         }
     }
 
+    /// Başlık yalnız var olmakla kalmaz, ekranda görünür (iPad'de sekme çubuğu başlığın yerini alır).
+    func baslikGorunur(_ ad: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let b = bekle(app.navigationBars[ad].staticTexts[ad], file: file, line: line)
+        XCTAssertTrue(b.isHittable, "başlık görünmüyor: \(ad)", file: file, line: line)
+    }
+
     func sekme(_ ad: String) { bekle(app.tabBars.buttons[ad].exists ? app.tabBars.buttons[ad] : app.buttons[ad].firstMatch).tap() }
 }
 
@@ -103,6 +110,7 @@ final class DemoEkranTests: EkranTesti {
 
         sekme("Profilim")
         bekle(app.buttons["logout_button"])
+        baslikGorunur("Profilim")
         goruntu("07-garson-profil")
         app.buttons["logout_button"].tap()
         bekle(app.alerts.buttons["Çıkış Yap"]).tap()
@@ -113,6 +121,7 @@ final class DemoEkranTests: EkranTesti {
         ac(["-demoVeri"])
         girisYap("garson.kapali", sifre)
         bekle(oge("shift_card_closed"))
+        baslikGorunur("Çağrılar")
         XCTAssertFalse(app.buttons["approve_button_c1"].exists)
         goruntu("08-garson-vardiya-kapali")
     }
@@ -121,7 +130,7 @@ final class DemoEkranTests: EkranTesti {
         for (ad, baslik, no) in [("mudur", "Çağrılar", "09"), ("admin", "Şubeler", "10"), ("mutfak", "Mutfak", "11")] {
             ac(["-demoVeri"])
             girisYap(ad, sifre)
-            bekle(app.navigationBars[baslik])
+            baslikGorunur(baslik)
             bekle(app.staticTexts["Yakında"])
             goruntu("\(no)-\(ad)")
             if ad == "mudur" {

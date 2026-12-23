@@ -106,7 +106,6 @@ enum Gorunum {
         nav.backgroundColor = Renk.uiRenk("BrandDeepForest")
         nav.shadowColor = .clear
         let metin = Renk.uiRenk("BrandOffWhite")
-        nav.largeTitleTextAttributes = [.font: Yazi.headlineMedium.uiFont(enCok: 40), .foregroundColor: metin]
         nav.titleTextAttributes = [.font: Yazi.titleMedium.uiFont(enCok: 24), .foregroundColor: metin]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav

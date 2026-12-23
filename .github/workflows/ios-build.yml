@@ -61,7 +61,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: ios-test-gunlugu
           path: ios/sonuc/*.log

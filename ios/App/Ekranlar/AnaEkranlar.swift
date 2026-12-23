@@ -11,6 +11,8 @@ private struct Sayfa<Icerik: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Renk.zemin.ignoresSafeArea())
                 .navigationTitle(baslik)
+                // iOS 26, kökü ScrollView olan ekranda büyük başlığı çizmiyor; küçük başlık her ekranda görünür.
+                .navigationBarTitleDisplayMode(.inline)
         }
     }
 }
