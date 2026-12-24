@@ -41,15 +41,6 @@ aday = [([int(n) for n in re.findall(r"\d+", s)], c["udid"]) for s, l in json.lo
         if "SimRuntime.iOS" in s for c in l if c["name"] == sys.argv[1]]
 print(max(aday)[1])' "$1"
 }
-# Açılış bittikten sonra da arka plan işleri sürer; işlemci boşalana kadar en çok 60 sn beklenir.
-sakinles() {
-  local bos=0 son=$((SECONDS + 60))
-  while [ $SECONDS -lt $son ]; do
-    bos=$(top -l 2 -n 0 -s 2 | awk '/CPU usage/ { b = int($7) } END { print b + 0 }')
-    [ "${bos:-0}" -ge 50 ] && break
-  done
-  yaz "işlemci boşluğu %$bos"
-}
 simulator_hazir() { # udid
   local acik
   for acik in $(xcrun simctl list devices booted | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}'); do
@@ -61,7 +52,6 @@ simulator_hazir() { # udid
     sureli 240 xcrun simctl bootstatus "$1" -b || { yaz "HATA: simülatör açılmıyor"; return 1; }
   fi
   yaz "simülatör hazır: $1"
-  sakinles
 }
 
 kos() { # ad, udid, ek argümanlar

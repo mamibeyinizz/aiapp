@@ -7,9 +7,14 @@ final class KaynakTests: XCTestCase {
     func testSeslerAcilirVeUcSaniyeyiAsmaz() throws {
         for s in Ses.allCases where s != .sessiz {
             let u = try XCTUnwrap(Bundle.main.url(forResource: s.dosya, withExtension: "wav"), s.ad)
-            let o = try AVAudioPlayer(contentsOf: u)
-            XCTAssertTrue(o.prepareToPlay(), s.ad)
-            XCTAssertTrue((1...CagriUyarisi.enUzunCalma).contains(o.duration), "\(s.ad): \(o.duration)")
+            // Oynatıcı yerine dosya okunur: AVAudioPlayer ile bu test Codemagic'te 210 sn sürdü (GitHub'da 2,5 sn).
+            let dosya = try AVAudioFile(forReading: u)
+            XCTAssertGreaterThan(dosya.length, 0, s.ad)
+            let tampon = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: dosya.processingFormat, frameCapacity: AVAudioFrameCount(dosya.length)), s.ad)
+            try dosya.read(into: tampon)
+            XCTAssertEqual(AVAudioFramePosition(tampon.frameLength), dosya.length, s.ad)
+            let sure = Double(dosya.length) / dosya.processingFormat.sampleRate
+            XCTAssertTrue((1...CagriUyarisi.enUzunCalma).contains(sure), "\(s.ad): \(sure)")
         }
     }
 
