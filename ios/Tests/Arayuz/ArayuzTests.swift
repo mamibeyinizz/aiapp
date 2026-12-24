@@ -41,7 +41,8 @@ class EkranTesti: XCTestCase {
         dokun(s) { !odakOkunur || self.odakta(s) }
         s.typeText(sifre)
         let giris = app.buttons["login_button"]
-        dokun(giris) { !giris.exists || !giris.isEnabled || self.oge("login_error_text").exists }
+        // Tek sorgu: giriş 0,15 sn sürebilir; `exists` ile `isEnabled` arasında düğme kaybolursa özellik okuması testi kırar.
+        dokun(giris) { !self.etiketli("login_button", "Giriş Yap").exists || self.oge("login_error_text").exists }
         // Pencere geç gelebilir; gelmesi için kısa süre tanınır, geldiyse gidene kadar kapatılır.
         for _ in 0..<12 {
             if oge("login_error_text").exists { return }
@@ -63,8 +64,8 @@ class EkranTesti: XCTestCase {
         for p in [app!, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
             let b = p.buttons["Not Now"].firstMatch
             guard b.exists else { continue }
-            if b.isHittable { b.tap() }
-            Thread.sleep(forTimeInterval: 1)
+            // Kapanırken yeniden bakılmasın: `exists` ile `isHittable` arasında kaybolan düğme testi kırar.
+            if b.isHittable { b.tap(); _ = b.waitForNonExistence(timeout: 3) } else { Thread.sleep(forTimeInterval: 1) }
             return true
         }
         return false
@@ -107,7 +108,7 @@ class EkranTesti: XCTestCase {
             } while Date() < son
             guard tekrar < 3 else { break }
             parolaPenceresiniKapat()
-            if e.exists, e.isHittable, !oldu() { e.tap() }
+            if !oldu(), e.exists, e.isHittable { e.tap() }
         }
         return false
     }
