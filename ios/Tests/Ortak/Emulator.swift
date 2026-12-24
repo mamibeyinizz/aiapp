@@ -59,10 +59,12 @@ enum Emulator {
         case let s as String: return ["stringValue": s]
         case let b as Bool: return ["booleanValue": b]
         case let i as Int: return ["integerValue": "\(i)"]
+        case let o as Double: return ["doubleValue": o]
         case let d as Date: return ["timestampValue": ISO8601DateFormatter().string(from: d)]
         case let m as [String: Any]: return ["mapValue": ["fields": m.mapValues(deger)]]
         case let l as [Any]: return ["arrayValue": ["values": l.map(deger)]]
-        default: return ["nullValue": NSNull()]
+        case is NSNull: return ["nullValue": NSNull()]
+        default: preconditionFailure("desteklenmeyen değer: \(v)")
         }
     }
 

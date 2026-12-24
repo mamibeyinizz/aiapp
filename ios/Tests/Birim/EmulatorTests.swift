@@ -203,6 +203,29 @@ final class EmulatorTests: XCTestCase {
         await reddedilir({ try await self.arka.molayaCik(vardiyaId: v.id) }, "kapanmış vardiyada mola")
     }
 
+    /// Ekranın yaptığı sıra: dinleyiciler açıkken vardiya başlatılır; mola okuması izin hatasına düşmez.
+    func testVardiyaModeliBaslatMolaBitir() async throws {
+        let uid = try await gir()
+        let m = VardiyaModel(arkaUc: arka, konum: DemoKonum(), profil: Profil(uid: uid, rol: .garson, subeId: "sube1", ad: "Ayşe", kullaniciAdi: "garson1"))
+        defer { m.durdur() }
+        func oluncaya(_ ad: String, _ kosul: () -> Bool) async throws {
+            for _ in 0..<100 where !kosul() { try await Task.sleep(nanoseconds: 100_000_000) }
+            XCTAssertTrue(kosul(), "\(ad): \(m.durum) \(m.molalar) \(String(describing: m.serit)) \(m.bildirim ?? "")")
+        }
+        m.baslat()
+        try await oluncaya("kapalı") { m.durum == .kapali }
+        await m.vardiyayiBaslat()
+        try await oluncaya("açık") { m.acikVardiya?.yazildi == true }
+        await m.molaDegistir()
+        try await oluncaya("mola sürüyor") { m.molalar.count == 1 && m.acikVardiya?.molada == true }
+        XCTAssertNil(m.serit)
+        await m.molaDegistir()
+        try await oluncaya("mola bitti") { m.molalar.first?.bitis != nil && m.acikVardiya?.molada == false }
+        await m.vardiyayiBitir()
+        try await oluncaya("bitti") { m.durum == .kapali }
+        XCTAssertNil(m.serit)
+    }
+
     func testDuyuruOkunurVeOkunduYazilir() async throws {
         let bas = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down) - 600)
         func duyuru(_ id: String, _ ek: [String: Any]) async throws {

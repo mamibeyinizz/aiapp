@@ -83,7 +83,11 @@ final class FirebaseArkaUc: ArkaUc {
     func acikVardiyayiDinle(uid: String, _ degisti: @escaping @MainActor (Result<Vardiya?, VeriHatasi>) -> Void) -> DinlemeyiBitir {
         let sorgu = db.collection("shifts").whereField("garsonUid", isEqualTo: uid).whereField("durum", isEqualTo: "acik")
         return dinle(sorgu, degisti) { anlik in
-            if let b = anlik.documents.first { return .some(Vardiya(id: b.documentID, veri: Self.duzVeri(b))) }
+            if let b = anlik.documents.first {
+                var v = Vardiya(id: b.documentID, veri: Self.duzVeri(b))
+                v.yazildi = !b.metadata.hasPendingWrites
+                return .some(v)
+            }
             // Çevrimdışı boş önbellek "vardiya kapalı" demek değildir: sunucu yanıtı beklenir.
             return anlik.metadata.isFromCache ? nil : .some(nil)
         }

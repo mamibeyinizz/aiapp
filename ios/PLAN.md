@@ -151,6 +151,7 @@ Faz 2:
 - Konum açıklamasında yalnız "Devam" var, "Vazgeç" yok: Apple, sistem penceresinden önce çıkış düğmesine izin vermiyor (5.1.1(iv)). İzin önceden reddedildiyse "Konumsuz Başlat / Ayarları Aç / Vazgeç" sorulur.
 - Yalnız "yaklaşık konum" verilmişse tam konum bir kez istenir; verilmezse `konumDogrulandi: false`.
 - Mola başlatma/bitirme tek toplu yazmadır; Android'de iki ayrı yazma olduğu için bağlantı koparsa yarım kalabiliyor.
+- Molalar, yeni vardiya sunucuya yazıldıktan sonra dinlenir. Daha erken dinlenirse mola okuma kuralı vardiya belgesini bulamaz ve "Bu veriyi görme yetkiniz yok" şeridi kalıcı olur (iOS'ta görüldü, düzeltildi). Android aynı sırayı kullanıyor (`AppViewModel.listenActiveShiftBreaks`); orada da olabilir, denenmedi.
 - Pil optimizasyonu ve fiş uyarısı satırları yok (iOS'ta karşılığı yok / `ORDERS_ENABLED` kapalı). Titreşim satırı iPad'de gizli.
 - Geçmiş, Android'deki gibi yalnız son 24 saati gösterir.
 

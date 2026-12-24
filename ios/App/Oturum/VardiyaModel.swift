@@ -64,7 +64,7 @@ final class VardiyaModel: ObservableObject {
                         durum = yeni
                         mesgulBitir()  // yazma cihazda uygulandı; çevrimdışıyken sunucu yanıtı beklenmez
                     }
-                    molalariIzle(v?.id)
+                    molalariIzle(v)
                 case .failure(let h): hataBildir("vardiya", h)
                 }
             }
@@ -89,12 +89,15 @@ final class VardiyaModel: ObservableObject {
         baslat()
     }
 
-    private func molalariIzle(_ vardiyaId: String?) {
-        guard dinlenenMola != vardiyaId else { return }
+    /// Mola okuma kuralı vardiya belgesine bakar: vardiya sunucuya yazılmadan dinlenirse kalıcı "izin yok" alınır.
+    private func molalariIzle(_ v: Vardiya?) {
+        guard dinlenenMola != v?.id else { return }
         bitirenler.removeValue(forKey: "molalar")?()
-        dinlenenMola = vardiyaId
+        dinlenenMola = nil
         if !molalar.isEmpty { molalar = [] }
-        guard let vardiyaId else { return }
+        guard let v, v.yazildi else { return }
+        let vardiyaId = v.id
+        dinlenenMola = vardiyaId
         bitirenler["molalar"] = arkaUc.molalariDinle(vardiyaId: vardiyaId) { [weak self] sonuc in
             guard let self else { return }
             switch sonuc {

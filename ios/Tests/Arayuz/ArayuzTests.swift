@@ -370,13 +370,15 @@ final class EmulatorAkisTests: EkranTesti {
     /// Gerçek iOS konum penceresi: ret vardiyayı engellemez, kayda `konumDogrulandi: false` yazılır; izin varsa konum karşılaştırılır.
     func testKonumPenceresiVeVardiyaKaydi() async throws {
         guard #available(iOS 16.4, *) else { throw XCTSkip("konum benzetimi yok") }
-        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 41, longitude: 29))
         try await Emulator.hazirla()
         for (ad, dugme, enlem, beklenen) in [("reddeden", "Don", 41.0, false), ("subede", "Allow While", 41.0, true), ("uzakta", "Allow While", 41.05, nil)] as [(String, String, Double, Bool?)] {
             let uid = try await Emulator.kullanici(ad, ["ad": ad, "kullaniciAdi": ad, "rol": "garson", "branchId": ad])
             try await Emulator.yaz("branches/\(ad)", ["ad": ad, "locationCheckEnabled": true, "lat": enlem, "lng": 29.0, "radius": 150])
+            XCUIDevice.shared.location = XCUILocation(location: CLLocation(coordinate: .init(latitude: 41, longitude: 29), altitude: 0,
+                                                                          horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: Date()))
             app = XCUIApplication()
             app.resetAuthorizationStatus(for: .location)
+            try await Task.sleep(nanoseconds: 1_000_000_000)
             ac(["-emulator"])
             girisYap(ad, Emulator.sifre)
             dokun(app.buttons["start_shift_button"])
@@ -402,6 +404,7 @@ final class EmulatorAkisTests: EkranTesti {
                 kayit = try await Emulator.acikVardiya(uid)
             }
             XCTAssertEqual(kayit?["konumDogrulandi"]?["booleanValue"] as? Bool, beklenen, ad)
+            XCTAssertFalse(oge("listener_error_banner").exists, "vardiya açılınca izin hatası şeridi")
         }
     }
 }

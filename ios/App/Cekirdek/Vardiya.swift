@@ -6,6 +6,8 @@ struct Vardiya: Equatable {
     var baslangic: Date?
     var molada = false
     var molaBaslangic: Date?
+    /// false: yazma sunucuya henüz ulaşmadı.
+    var yazildi = true
 }
 
 extension Vardiya {

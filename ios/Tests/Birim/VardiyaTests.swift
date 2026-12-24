@@ -199,6 +199,17 @@ final class VardiyaModelTests: XCTestCase {
         XCTAssertEqual(arka.yazmaSayisi, 3)
     }
 
+    func testMolalarVardiyaSunucuyaYazilincaDinlenir() {
+        let (m, arka) = kur()
+        arka.molalar = [Mola(id: "x")]
+        arka.vardiya = Vardiya(id: "yeni", yazildi: false)
+        XCTAssertEqual(m.molalar, [], "yazılmamış vardiyanın molaları okunmaz")
+        arka.vardiya = Vardiya(id: "yeni")
+        XCTAssertEqual(m.molalar.map(\.id), ["x"])
+        arka.vardiya = Vardiya(id: "yeni", molada: true, yazildi: false)
+        XCTAssertEqual(m.molalar.map(\.id), ["x"], "bekleyen mola yazması dinlemeyi kesmez")
+    }
+
     func testHatalarVeCiftDokunma() async {
         let (m, arka) = kur(acik: true)
         arka.yazmaHatasi = .ag
