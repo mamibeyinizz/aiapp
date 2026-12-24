@@ -157,19 +157,19 @@ Kaynak: App Review Guidelines (son güncelleme 16 Ekim 2026), 2026-12-23'te okun
 
 [Kesin] Depo özel. Fiyat: macOS 0,062 USD/dk, Linux 0,006 USD/dk (yaklaşık 10 kat). Her iş yukarı yuvarlanır. Aylık dahil kullanım: Free 12 USD, Pro 18 USD; Android iş akışlarıyla ortak.
 
-Ölçülen (bu oturum, 7 koşu):
+Ölçülen (bu oturum, 9 koşu):
 
 | Koşu | Süre | Ücretlenen | Tutar |
 |---|---|---|---|
-| Tam yeşil koşu (derleme + 60 test + 18 görüntü) | 12 dk 48 sn – 15 dk 10 sn | 13–16 dk | 0,81–0,99 USD |
+| Tam yeşil koşu (derleme + 60 test + 18 görüntü) | 12 dk 4 sn – 15 dk 10 sn | 13–16 dk | 0,81–0,99 USD |
 | Derleme hatasında duran koşu | 4 dk 4 sn | 5 dk | 0,31 USD |
-| **Oturumun toplamı** | | yaklaşık 71 dk | **yaklaşık 4,40 USD** |
+| **Oturumun toplamı** | | yaklaşık 97 dk | **yaklaşık 6,00 USD** |
 
 | Aylık bütçe | Free (12 USD) | Pro (18 USD) |
 |---|---|---|
 | Android iş akışları (1–23 Aralık: 134 koşu, 754 dk; süre üst sınır) | ≈ 4,5 USD | ≈ 4,5 USD |
 | iOS'a kalan | ≈ 7,5 USD | ≈ 13,5 USD |
-| Ayda tam iOS koşusu | **≈ 8** | **≈ 14** |
+| Ayda tam iOS koşusu | **≈ 8–9** | **≈ 15** |
 
 [Muhtemel] Yoğun bir geliştirme ayında (30–40 koşu) aylık 25–40 USD çıkar; Free/Pro dahil kullanımı yetmez. Hesabın planını buradan göremedim. Hesaptaki diğer özel depolar da aynı bütçeyi yer.
 
