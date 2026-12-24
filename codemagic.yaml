@@ -1,0 +1,60 @@
+# iOS derleme ve testleri (.github/workflows/ios-build.yml ile aynı adımlar).
+# `triggering` bilerek yok: otomatik koşu olmaz, Codemagic'te "Start new build" ile dal seçilerek başlatılır.
+# İmza, gizli anahtar ve gerçek Firebase dosyası kullanılmaz; testler yalnız "demo-" projesine ve emülatöre bağlanır.
+workflows:
+  ios-build:
+    name: iOS build
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: 26.6
+      java: 21
+      vars:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/ios/SourcePackages
+    scripts:
+      - name: Araçlar
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          xcodebuild -version
+          java -version
+          brew install --quiet xcodegen
+          command -v xcbeautify || brew install --quiet xcbeautify
+          # Makinede hazır gelen firebase başka ana sürüm olabilir; GitHub'daki sürüm kullanılır.
+          npm install --prefix "$HOME/firebase-araci" --silent --no-fund --no-audit firebase-tools@14
+          "$HOME/firebase-araci/node_modules/.bin/firebase" --version
+      - name: Proje üret
+        working_directory: ios
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          xcodegen generate
+      - name: Derle (sertifikasız, simülatör)
+        working_directory: ios
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          xcrun simctl boot "iPhone 17" || true
+          xcodebuild build-for-testing -project QRServis.xcodeproj -scheme QRServis \
+            -destination "generic/platform=iOS Simulator" ARCHS=arm64 \
+            -derivedDataPath DerivedData -clonedSourcePackagesDirPath SourcePackages \
+            -skipPackagePluginValidation -skipMacroValidation | xcbeautify
+      # Emülatör kök firebase.json'ı ve depodaki firestore.rules'u kullanır.
+      # Test kırılırsa sonraki adımlar çalışmaz; bu yüzden görüntüler aynı adımda çıkarılır, adım yine kırmızı biter.
+      - name: Test (birim + emülatör + arayüz) ve ekran görüntüleri
+        working_directory: ios
+        script: |
+          #!/bin/bash
+          set -uo pipefail
+          kod=0
+          "$HOME/firebase-araci/node_modules/.bin/firebase" --config ../firebase.json emulators:exec \
+            --only auth,firestore --project demo-qrservis "bash ci/test.sh" || kod=$?
+          python3 ci/goruntuler.py || { [ "$kod" -ne 0 ] || kod=1; }
+          exit "$kod"
+    artifacts:
+      - ios/goruntuler/*
+      - ios/sonuc/*.log

@@ -1,11 +1,6 @@
 name: iOS build
 
-# Yalnız ios/ değişince (belgeler hariç): macOS dakikası Linux'un ~10 katı fiyatına.
 on:
-  push:
-    paths:
-      - 'ios/**'
-      - '!ios/**/*.md'
   workflow_dispatch:
 
 permissions:
