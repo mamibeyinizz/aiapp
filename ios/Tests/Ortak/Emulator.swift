@@ -15,7 +15,13 @@ enum Emulator {
     static func hazirla() async throws {
         do {
             try await istek("DELETE", "\(auth)/emulator/v1/projects/\(proje)/accounts")
-            try await istek("DELETE", "http://localhost:8088/emulator/v1/projects/\(proje)/databases/(default)/documents")
+            // Kapanmakta olan istemcinin dinleyicisi varken emülatör silmeye 499 dönebilir; silme tekrarlanabilir bir istektir.
+            for deneme in 1...5 {
+                do {
+                    try await istek("DELETE", "http://localhost:8088/emulator/v1/projects/\(proje)/databases/(default)/documents")
+                    break
+                } catch let h as IstekHatasi where h.kod == 499 && deneme < 5 { try await Task.sleep(nanoseconds: 500_000_000) }
+            }
         } catch let hata as URLError {
             if ProcessInfo.processInfo.environment["EMULATOR_GEREKLI"] == "1" { throw hata }
             throw XCTSkip("Firebase emülatörü çalışmıyor")

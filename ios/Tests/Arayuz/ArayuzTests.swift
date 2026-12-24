@@ -8,6 +8,9 @@ class EkranTesti: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
+    /// Açık kalan uygulama emülatöre bağlı kalır ve sonraki testin veri temizliğini bozar.
+    override func tearDown() async throws { await MainActor.run { app?.terminate() } }
+
     func ac(_ argumanlar: [String]) {
         app = XCUIApplication()
         app.launchArguments = ["-temizOturum"] + argumanlar
@@ -234,6 +237,7 @@ final class DemoEkranTests: EkranTesti {
         dokun(app.buttons["start_shift_button"])
         dokun(app.alerts.buttons["Devam"])
         etiketBekle("bildirim", "İşyerinde olmadığınız için")
+        Thread.sleep(forTimeInterval: 1)  // belirme canlandırması bitsin
         goruntu("23-sube-disinda")
         XCTAssertTrue(oge("shift_card_closed").exists)
     }
@@ -380,8 +384,10 @@ final class EmulatorAkisTests: EkranTesti {
             let sistem = XCUIApplication(bundleIdentifier: "com.apple.springboard")
                 .buttons.matching(NSPredicate(format: "label BEGINSWITH %@", dugme)).firstMatch
             bekle(sistem)
+            for _ in 0..<20 where !sistem.isHittable { try await Task.sleep(nanoseconds: 300_000_000) }
             goruntu("34-ios-konum-penceresi")
             sistem.tap()
+            if !sistem.waitForNonExistence(timeout: 5) { sistem.tap() }
             guard let beklenen else {
                 let e = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'bildirim' AND label CONTAINS 'İşyerinde olmadığınız'")).firstMatch
                 XCTAssertTrue(e.waitForExistence(timeout: 30), "şube dışında engellenmedi")

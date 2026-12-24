@@ -145,6 +145,7 @@ private struct DurumKarti: View {
             Text(baslik).yazi(.bodyMedium, Renk.metinIkincil)
             Text(metin).yazi(.titleLarge, renk)
         }
+        .multilineTextAlignment(hiza == .trailing ? .trailing : .leading)
     }
 
     private func uyari(_ m: String, _ renk: Color) -> some View { Text(m).yazi(.bodyMedium, renk) }
