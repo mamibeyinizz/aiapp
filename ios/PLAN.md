@@ -4,14 +4,14 @@ Tarih: 2026-12-23 · Kaynak: `main` 41677c8 (Android 33.0) taraması · Etiketle
 
 ## 0. Önce bilinmesi gerekenler
 
-1. **[Kesin] Bugünkü sunucuyla iPhone, ekran kilitliyken çağrıyı haber veremez.** Android çağrıyı sunucudan bildirimle değil, telefonda sürekli çalışan bir dinleyici servisle yakalıyor. iOS buna izin vermez. Çağrı oluşunca bildirim gönderen bir sunucu parçası yok (`docs/FCM_PLAN.md`: çağrı bildirimi "UYGULANMADI"). Garson telefonu cebine koyduğu an uygulama susar. Bu çözülmeden iOS sürümü garsona dağıtılmamalı.
-2. **[Kesin] Vardiya için konum zorunluluğu Apple kuralına aykırı.** 5.1.2(i): uygulama, içeriğe erişmek için konum servisini açmayı şart koşamaz. Bugün garson konum vermezse vardiya açamıyor, vardiya açamazsa çağrı göremiyor.
+1. **[Kesin] Bugünkü sunucuyla iPhone, ekran kilitliyken çağrıyı haber veremez.** Android çağrıyı sunucudan bildirimle değil, telefonda sürekli çalışan bir dinleyici servisle yakalıyor. iOS buna izin vermez. Çağrı oluşunca bildirim gönderen bir sunucu parçası yok (`docs/FCM_PLAN.md`: çağrı bildirimi "UYGULANMADI"). Garson telefonu cebine koyduğu an uygulama susar. Bu çözülmeden (Faz 2.5) iOS sürümü garsona dağıtılmamalı. Uygulama bunu garsona açıkça yazar: "Uygulama kapalıyken çağrı bildirimi gelmez."
+2. **[Kesin] Vardiya için konum zorunluluğu Apple kuralına aykırı.** 5.1.2(i): uygulama, içeriğe erişmek için konum servisini açmayı şart koşamaz. Android'de garson konum vermezse vardiya açamıyor, vardiya açamazsa çağrı göremiyor. iOS'ta karar verildi (§5, karar 4): izin reddedilirse vardiya yine açılır.
 3. **[Muhtemel] Hesap silme şartı bizi bağlıyor.** 5.1.1(v): uygulama hesap oluşturmayı destekliyorsa silmeyi de sunmalı. Müdür/admin uygulamadan personel hesabı açıyor. Mevcut "sil" yalnız `users` belgesini siliyor, giriş hesabı kalıyor.
-4. **[Kesin] Apple Developer hesabı olmadan iPhone'a hiçbir şey kurulamaz.** Yıllık 99 USD. Mac gerekmez, ama hesap gerekir.
+4. **[Kesin] Apple Developer hesabı olmadan iPhone'a hiçbir şey kurulamaz.** Yıllık 99 USD. Mac gerekmez, ama hesap gerekir. Karar: bireysel hesap (§5, karar 3).
 
 ## 1. Özellik envanteri (ekran ekran, rol rol)
 
-Durum: ✅ Faz 1'de yapıldı · F2–F5 planlanan faz.
+Durum: ✅ yapıldı (Faz 1–2) · F3–F5 planlanan faz.
 
 ### Ortak
 
@@ -20,19 +20,19 @@ Durum: ✅ Faz 1'de yapıldı · F2–F5 planlanan faz.
 | Giriş | Kullanıcı adı + şifre, şifre göster/gizle, hata metinleri, gizlilik bağlantısı, `ad@kod` çözümü, hareketli marka zemini | ✅ |
 | Oturum | Rolün tam eşleşmesi, geçersiz rol/silinmiş hesap reddi, yeniden açılışta oturumun korunması, çıkış | ✅ |
 | Dinleyici şeridi | İzin yok / bağlantı yok / yüklenemedi + Tekrar dene | ✅ |
-| Duyurular | Zil + okunmamış sayısı, Tümü/Okunmamış, açınca okundu | F2 |
-| Ayarlar | Çağrı tipine göre ses (Zil, Çan, Ding, Klasik Bildirim, Alarm, Sessiz), ses düzeyi, titreşim, sessiz modda çal, test düğmesi | F2 |
-| Hakkında | Sürüm, gizlilik politikası, açık kaynak lisansları | F2 |
+| Duyurular | Zil + okunmamış sayısı, Tümü/Okunmamış, açınca okundu | ✅ |
+| Ayarlar | Çağrı tipine göre ses (Zil, Çan, Ding, Klasik Bildirim, Alarm, Sessiz), ses düzeyi, titreşim, sessiz modda çal, test düğmesi | ✅ |
+| Hakkında | Sürüm, gizlilik politikası, açık kaynak lisansları | ✅ |
 
 ### Garson
 
 | Ekran | Özellikler | Faz |
 |---|---|---|
 | Çağrılar | Canlı liste (son 24 saat), en uzun bekleyen üstte, 60 sn dikkat / 180 sn acil, aynı masayı gruplama, Onayla, Tümünü onayla (sipariş hariç), siparişte nedenli İptal, kapanan kart 20 sn görünür, onay şeridi, vardiya kapalıyken liste gizli, açık vardiya/mola satırı | ✅ |
-| Çağrı sesi | Uygulama açıkken: en çok 3 sn ses, 30 sn'de tek hatırlatma, 5 sn alt sınır | F2 |
-| Geçmiş | Kendi işlemleri, Tümü/Bugün, ödeme etiketi | F2 |
-| Vardiyam | Başlat (konum doğrulamalı), molaya çık/dön, bitir (onaylı), mola geçmişi, 12 sa/16 sa ve 30 dk mola uyarıları | F2 |
-| Profilim | Ad, rol, gizlilik, çıkış (açık vardiya uyarısıyla) ✅; duyurular, ses ayarları, hakkında | F2 |
+| Çağrı sesi | Uygulama açıkken: en çok 3 sn ses, 30 sn'de tek hatırlatma, 5 sn alt sınır | ✅ |
+| Geçmiş | Kendi işlemleri, Tümü/Bugün, ödeme etiketi | ✅ |
+| Vardiyam | Başlat (konum doğrulamalı), molaya çık/dön, bitir (onaylı), mola geçmişi, 12 sa/16 sa ve 30 dk mola uyarıları | ✅ |
+| Profilim | Ad, rol, duyurular, ses ayarları, hakkında, gizlilik, çıkış (açık vardiya uyarısıyla) | ✅ |
 
 ### Müdür
 
@@ -57,7 +57,7 @@ Durum: ✅ Faz 1'de yapıldı · F2–F5 planlanan faz.
 
 ### Mutfak / Bar / Komi
 
-"Yakında" ekranı, Vardiyam, Profilim (Faz 1'de iskelet ✅; Vardiyam F2). Android'de de sipariş bayrağı kapalı olduğu için ana sekmeleri boş.
+"Yakında" ekranı, Vardiyam, Profilim ✅. Android'de de sipariş bayrağı kapalı olduğu için ana sekmeleri boş.
 
 ### Kapalı bayraklı özellikler — iOS'ta da KAPALI
 
@@ -79,45 +79,80 @@ Bu özellikler iOS'ta hiç yazılmayacak; Android'de açılmaları kararlaştır
 
 | Android'de | iOS'ta neden olmaz | Karşılığı |
 |---|---|---|
-| Arka planda sürekli Firestore dinleme (ön plan servisi) | Uygulama arka plana geçince birkaç saniyede askıya alınır; genel amaçlı kalıcı servis yok (2.5.4) | **Sunucudan APNs bildirimi.** Çağrı kaydını yazan tarafın (WordPress ya da Cloud Function) FCM ile `apns` bloklu bildirim yollaması gerekir |
+| Arka planda sürekli Firestore dinleme (ön plan servisi) | Uygulama arka plana geçince birkaç saniyede askıya alınır; genel amaçlı kalıcı servis yok (2.5.4) | **Sunucudan APNs bildirimi.** `calls` belgesi oluşunca **Cloud Function** FCM ile `apns` bloklu bildirim yollar (§5, karar 2) |
 | Yalnız veri taşıyan FCM mesajı + uygulamanın kendi sesi | iOS sessiz veri mesajlarını geciktirebilir/atabilir | Görünür bildirim: `apns.payload.aps.alert` + `sound` (en çok 30 sn, uygulama içinde gömülü ses) |
 | Sessiz modda da çalma (alarm kanalı) | Arka planda yalnız Critical Alerts sessiz anahtarını aşar; Apple'ın özel izni gerekir | Ön planda: `AVAudioSession.playback` ile sessiz anahtarına rağmen çalar. Arka planda: **Time Sensitive** (Odak'ı aşar, sessiz anahtarını aştığı Apple belgesinde yazmıyor) + titreşim. Critical Alerts başvurusu yapılabilir; restoran çağrısı için onay **[Tahmin]** düşük |
 | Pil optimizasyonu izni ve şeridi | iOS'ta böyle bir ayar yok | Kaldırılır. Yerine "Bildirimler kapalı" ve "Odak modunda Time Sensitive kapalı" şeridi |
 | Cihaz açılınca servisi başlatma | Uygulama kendini başlatamaz | Gerek kalmaz: APNs, uygulama hiç açılmasa da gelir |
 | "N çağrı bekliyor" kalıcı bildirimi | Kalıcı bildirim yok | Uygulama simgesi rozeti; isteğe bağlı sonra Live Activity |
 | Başka garson onaylayınca bildirimin kalkması | Kilitli cihazda garantili uzaktan silme yok | `apns-collapse-id` = çağrı kimliği ile bildirimi "Onaylandı" olarak güncelleme; uygulama açılınca eskileri temizleme |
-| 30 sn sonra tek hatırlatma (arka planda) | Uygulama uyuyorken zamanlayıcı çalışmaz | Sunucu 30 sn sonra durum hâlâ `bekliyor` ise ikinci bildirimi yollar |
+| 30 sn sonra tek hatırlatma (arka planda) | Uygulama uyuyorken zamanlayıcı çalışmaz | Cloud Function 30 sn sonra durum hâlâ `bekliyor` ise ikinci bildirimi yollar (Cloud Tasks ya da işlev içinde bekleme; Faz 2.5'te seçilir) |
 | Çağrı tipine göre kullanıcının seçtiği ses | Sesi bildirimi yollayan belirler | Tercih sunucuya yazılır ya da Notification Service Extension sesi değiştirir |
-| Konumsuz vardiya başlatamama | Mağaza kuralı 5.1.2(i) | İzin verilmezse "Müdür onayı iste" yolu **[karar gerekli]** |
+| Konumsuz vardiya başlatamama | Mağaza kuralı 5.1.2(i) | **Karar verildi:** izin yoksa vardiya açılır ve kayda `konumDogrulandi: false` yazılır; doğrulandıysa `true`. İzin var ama garson şube dışındaysa Android'deki gibi engellenir (ayrıntı aşağıda) |
 | Geri tuşuyla çıkış onayı | Donanım geri tuşu yok, uygulama kendini kapatamaz | Kaldırılır |
 | MapLibre + OpenFreeMap haritası | Engel yok | MapKit: ek bağımlılık ve anahtar gerektirmez |
 
 **Tek token sorunu.** [Kesin] `users/{uid}.fcmToken` tek değer. Aynı kişi hem Android hem iPhone kullanırsa son giriş yapan diğerinin bildirimini keser. Kural da kullanıcıya yalnız `fcmToken` ve `passwordUpdatedAt` yazdırıyor. Faz 2.5'te ayrı alan ya da alt koleksiyon için **küçük bir kural değişikliği gerekecek**. Faz 1 bu alana hiç dokunmaz.
 
-**Bildirimi kim yollasın?** Önerim WordPress: çağrıyı zaten o yazıyor, Blaze gerekmiyor, tasarımı `docs/FCM_PLAN.md`'de hazır (yalnız `apns` bloğu eksik). Cloud Function (`calls` oluşunca) daha temiz ama Blaze ister ve bugün Functions'ın canlıda olduğu doğrulanmadı.
+**Bildirimi kim yollar — karar: Cloud Function.** `calls` belgesi oluşunca tetiklenir, şubede vardiyası açık ve molada olmayan garsonlara gönderir. Gerekçe: müşteri sitelerinde servis hesabı tutulmayacak; WordPress'in göndermesi her sitede FCM yetkili anahtar demekti. Sonuç: **Faz 2.5, Firebase projesinin Blaze planına bağlıdır.** Blaze açılmadan iPhone'a arka plan bildirimi gelmez; bunun iOS tarafında çözümü yok. `docs/FCM_PLAN.md`'deki "WordPress gönderir" tasarımı bu kararla geçersizdir.
+
+### Konum doğrulaması: `shifts.konumDogrulandi`
+
+Alan yalnız vardiya **açılırken** yazılır (kurallar sonradan değiştirmeye izin vermez).
+
+| Durum | Vardiya | `konumDogrulandi` |
+|---|---|---|
+| İzin var, garson yarıçap içinde | Açılır | `true` |
+| İzin var, garson yarıçap dışında | **Açılmaz** ("İşyerinde olmadığınız için…") | — |
+| İzin var, cihaz konum alamadı | **Açılmaz**, tekrar denenir (Android ile aynı) | — |
+| İzin reddedildi / kısıtlı / Konum Servisleri kapalı / yalnız "yaklaşık konum" verildi | Açılır | `false` |
+| Şubede konum kontrolü kapalı ya da şube koordinatı girilmemiş | Açılır | **Alan yazılmaz** (kontrol istenmedi; "doğrulanmadı" demek yanıltıcı olur) |
+
+- [Kesin] **Kural değişikliği gerekmiyor.** `shifts` create kuralında alan listesi sınırı yok; emülatörde depodaki `firestore.rules` ile garson, mutfak, bar, komi için `true`, `false` ve alansız kayıt denendi, üçü de geçti. Aynı test CI'da `EmulatorTests` içinde.
+- [Kesin] `konumDogrulandi` bir **kanıt değildir**: istemcinin beyanıdır, kural mesafeyi denetlemez. Konum iznini bilerek kapatan garson da vardiya açar; tek yaptırım müdürün "Konum doğrulanmadı" yazısını görmesidir.
+
+**Android tarafında gereken değişiklik (bu fazda YAPILMADI, yalnız not):**
+
+1. `data/Models.kt` › `Shift`: `val konumDogrulandi: Boolean? = null` (null = bilinmiyor / kontrol istenmedi). Vardiya belgesini elle okuyan yerlerin (`AppViewModel` içindeki vardiya dinleyicileri ve rapor okumaları) hepsinde `doc.getBoolean("konumDogrulandi")` okunmalı.
+2. Müdür ekranları (Ekip listesi, kişi vardiya detayı, Gün Sonu Raporu): değer **tam olarak `false`** ise "Konum doğrulanmadı" etiketi; `null` ve `true` için hiçbir şey. Eski kayıtlar ve Android'den açılan vardiyalar böylece yanlış işaretlenmez.
+3. `AppViewModel.startShift(...)`: `startShiftWithLocationCheck` mesafeyi doğruladıysa `konumDogrulandi = true` yazmalı; kontrol kapalıysa / şube konumu yoksa alan yazılmamalı. Android'de izinsiz vardiya açılmadığı sürece `false` hiç yazılmaz.
+4. Android yapılmadan iPhone'dan açılan doğrulanmamış vardiya, Android kullanan müdüre **görünmez**; Faz 3'ü beklememesi önerilir.
 
 ## 3. Fazlar
 
 | Faz | İçerik | Ön koşul |
 |---|---|---|
 | **1** ✅ | İskelet, tema, giriş, oturum, rol kabukları, garson çağrı listesi + onay/iptal, CI | — |
-| **2** | Garson tamam: vardiya/mola, geçmiş, duyurular, ses ve titreşim (ön plan), ayarlar | Konum kararı (§5) |
-| **2.5** | **Arka plan bildirimi**: sunucu gönderimi, APNs anahtarı, token alanı, izin ekranı | Apple hesabı, WP/Functions işi, kural değişikliği |
+| **2** ✅ | Garson tamam: vardiya/mola, geçmiş, duyurular, ses ve titreşim (ön plan), ayarlar, hakkında; mutfak/bar/komi için Vardiyam | Konum kararı (§5) |
+| **2.5** | **Arka plan bildirimi**: `calls` oluşunca Cloud Function gönderimi, APNs anahtarı, token alanı, izin ekranı | **Blaze planı**, Apple hesabı (bireysel), kural değişikliği (iOS token alanı) |
 | **TestFlight** | İmzalı derleme (CI'da), gerçek iPhone'da garson denemesi | Apple hesabı, gerçek Firebase dosyası |
-| **3** | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme, şube konumu | — |
+| **3** | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme, şube konumu; ekip/vardiya/rapor ekranlarında `konumDogrulandi == false` için **"Konum doğrulanmadı"** | Android'deki aynı gösterim (§2 notu) |
 | **4** | Admin: şubeler, kullanıcılar, personel, duyurular, API anahtarı | — |
 | **5** | Mağaza: hesap silme, demo şube, gizlilik beyanı, ekran görüntüleri, inceleme | §4 kararları |
 
 Garsona dağıtım eşiği Faz 2.5'tir, Faz 2 değil.
 
-### Faz 1'de Android'den bilinçli farklar
+### Android'den bilinçli farklar
 
-- Vardiya kapalı kartında "Başlat" düğmesi yok; vardiya şimdilik Android'den açılır (Faz 2).
+Faz 1:
+
 - Bağlantı kesilince "çevrimdışı" şeridi çıkar; Android'de yok.
 - Acil süre rozeti `StatusRedText` rengiyle (koyu zeminde okunurluk).
 - Sekme çubuğu iOS'un yerel çubuğu; renk ve yazı tipi temadan. Simge çizimleri SF Symbols, Material değil.
 - iPhone yalnız dikey; iPad her yönde.
 - iOS girişten sonra "Parolayı kaydet?" diye sorabilir; sistem penceresidir. Ortak kullanılan telefonda "Şimdi Değil" seçilmeli.
+
+Faz 2:
+
+- **Çağrı sesi yalnız vardiya açık ve molada değilken çalar.** Android'de uygulama ekrandayken vardiya kapalı ya da molada olsa da çalıyor (`AppViewModel.pushCallAlerts` vardiyaya bakmıyor); hata gibi duruyor, Android'de düzeltilmedi.
+- **Telefon kilitlenince ses kesilir.** Uygulamaya dönünce hâlâ bekleyen ve duyurulmamış çağrı bir kez çalar. Ekranın kendiliğinden kapanması engellenmedi (pil).
+- Sesler iPhone'un kendi zil sesleri değil: iOS bunları uygulamalara açmıyor. Aynı adlarla beş ses `ios/ci/sesler.py` ile üretildi.
+- Ses düzeyi, telefonun ses tuşlarıyla ayarlanan düzeyin yüzdesidir. iOS'ta uygulama ayrı alarm düzeyi kullanamaz.
+- Konum açıklamasında yalnız "Devam" var, "Vazgeç" yok: Apple, sistem penceresinden önce çıkış düğmesine izin vermiyor (5.1.1(iv)). İzin önceden reddedildiyse "Konumsuz Başlat / Ayarları Aç / Vazgeç" sorulur.
+- Yalnız "yaklaşık konum" verilmişse tam konum bir kez istenir; verilmezse `konumDogrulandi: false`.
+- Mola başlatma/bitirme tek toplu yazmadır; Android'de iki ayrı yazma olduğu için bağlantı koparsa yarım kalabiliyor.
+- Pil optimizasyonu ve fiş uyarısı satırları yok (iOS'ta karşılığı yok / `ORDERS_ENABLED` kapalı). Titreşim satırı iPad'de gizli.
+- Geçmiş, Android'deki gibi yalnız son 24 saati gösterir.
 
 ## 4. App Store engelleri
 
@@ -126,15 +161,15 @@ Kaynak: App Review Guidelines (son güncelleme 16 Ekim 2026), 2026-12-23'te okun
 | Engel | Kural | Yapılacak |
 |---|---|---|
 | **Hesap silme** | 5.1.1(v): "If your app supports account creation, you must also offer account deletion within the app." Pasife alma yetmez; web sayfasına bağlantı olabilir; telefon/e-posta ile talep yeterli sayılmaz | Profilim > Hesabımı sil. Auth hesabı + `users` belgesi silinmeli → sunucu tarafı gerekir (`deleteStaffUser` hazır, bayrağı kapalı, deploy durumu doğrulanmadı). Alternatif: hesap **açmayı** iOS'tan çıkarmak; şartı büyük ölçüde düşürür **[Muhtemel]**, ama inceleyici yine isteyebilir |
-| **Demo hesap** | 2.1(a): giriş varsa demo hesap ve çalışan sunucu şart | Canlı projede ayrı "Apple İnceleme" şubesi; admin, müdür, garson hesapları; örnek çağrı ve sipariş. Şubede konum kontrolü kapalı olmalı, yoksa inceleyici vardiya açamaz. Uygulama içi demo modu yalnız Apple önceden onaylarsa olur |
-| **Zorunlu izin** | 5.1.2(i) konum ve bildirim şart koşulamaz | Konumsuz vardiya yolu; bildirim reddedilince uygulama çalışmaya devam eder |
+| **Demo hesap** | 2.1(a): giriş varsa demo hesap ve çalışan sunucu şart | Canlı projede ayrı "Apple İnceleme" şubesi; admin, müdür, garson hesapları; örnek çağrı ve sipariş. Şubede konum kontrolü kapalı olmalı: inceleyici izin verirse şube dışında sayılır ve vardiya açamaz. Uygulama içi demo modu yalnız Apple önceden onaylarsa olur |
+| **Zorunlu izin** | 5.1.2(i) konum ve bildirim şart koşulamaz | Konumsuz vardiya yolu Faz 2'de yapıldı; bildirim reddedilince uygulama çalışmaya devam eder (Faz 2.5) |
 | **Gizlilik beyanı** | App Store Connect'te etiket + uygulama ve mağazada politika bağlantısı (5.1.1(i)) | Beyan: ad, kullanıcı kimliği, kullanıcı içeriği (onay, vardiya, duyuru), FCM gelince cihaz kimliği. Hepsi kimliğe bağlı, amaç "App Functionality", izleme yok. Garsonun konumu yalnız cihazda karşılaştırıldığı için "toplanan veri" değil. `PrivacyInfo.xcprivacy` eklendi. Politika sayfası iOS'u ve hesap silmeyi anlatmalı |
 | **Dağıtım türü** | aşağıda | **Öneri: Unlisted** |
 | **Tek uygulama** | 4.3(a): aynı uygulamanın birden çok Bundle ID'si yasak | Müşteri başına ayrı uygulama çıkarma; tek uygulama, şube girişle ayrılır |
 | **Ödeme** | 3.1.3(c): kurumlara doğrudan satılan hizmet uygulama dışında satılabilir | Uygulamada fiyat, satın alma, "abone ol" metni olmasın |
 | **Üçüncü taraf girişi** | 4.8 | Kendi hesap sistemimiz: Apple ile Giriş şart değil |
 | **Araç şartı** | 28 Nisan 2026'dan beri Xcode 26 / iOS 26 SDK | CI `macos-26` / Xcode 26 ile derliyor ✅ |
-| **Şirket hesabı** | Kuruluş hesabı D-U-N-S ve tüzel kişilik ister; bireysel hesapta satıcı adı olarak kişi adı görünür. AB'de satış için DSA "trader" beyanı | Hesabı kuruluş olarak aç |
+| **Şirket hesabı** | Kuruluş hesabı D-U-N-S ve tüzel kişilik ister; bireysel hesapta satıcı adı olarak kişi adı görünür. AB'de satış için DSA "trader" beyanı | **Karar: bireysel hesap** (firma henüz yok). Mağazada satıcı adı olarak kişinin adı görünür. Firma kurulunca hesap kuruluşa çevrilebilir ya da uygulama yeni hesaba aktarılabilir **[Muhtemel]** |
 
 **Dağıtım türü karşılaştırması**
 
@@ -146,12 +181,19 @@ Kaynak: App Review Guidelines (son güncelleme 16 Ekim 2026), 2026-12-23'te okun
 | Enterprise Program | Hayır | 100+ çalışan, yalnız kendi personeliniz; müşteriye dağıtım yasak |
 | TestFlight | Yalnız deneme | Sürüm 90 günde sona erer; kalıcı dağıtım değil |
 
-## 5. Bekleyen kararlar
+## 5. Kararlar
 
-1. **Bundle ID.** Koda `com.qrmenuofficial.qrservis` yazdım. Android kimliği (`com.aistudio.qrservis.pqwtzm`) sizin alan adınız değil. Firebase'e ve Apple'a kaydedildikten sonra değişmez; `FIREBASE_KURULUM.md`'ye geçmeden onaylayın.
-2. **Konumsuz vardiya.** Önerim: konum reddedilirse vardiya "müdür onayı bekliyor" açılır.
-3. **Bildirimi kim gönderir.** Önerim: WordPress (§2).
-4. **Apple Developer hesabı.** Kuruluş olarak açılması; D-U-N-S süreci uzayabildiği için şimdi başlatın.
+Verildi (2026-12-24):
+
+1. **Bundle ID: `com.qrmenuofficial.qrservis`.** Onaylandı. Firebase ve Apple kaydı bu kimlikle yapılır; kayıttan sonra değişmez.
+2. **Çağrı bildirimini Cloud Function gönderir**, WordPress değil. Müşteri sitelerinde servis hesabı tutulmaz. Faz 2.5 Blaze'e bağlıdır (§2).
+3. **Apple Developer hesabı bireysel açılır**; firma henüz yok (§4, "Şirket hesabı").
+4. **Konumsuz vardiya:** izin reddedilirse vardiya yine açılır, `konumDogrulandi: false`; doğrulandıysa `true`; izin var ama şube dışındaysa engellenir (§2). Müdürde "Konum doğrulanmadı" gösterimi Faz 3; Android değişikliği §2'de not.
+
+Bekliyor:
+
+1. **Blaze planı ne zaman açılır?** Faz 2.5'in tek sert ön koşulu; o zamana kadar iOS sürümü yalnız ekranı açık telefonda işe yarar.
+2. **Hesap silme yolu** (§4): Faz 5'ten önce karar.
 
 ## 6. macOS dakika maliyeti
 

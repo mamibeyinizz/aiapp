@@ -3,19 +3,26 @@ import SwiftUI
 /// Garson > Çağrılar (Android `NotificationsTab`). Vardiya kapalıyken çağrılar gizlidir.
 struct CagrilarEkrani: View {
     @ObservedObject var model: CagrilarModel
+    @ObservedObject var vardiya: VardiyaModel
     var vardiyamiAc: () -> Void
     @State private var iptalEdilecek: Cagri?
 
     var body: some View {
         VStack(spacing: 0) {
-            if let h = model.serit { HataSeridi(hata: h, tekrarDene: model.tekrarDene) }
-            switch model.vardiya {
+            if let h = serit {
+                HataSeridi(hata: h) {
+                    model.tekrarDene()
+                    vardiya.tekrarDene()
+                }
+            }
+            switch vardiya.durum {
             case .bilinmiyor:
-                if model.serit == nil { ProgressView().tint(Renk.altin).accessibilityLabel("Yükleniyor") }
+                if serit == nil { ProgressView().tint(Renk.altin).accessibilityLabel("Yükleniyor") }
             case .kapali:
-                ScrollView { KapaliVardiyaKarti(konumKontrolu: model.konumKontrolu).padding(16).frame(maxWidth: 720) }
+                ScrollView { KapaliVardiyaKarti(vardiya: vardiya).padding(16).okunurGenislik() }
             case .acik(let v):
                 AcikVardiyaSeridi(vardiya: v, ac: vardiyamiAc)
+                KapaliUygulamaNotu().padding(.horizontal, 16).padding(.bottom, 8)
                 liste
             }
         }
@@ -24,10 +31,13 @@ struct CagrilarEkrani: View {
         .overlay(alignment: .top) { onaySeridi }
         .animation(.easeOut(duration: 0.25), value: model.satirlar)
         .bildirim($model.bildirim)
+        .bildirim($vardiya.bildirim)
         .sheet(item: $iptalEdilecek) { c in
             SiparisIptalSayfasi { neden in Task { await model.iptalEt(c, neden: neden) } }
         }
     }
+
+    private var serit: VeriHatasi? { VeriHatasi.enOnemli([model.serit, vardiya.serit].compactMap { $0 }) }
 
     @ViewBuilder private var liste: some View {
         if !model.satirlar.isEmpty {
@@ -49,7 +59,7 @@ struct CagrilarEkrani: View {
                 BosDurum(ikon: "bell", baslik: "Bekleyen çağrı yok",
                          aciklama: "Masalardan gelen garson, hesap ve sipariş çağrıları anında burada belirir.")
                     .accessibilityIdentifier("calls_empty_state")
-            } else if model.serit == nil {
+            } else if serit == nil {
                 ProgressView().tint(Renk.altin).accessibilityLabel("Yükleniyor")
             }
             Spacer()
@@ -83,33 +93,47 @@ struct CagrilarEkrani: View {
     }
 }
 
+/// Faz 2.5'teki anlık bildirime kadar garsonun bilmesi gereken sınır.
+private struct KapaliUygulamaNotu: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "bell.slash").font(.system(size: 12)).foregroundColor(Renk.kehribar).accessibilityHidden(true)
+            Text("Uygulama kapalıyken çağrı bildirimi gelmez.").yazi(.bodySmall, Renk.metinIkincil)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("kapali_uygulama_notu")
+    }
+}
+
 private struct KapaliVardiyaKarti: View {
-    var konumKontrolu: Bool
+    @ObservedObject var vardiya: VardiyaModel
 
     var body: some View {
+        let konumKontrolu = vardiya.sube?.konumKontrolu ?? true
         VStack(spacing: 24) {
             VStack(spacing: 14) {
-                HStack(spacing: 6) {
-                    Image(systemName: konumKontrolu ? "location.fill" : "location.slash")
-                        .font(.system(size: 12)).foregroundColor(konumKontrolu ? Renk.yesil : Renk.metinIkincil)
-                    Text(konumKontrolu ? "Konum Doğrulaması Aktif" : "Konum Doğrulaması Kapalı")
-                        .yazi(.labelMedium, konumKontrolu ? Renk.metin : Renk.metinIkincil)
+                VStack(spacing: 14) {
+                    HStack(spacing: 6) {
+                        Image(systemName: konumKontrolu ? "location.fill" : "location.slash")
+                            .font(.system(size: 12)).foregroundColor(konumKontrolu ? Renk.yesil : Renk.metinIkincil)
+                        Text(konumKontrolu ? "Konum Doğrulaması Aktif" : "Konum Doğrulaması Kapalı")
+                            .yazi(.labelMedium, konumKontrolu ? Renk.metin : Renk.metinIkincil)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Renk.yuzeyIkincil.opacity(konumKontrolu ? 1 : 0.5))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Renk.kenar))
+                    Text("Vardiyanı başlatınca çağrılar görünecek").yazi(.titleMedium)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Renk.yuzeyIkincil.opacity(konumKontrolu ? 1 : 0.5))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Renk.kenar))
-                Text("Vardiyanı başlatınca çağrılar görünecek").yazi(.titleMedium)
-                // Faz 1 vardiya yazmaz; Faz 2'de bu metnin yerini "Vardiyayı Başlat" düğmesi alır.
-                Text("Vardiya başlatma iPhone sürümünde henüz yok. Şimdilik Android uygulamasından başlatın; çağrılar burada kendiliğinden açılır.")
-                    .yazi(.bodyMedium, Renk.metinIkincil)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("shift_card_closed")
+                VardiyayiBaslatDugmesi(model: vardiya).accessibilityIdentifier("start_shift_button")
+                KapaliUygulamaNotu()
             }
             .multilineTextAlignment(.center)
             .padding(20)
             .frame(maxWidth: .infinity)
             .kart()
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("shift_card_closed")
             BosDurum(ikon: "clock", baslik: "Vardiya Kapalı")
         }
     }

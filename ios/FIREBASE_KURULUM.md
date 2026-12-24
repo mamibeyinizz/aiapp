@@ -3,7 +3,7 @@
 Bugün uygulama `App/Kaynaklar/GoogleService-Info-Sahte.plist` ile derlenir: canlı sisteme bağlanamaz, girişte bunu söyler.
 Gerçek dosya eklenince kod değişmeden canlı projeye bağlanır.
 
-**Başlamadan:** Bundle ID kaydedildikten sonra değiştirilemez. `com.qrmenuofficial.qrservis` uygun değilse önce söyleyin.
+**Bundle ID onaylandı:** `com.qrmenuofficial.qrservis`. Kaydedildikten sonra değiştirilemez.
 
 ## 1. iOS uygulamasını kaydet
 1. https://console.firebase.google.com → mevcut QR Servis projesini açın (Android'in kullandığı; **yeni proje açmayın**).

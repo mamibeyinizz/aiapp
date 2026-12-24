@@ -96,7 +96,6 @@ final class CagrilarModelTests: XCTestCase {
         let m = kur(DemoArkaUc(simdi: simdi))
         XCTAssertEqual(m.satirlar.map(\.id), ["group_5", "c2", "c4"])
         XCTAssertTrue(m.yuklendi)
-        XCTAssertEqual(m.vardiya, .acik(Vardiya(id: "v1", baslangic: simdi.addingTimeInterval(-11520))))
     }
 
     func testOnayYazarVeOlayYayinlar() async {

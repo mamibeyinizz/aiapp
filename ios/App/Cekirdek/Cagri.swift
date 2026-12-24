@@ -28,6 +28,7 @@ struct Cagri: Identifiable, Equatable {
     var iptalNedeni = ""
     var iptalEdenAd = ""
     var iptalZamani: Date?
+    var odemeYontemi = ""
     var urunler: [Urun] = []
 
     var siparisMi: Bool { tip == "siparis" }
@@ -99,6 +100,7 @@ extension Cagri {
         iptalNedeni = BelgeOku.metin(veri["iptalNedeni"])
         iptalEdenAd = BelgeOku.metin(veri["iptalEdenAd"])
         iptalZamani = veri["iptalAt"] as? Date
+        odemeYontemi = BelgeOku.metin(veri["odemeYontemi"])
         urunler = (veri["items"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }.map {
             Urun(
                 urunAdi: $0["urunAdi"] as? String ?? "",

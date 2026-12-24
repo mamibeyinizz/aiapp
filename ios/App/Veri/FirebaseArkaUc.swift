@@ -74,7 +74,7 @@ final class FirebaseArkaUc: ArkaUc {
             .whereField("createdAt", isGreaterThanOrEqualTo: Timestamp(date: baslangic))
         return dinle(sorgu, degisti) { anlik in
             let cagrilar = anlik.documents
-                .map { Cagri(id: $0.documentID, veri: Self.duzVeri($0.data())) }
+                .map { Cagri(id: $0.documentID, veri: Self.duzVeri($0)) }
                 .sorted { ($0.olusturma ?? .distantFuture) > ($1.olusturma ?? .distantFuture) }
             return CagriAnlik(cagrilar: cagrilar, onbellekten: anlik.metadata.isFromCache)
         }
@@ -83,19 +83,50 @@ final class FirebaseArkaUc: ArkaUc {
     func acikVardiyayiDinle(uid: String, _ degisti: @escaping @MainActor (Result<Vardiya?, VeriHatasi>) -> Void) -> DinlemeyiBitir {
         let sorgu = db.collection("shifts").whereField("garsonUid", isEqualTo: uid).whereField("durum", isEqualTo: "acik")
         return dinle(sorgu, degisti) { anlik in
-            if let b = anlik.documents.first { return .some(Vardiya(id: b.documentID, veri: Self.duzVeri(b.data()))) }
+            if let b = anlik.documents.first { return .some(Vardiya(id: b.documentID, veri: Self.duzVeri(b))) }
             // Çevrimdışı boş önbellek "vardiya kapalı" demek değildir: sunucu yanıtı beklenir.
             return anlik.metadata.isFromCache ? nil : .some(nil)
         }
     }
 
-    func konumKontrolunuDinle(subeId: String, _ degisti: @escaping @MainActor (Bool) -> Void) -> DinlemeyiBitir {
+    func molalariDinle(vardiyaId: String, _ degisti: @escaping @MainActor (Result<[Mola], VeriHatasi>) -> Void) -> DinlemeyiBitir {
+        dinle(vardiya(vardiyaId).collection("molalar"), degisti) { anlik in
+            anlik.documents.map { Mola(id: $0.documentID, veri: Self.duzVeri($0)) }
+                .sorted { ($0.baslangic ?? .distantPast) > ($1.baslangic ?? .distantPast) }
+        }
+    }
+
+    func subeyiDinle(subeId: String, _ degisti: @escaping @MainActor (Sube) -> Void) -> DinlemeyiBitir {
         let kayit = db.collection("branches").document(subeId).addSnapshotListener { belge, _ in
-            guard let belge, belge.exists else { return }
-            let acik = BelgeOku.mantiksal(belge.get("locationCheckEnabled")) ?? true
-            MainActor.assumeIsolated { degisti(acik) }
+            guard let veri = belge?.data() else { return }
+            let sube = Sube(veri: veri)
+            MainActor.assumeIsolated { degisti(sube) }
         }
         return { kayit.remove() }
+    }
+
+    /// Kuralların kabul ettiği sorgular (Android ile aynı): şube + "all", bana gönderilen, eski alanla bana gönderilen.
+    func duyurulariDinle(uid: String, subeId: String, _ degisti: @escaping @MainActor (Result<[Duyuru], VeriHatasi>) -> Void) -> DinlemeyiBitir {
+        let etkin = db.collection("announcements").whereField("active", isEqualTo: true)
+        let subeler = subeId.isEmpty || subeId == "all" ? ["all"] : [subeId, "all"]
+        let sorgular = [
+            etkin.whereField("branchId", in: subeler),
+            etkin.whereField("targetUserUid", isEqualTo: uid),
+            etkin.whereField("targetUserId", isEqualTo: uid),
+        ]
+        var parcalar = [[Duyuru]](repeating: [], count: sorgular.count)
+        let bitirenler: [DinlemeyiBitir] = sorgular.enumerated().map { i, sorgu in
+            let isle: @MainActor (Result<[Duyuru], VeriHatasi>) -> Void = { sonuc in
+                switch sonuc {
+                case .success(let d):
+                    parcalar[i] = d
+                    degisti(.success(Duyuru.birlestir(parcalar, uid: uid, subeId: subeId)))
+                case .failure(let h): degisti(.failure(h))
+                }
+            }
+            return dinle(sorgu, isle) { anlik in anlik.documents.map { Duyuru(id: $0.documentID, veri: Self.duzVeri($0)) } }
+        }
+        return { bitirenler.forEach { $0() } }
     }
 
     /// `cevir` nil dönerse o anlık görüntü atlanır. Firestore geri çağrıları ana kuyrukta gelir.
@@ -111,7 +142,7 @@ final class FirebaseArkaUc: ArkaUc {
         return { kayit.remove() }
     }
 
-    // MARK: Yazma (firestore.rules: yalnız 'bekliyor' durumundan, yalnız bu alanlar, sunucu saati)
+    // MARK: Yazma (firestore.rules: çağrı yalnız 'bekliyor' durumundan, yalnız bu alanlar, sunucu saati)
 
     func cagriyiOnayla(id: String, uid: String, ad: String) async throws {
         try await guncelle(id, [
@@ -133,7 +164,105 @@ final class FirebaseArkaUc: ArkaUc {
     }
 
     private func guncelle(_ id: String, _ alanlar: [String: Any]) async throws {
-        do { try await db.collection("calls").document(id).updateData(alanlar) } catch { throw Self.hata(error) }
+        try await yaz { try await self.db.collection("calls").document(id).updateData(alanlar) }
+    }
+
+    // MARK: Vardiya ve mola (kurallar: yalnız kendi AÇIK vardiyası, yalnız sunucu saati)
+
+    private func vardiya(_ id: String) -> DocumentReference { db.collection("shifts").document(id) }
+
+    func subeyiOku(subeId: String) async throws -> Sube? {
+        try await yaz { try await self.db.collection("branches").document(subeId).getDocument().data().map(Sube.init(veri:)) }
+    }
+
+    func vardiyaBaslat(uid: String, ad: String, subeId: String, konumDogrulandi: Bool?) async throws {
+        var alanlar: [String: Any] = [
+            "branchId": subeId,
+            "garsonUid": uid,
+            "garsonAd": ad,
+            "startAt": FieldValue.serverTimestamp(),
+            "baslangic": FieldValue.serverTimestamp(),
+            "endAt": NSNull(),
+            "bitis": NSNull(),
+            "durum": "acik",
+            "molada": false,
+            "molaBaslangic": NSNull(),
+        ]
+        if let konumDogrulandi { alanlar["konumDogrulandi"] = konumDogrulandi }
+        try await yaz { try await self.db.collection("shifts").document().setData(alanlar) }
+    }
+
+    /// Vardiya durumu ve mola kaydı tek toplu yazmada: biri yazılıp diğeri kaybolamaz.
+    func molayaCik(vardiyaId: String) async throws {
+        let v = vardiya(vardiyaId)
+        let toplu = db.batch()
+        toplu.updateData(["molada": true, "molaBaslangic": FieldValue.serverTimestamp()], forDocument: v)
+        toplu.setData([
+            "startAt": FieldValue.serverTimestamp(),
+            "baslangic": FieldValue.serverTimestamp(),
+            "endAt": NSNull(),
+            "bitis": NSNull(),
+            "sure": NSNull(),
+            "süre": NSNull(),
+        ], forDocument: v.collection("molalar").document())
+        try await yaz { try await toplu.commit() }
+    }
+
+    func moladanDon(vardiyaId: String) async throws {
+        let v = vardiya(vardiyaId)
+        let toplu = db.batch()
+        toplu.updateData(["molada": false, "molaBaslangic": NSNull()], forDocument: v)
+        await suranMolalariKapat(v, toplu)
+        try await yaz { try await toplu.commit() }
+    }
+
+    func vardiyayiBitir(uid: String) async throws {
+        try await yaz {
+            let acik = try await self.db.collection("shifts")
+                .whereField("garsonUid", isEqualTo: uid).whereField("durum", isEqualTo: "acik").getDocuments()
+            guard !acik.isEmpty else { return }
+            let toplu = self.db.batch()
+            for b in acik.documents {
+                if BelgeOku.mantiksal(b.get("molada")) == true { await self.suranMolalariKapat(b.reference, toplu) }
+                toplu.updateData([
+                    "bitis": FieldValue.serverTimestamp(),
+                    "endAt": FieldValue.serverTimestamp(),
+                    "durum": "kapali",
+                    "molada": false,
+                    "molaBaslangic": NSNull(),
+                ], forDocument: b.reference)
+            }
+            try await toplu.commit()
+        }
+    }
+
+    /// Bitişi olmayan molalara bitiş ve süre yazar. Molalar okunamazsa vardiya işlemi yine sürer (Android ile aynı).
+    private func suranMolalariKapat(_ v: DocumentReference, _ toplu: WriteBatch) async {
+        guard let molalar = try? await v.collection("molalar").getDocuments() else { return }
+        for b in molalar.documents {
+            let m = Mola(id: b.documentID, veri: Self.duzVeri(b))
+            guard m.bitis == nil else { continue }
+            var alanlar: [String: Any] = ["bitis": FieldValue.serverTimestamp(), "endAt": FieldValue.serverTimestamp()]
+            if let sure = m.baslangic.flatMap({ VardiyaZamani.ayrintiliSure(max(0, Date().timeIntervalSince($0))) }) {
+                alanlar["sure"] = sure
+                alanlar["süre"] = sure
+            }
+            toplu.updateData(alanlar, forDocument: b.reference)
+        }
+    }
+
+    // MARK: Duyuru
+
+    func duyuruyuOkunduYap(id: String, uid: String) async throws {
+        let d = db.collection("announcements").document(id)
+        let toplu = db.batch()
+        toplu.setData(["uid": uid, "readAt": FieldValue.serverTimestamp()], forDocument: d.collection("reads").document(uid))
+        toplu.updateData(["readUids": FieldValue.arrayUnion([uid])], forDocument: d)
+        try await yaz { try await toplu.commit() }
+    }
+
+    private func yaz<T>(_ islem: () async throws -> T) async throws -> T {
+        do { return try await islem() } catch { throw Self.hata(error) }
     }
 
     // MARK: Dönüşüm
@@ -143,8 +272,9 @@ final class FirebaseArkaUc: ArkaUc {
         return ns.domain == FirestoreErrorDomain ? VeriHatasi(firestoreKodu: ns.code) : .diger
     }
 
-    /// Timestamp → Date; model katmanı Firebase türü görmez.
-    nonisolated private static func duzVeri(_ veri: [String: Any]) -> [String: Any] {
-        veri.mapValues { ($0 as? Timestamp)?.dateValue() ?? $0 }
+    /// Timestamp → Date; model katmanı Firebase türü görmez. Sunucu saati henüz gelmemiş kendi yazmamız tahmini saatle okunur
+    /// (yoksa yeni açılan vardiya bir an "başlangıç okunamadı" görünür).
+    nonisolated private static func duzVeri(_ b: QueryDocumentSnapshot) -> [String: Any] {
+        b.data(with: .estimate).mapValues { ($0 as? Timestamp)?.dateValue() ?? $0 }
     }
 }

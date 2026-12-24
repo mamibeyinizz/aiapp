@@ -24,6 +24,7 @@ extension View {
 struct DolguDugme: ButtonStyle {
     var zemin = Renk.altin
     var metin = Renk.zemin
+    var kenar = Color.clear
     @Environment(\.isEnabled) private var etkin
 
     func makeBody(configuration: Configuration) -> some View {
@@ -34,6 +35,7 @@ struct DolguDugme: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 48)
             .background(zemin.opacity(configuration.isPressed ? 0.8 : 1))
             .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(kenar))
             .opacity(etkin ? 1 : 0.5)
             .contentShape(Rectangle())
     }
@@ -115,7 +117,8 @@ struct BildirimKatmani: ViewModifier {
                     .accessibilityIdentifier("bildirim")
                     .task(id: m) {
                         UIAccessibility.post(notification: .announcement, argument: m)
-                        try? await Task.sleep(nanoseconds: 3_500_000_000)
+                        // Uzun uyarı okunacak kadar kalır (şube dışı mesajı ~7 sn).
+                        try? await Task.sleep(nanoseconds: UInt64(max(3.5, Double(m.count) * 0.08) * 1_000_000_000))
                         if !Task.isCancelled { withAnimation { metin = nil } }
                     }
             }
@@ -125,4 +128,81 @@ struct BildirimKatmani: ViewModifier {
 
 extension View {
     func bildirim(_ metin: Binding<String?>) -> some View { modifier(BildirimKatmani(metin: metin)) }
+}
+
+/// Android `FilterTabButton` satırı: seçili düğme altın çerçeve + ✓.
+struct SuzgecSatiri: View {
+    var secenekler: [String]
+    @Binding var secili: Int
+    var kimlik: String
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(secenekler.enumerated()), id: \.offset) { i, ad in
+                    let s = i == secili
+                    Button { secili = i } label: {
+                        HStack(spacing: 6) {
+                            if s { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundColor(Renk.altinAcik) }
+                            Text(ad).yazi(.labelLarge, s ? Renk.metin : Renk.metinIkincil).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 48)
+                        .background(s ? Renk.yuzeyIkincil : Renk.yuzey)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(s ? Renk.altin : Renk.kenar, lineWidth: s ? 2 : 1))
+                    }
+                    .accessibilityAddTraits(s ? .isSelected : [])
+                    .accessibilityIdentifier("\(kimlik)_\(i)")
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.vertical, 12)
+    }
+}
+
+/// Küçük bilgi etiketi (çip).
+struct Cip: View {
+    var metin: String
+    var renk = Renk.metinIkincil
+    var zemin = Renk.yuzeyIkincil
+    var kenar = Renk.kenar
+
+    var body: some View {
+        Text(metin).yazi(.labelMedium, renk)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(zemin)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(kenar))
+    }
+}
+
+/// Yuvarlak zeminde satır simgesi.
+struct SatirIkonu: View {
+    var ad: String
+    var renk = Renk.metin
+
+    var body: some View {
+        Image(systemName: ad).font(.system(size: 17)).foregroundColor(renk)
+            .frame(width: 40, height: 40)
+            .background(Renk.yuzeyIkincil)
+            .clipShape(Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// Sekme içinden açılan alt sayfa.
+    func altSayfa(_ baslik: String) -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Renk.zemin.ignoresSafeArea())
+            .navigationTitle(baslik)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Geniş ekranda (iPad) içerik ortada ve okunur genişlikte.
+    func okunurGenislik() -> some View {
+        frame(maxWidth: 720).frame(maxWidth: .infinity)
+    }
 }

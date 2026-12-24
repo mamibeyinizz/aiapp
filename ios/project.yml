@@ -58,6 +58,9 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSLocationWhenInUseUsageDescription: "Vardiya başlatırken işyerinde olduğunuzu doğrulamak için konumunuz yalnız bu cihazda şube konumuyla karşılaştırılır; sunucuya gönderilmez ve saklanmaz."
+        NSLocationTemporaryUsageDescriptionDictionary:
+          Vardiya: "Yaklaşık konum şubede olduğunuzu doğrulamaya yetmez. Tam konum yalnız vardiya başlatılırken bir kez kullanılır."
         # Yalnız yerel ağ adreslerine düz HTTP: Firebase emülatör testleri. İnternet trafiği HTTPS kalır.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

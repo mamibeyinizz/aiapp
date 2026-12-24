@@ -1,6 +1,6 @@
 import Foundation
 
-/// `shifts` belgesinin çağrı ekranında gereken alanları.
+/// `shifts` belgesinin personel ekranlarında gereken alanları.
 struct Vardiya: Equatable {
     var id: String
     var baslangic: Date?
@@ -16,6 +16,93 @@ extension Vardiya {
             molada: BelgeOku.mantiksal(veri["molada"]) ?? false,
             molaBaslangic: BelgeOku.zaman(veri, "molaBaslangic", "breakStart")
         )
+    }
+}
+
+/// `shifts/{id}/molalar` belgesi.
+struct Mola: Identifiable, Equatable {
+    var id: String
+    var baslangic: Date?
+    var bitis: Date?
+}
+
+extension Mola {
+    init(id: String, veri: [String: Any]) {
+        self.init(
+            id: id,
+            baslangic: BelgeOku.zaman(veri, "baslangic", "startTimestamp", "startTime", "startAt", "createdAt"),
+            bitis: BelgeOku.zaman(veri, "bitis", "endTimestamp", "endTime", "endAt")
+        )
+    }
+}
+
+/// Vardiyam ekranının zaman metinleri (Android `ShiftDateTimeUtils`).
+enum VardiyaZamani {
+    static let enUzunVardiya: TimeInterval = 30 * 3600
+    static let uzunMola: TimeInterval = 30 * 60
+    /// Bundan kısa molayı bitirmeden önce onay istenir (yanlışlıkla çift dokunma).
+    static let kisaMolaOnayi: TimeInterval = 30
+    static let cokUzunMesaji = "30 saatten uzun açık. Lütfen vardiyayı bitirin."
+    static let okunamadiMesaji = "Başlangıç zamanı okunamadı"
+    static let birDakikadanKisa = "1 dk'dan kısa"
+
+    enum GecenSure: Equatable {
+        case sure(String)
+        case cokUzun
+        case okunamadi
+    }
+
+    static func gecenSure(_ baslangic: Date?, simdi: Date) -> GecenSure {
+        guard let b = baslangic, simdi >= b else { return .okunamadi }
+        let s = simdi.timeIntervalSince(b)
+        if s > enUzunVardiya { return .cokUzun }
+        return .sure(s < 60 ? birDakikadanKisa : VardiyaSeridi.kisaSure(s))
+    }
+
+    /// "1 saat 12 dakika 37 saniye"; negatif ya da 30 saatten uzunsa nil (kayda da yazılmaz).
+    static func ayrintiliSure(_ s: TimeInterval) -> String? {
+        guard s >= 0, s <= enUzunVardiya else { return nil }
+        let t = Int(s)
+        let parcalar = [(t / 3600, "saat"), (t % 3600 / 60, "dakika"), (t % 60, "saniye")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
+        return parcalar.isEmpty ? "0 saniye" : parcalar.joined(separator: " ")
+    }
+
+    static func bitirmeOnayiGerekir(_ molaBaslangic: Date?, simdi: Date) -> Bool {
+        guard let b = molaBaslangic else { return false }
+        return (0..<kisaMolaOnayi).contains(simdi.timeIntervalSince(b))
+    }
+
+    /// 30 dakikayı bulan molada "Molada · 34 dk · uzun mola"; değilse nil.
+    static func uzunMolaEtiketi(_ molaBaslangic: Date?, simdi: Date) -> String? {
+        guard let b = molaBaslangic, simdi.timeIntervalSince(b) >= uzunMola else { return nil }
+        return "Molada · \(VardiyaSeridi.kisaSure(simdi.timeIntervalSince(b))) · uzun mola"
+    }
+
+    /// Mola Geçmişi satırı.
+    static func molaSatiri(_ m: Mola, simdi: Date, takvim: Calendar = .current) -> (metin: String, uyari: Bool) {
+        guard let b = m.baslangic else { return ("Başlangıç okunamadı", false) }
+        let bas = GoreliZaman.saat(b, takvim)
+        if let son = m.bitis {
+            let s = son.timeIntervalSince(b)
+            let sure = (0..<60).contains(s) ? birDakikadanKisa : (ayrintiliSure(s) ?? "Veri eksik")
+            return ("\(bas) – \(GoreliZaman.saat(son, takvim)) (\(sure))", false)
+        }
+        let s = max(0, simdi.timeIntervalSince(b))
+        let uzun = s >= uzunMola
+        return ("\(bas) – Devam ediyor (\(ayrintiliSure(s) ?? "Veri eksik"))\(uzun ? " · uzun mola" : "")", uzun)
+    }
+
+    /// 1 dakikadan kısa biten molalar ayrı sayılır: "2 mola · 1 kısa".
+    static func molaSayisi(_ molalar: [Mola]) -> String {
+        var n = 0, kisa = 0
+        for m in molalar {
+            guard let b = m.baslangic else { continue }
+            guard let son = m.bitis else { n += 1; continue }
+            let s = son.timeIntervalSince(b)
+            if s >= 60 { n += 1 } else if s >= 0 { kisa += 1 }
+        }
+        if n == 0 { return kisa == 0 ? "mola yok" : "\(kisa) kısa mola" }
+        return kisa == 0 ? "\(n) mola" : "\(n) mola · \(kisa) kısa"
     }
 }
 

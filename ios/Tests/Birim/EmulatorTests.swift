@@ -1,7 +1,7 @@
 import XCTest
 @testable import QRServis
 
-/// Gerçek Firebase iOS SDK'sı + depodaki firestore.rules (emülatörde). Kural değiştirmeden Faz 1'in çalıştığının kanıtı.
+/// Gerçek Firebase iOS SDK'sı + depodaki firestore.rules (emülatörde). Kural değiştirmeden çalıştığının kanıtı.
 @MainActor
 final class EmulatorTests: XCTestCase {
     /// Firebase süreç başına bir kez yapılandırılır.
@@ -121,8 +121,120 @@ final class EmulatorTests: XCTestCase {
             return false
         }
         XCTAssertEqual(acik, .success(Vardiya(id: "v1", baslangic: bas)))
-        let konum = await bekle("şube", { self.arka.konumKontrolunuDinle(subeId: "sube1", $0) }) { (_: Bool) in true }
-        XCTAssertEqual(konum, false)
+        let sube = await bekle("şube", { self.arka.subeyiDinle(subeId: "sube1", $0) }) { (_: Sube) in true }
+        XCTAssertEqual(sube, Sube(ad: "Merkez", konumKontrolu: false))
+    }
+
+    // MARK: Vardiya, mola, duyuru
+
+    private func acikVardiya(_ uid: String, _ ad: String = "vardiya", _ kosul: @escaping (Vardiya) -> Bool = { _ in true }) async throws -> Vardiya {
+        let s = await bekle(ad, { self.arka.acikVardiyayiDinle(uid: uid, $0) }) { (s: Result<Vardiya?, VeriHatasi>) in
+            if case .success(let v?) = s { return kosul(v) }
+            return false
+        }
+        return try XCTUnwrap(XCTUnwrap(s).get())
+    }
+
+    private func molalar(_ vardiyaId: String, _ kosul: @escaping ([Mola]) -> Bool) async throws -> [Mola] {
+        let s = await bekle("molalar", { self.arka.molalariDinle(vardiyaId: vardiyaId, $0) }) { (s: Result<[Mola], VeriHatasi>) in
+            if case .success(let m) = s { return kosul(m) }
+            return false
+        }
+        return try XCTUnwrap(s).get()
+    }
+
+    /// `konumDogrulandi` ek alanı bugünkü create kuralından her personel rolünde geçer; alan istenmediğinde hiç yazılmaz.
+    func testVardiyaKonumAlaniylaHerRoldeAcilirVeKapanir() async throws {
+        for (rol, deger) in [("garson", true), ("mutfak", false), ("bar", nil), ("komi", false)] as [(String, Bool?)] {
+            try await Emulator.kullanici("p-\(rol)", ["ad": "Can", "rol": rol, "branchId": "sube1"])
+            let uid = try await gir("p-\(rol)")
+            try await arka.vardiyaBaslat(uid: uid, ad: "Can", subeId: "sube1", konumDogrulandi: deger)
+            let v = try await acikVardiya(uid)
+            XCTAssertEqual(try XCTUnwrap(v.baslangic).timeIntervalSinceNow, 0, accuracy: 60, rol)
+            XCTAssertFalse(v.molada)
+            var b = try await Emulator.oku("shifts/\(v.id)")
+            XCTAssertEqual(b["konumDogrulandi"]?["booleanValue"] as? Bool, deger, rol)
+            XCTAssertEqual(b["konumDogrulandi"] == nil, deger == nil, rol)
+            XCTAssertEqual(b["durum"]?["stringValue"] as? String, "acik")
+            XCTAssertEqual(b["garsonAd"]?["stringValue"] as? String, "Can")
+            for alan in ["startAt", "baslangic"] { XCTAssertNotNil(b[alan]?["timestampValue"], alan) }
+            for alan in ["endAt", "bitis", "molaBaslangic"] { XCTAssertNotNil(b[alan]?["nullValue"], alan) }
+
+            try await arka.vardiyayiBitir(uid: uid)
+            b = try await Emulator.oku("shifts/\(v.id)")
+            XCTAssertEqual(b["durum"]?["stringValue"] as? String, "kapali", rol)
+            for alan in ["endAt", "bitis"] { XCTAssertNotNil(b[alan]?["timestampValue"], alan) }
+            arka.cikisYap()
+        }
+        let uid = try await gir()
+        await reddedilir({ try await self.arka.vardiyaBaslat(uid: "baskasi", ad: "x", subeId: "sube1", konumDogrulandi: true) }, "başkası adına vardiya")
+        await reddedilir({ try await self.arka.vardiyaBaslat(uid: uid, ad: "x", subeId: "sube2", konumDogrulandi: true) }, "başka şubede vardiya")
+    }
+
+    func testMolayaCikDonVeMoladaykenBitir() async throws {
+        let uid = try await gir()
+        try await arka.vardiyaBaslat(uid: uid, ad: "Ayşe", subeId: "sube1", konumDogrulandi: nil)
+        let v = try await acikVardiya(uid)
+        try await arka.molayaCik(vardiyaId: v.id)
+        let molada = try await acikVardiya(uid, "molada") { $0.molada }
+        XCTAssertNotNil(molada.molaBaslangic)
+        let suren = try await molalar(v.id) { $0.count == 1 }
+        XCTAssertNotNil(suren[0].baslangic)
+        XCTAssertNil(suren[0].bitis)
+
+        try await arka.moladanDon(vardiyaId: v.id)
+        let biten = try await molalar(v.id) { $0.first?.bitis != nil }
+        XCTAssertEqual(biten.count, 1)
+        let m = try await Emulator.oku("shifts/\(v.id)/molalar/\(biten[0].id)")
+        for alan in ["sure", "süre"] { XCTAssertTrue((m[alan]?["stringValue"] as? String)?.hasSuffix("saniye") ?? false, alan) }
+        for alan in ["endAt", "bitis"] { XCTAssertNotNil(m[alan]?["timestampValue"], alan) }
+        let donen = try await acikVardiya(uid, "moladan döndü") { !$0.molada }
+        XCTAssertNil(donen.molaBaslangic)
+
+        // Moladayken bitirmek açık molayı da kapatır.
+        try await arka.molayaCik(vardiyaId: v.id)
+        _ = try await molalar(v.id) { $0.count == 2 }
+        try await arka.vardiyayiBitir(uid: uid)
+        let s = try await Emulator.oku("shifts/\(v.id)")
+        XCTAssertEqual(s["durum"]?["stringValue"] as? String, "kapali")
+        XCTAssertEqual(s["molada"]?["booleanValue"] as? Bool, false)
+        let hepsi = try await molalar(v.id) { $0.count == 2 }
+        XCTAssertFalse(hepsi.contains { $0.bitis == nil })
+        await reddedilir({ try await self.arka.molayaCik(vardiyaId: v.id) }, "kapanmış vardiyada mola")
+    }
+
+    func testDuyuruOkunurVeOkunduYazilir() async throws {
+        let bas = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down) - 600)
+        func duyuru(_ id: String, _ ek: [String: Any]) async throws {
+            let temel: [String: Any] = ["branchId": "sube1", "senderRole": "mudur", "senderName": "Selin", "senderUid": "m1", "targetType": "branch", "title": id, "message": "m",
+                                        "active": true, "createdAt": bas, "readUids": [Any]()]
+            try await Emulator.yaz("announcements/\(id)", temel.merging(ek) { $1 })
+        }
+        try await duyuru("sube", ["createdAt": bas.addingTimeInterval(1)])
+        try await duyuru("herkes", ["branchId": "all", "targetType": "all_staff", "senderRole": "admin", "createdAt": bas.addingTimeInterval(2)])
+        try await duyuru("bana", ["targetType": "user", "targetUserUid": garsonUid, "createdAt": bas.addingTimeInterval(3)])
+        try await duyuru("baskasina", ["targetType": "user", "targetUserUid": "x"])
+        try await duyuru("pasif", ["active": false])
+        try await duyuru("baskasube", ["branchId": "sube2"])
+
+        let uid = try await gir()
+        func liste(_ kosul: @escaping ([Duyuru]) -> Bool) async throws -> [Duyuru] {
+            let s = await bekle("duyurular", { self.arka.duyurulariDinle(uid: uid, subeId: "sube1", $0) }) { (s: Result<[Duyuru], VeriHatasi>) in
+                if case .success(let d) = s { return kosul(d) }
+                return true
+            }
+            return try XCTUnwrap(s).get()
+        }
+        let ilk = try await liste { $0.count == 3 }
+        XCTAssertEqual(ilk.map(\.id), ["bana", "herkes", "sube"])
+        XCTAssertFalse(ilk.contains { $0.okundu(uid) })
+        for id in ["sube", "herkes", "bana"] { try await arka.duyuruyuOkunduYap(id: id, uid: uid) }
+        let son = try await liste { d in d.count == 3 && d.allSatisfy { $0.okundu(uid) } }
+        XCTAssertEqual(son.count, 3)
+        let okuma = try await Emulator.oku("announcements/sube/reads/\(uid)")
+        XCTAssertEqual(okuma["uid"]?["stringValue"] as? String, uid)
+        XCTAssertNotNil(okuma["readAt"]?["timestampValue"])
+        await reddedilir({ try await self.arka.duyuruyuOkunduYap(id: "baskasube", uid: uid) }, "başka şubenin duyurusu")
     }
 
     func testOturumModeliRoluGecersizHesabiAlmazVeBelgeyeYazmaz() async throws {

@@ -38,8 +38,21 @@ protocol ArkaUc: AnyObject {
     func cagrilariDinle(subeId: String, baslangic: Date, _ degisti: @escaping @MainActor (Result<CagriAnlik, VeriHatasi>) -> Void) -> DinlemeyiBitir
     /// `.success(nil)`: açık vardiya yok (sunucudan doğrulanmış).
     func acikVardiyayiDinle(uid: String, _ degisti: @escaping @MainActor (Result<Vardiya?, VeriHatasi>) -> Void) -> DinlemeyiBitir
-    func konumKontrolunuDinle(subeId: String, _ degisti: @escaping @MainActor (Bool) -> Void) -> DinlemeyiBitir
+    func molalariDinle(vardiyaId: String, _ degisti: @escaping @MainActor (Result<[Mola], VeriHatasi>) -> Void) -> DinlemeyiBitir
+    func subeyiDinle(subeId: String, _ degisti: @escaping @MainActor (Sube) -> Void) -> DinlemeyiBitir
+    /// Kişiye, şubeye ve herkese gönderilen etkin duyurular (en yeni üstte).
+    func duyurulariDinle(uid: String, subeId: String, _ degisti: @escaping @MainActor (Result<[Duyuru], VeriHatasi>) -> Void) -> DinlemeyiBitir
 
     func cagriyiOnayla(id: String, uid: String, ad: String) async throws
     func siparisiIptalEt(id: String, neden: String, uid: String, ad: String) async throws
+
+    /// Vardiya başlatmadan önce şubenin güncel kaydı; nil: şube yok.
+    func subeyiOku(subeId: String) async throws -> Sube?
+    /// `konumDogrulandi` nil ise alan yazılmaz (şube konum kontrolü istemiyor).
+    func vardiyaBaslat(uid: String, ad: String, subeId: String, konumDogrulandi: Bool?) async throws
+    func molayaCik(vardiyaId: String) async throws
+    func moladanDon(vardiyaId: String) async throws
+    /// Kişinin açık vardiyasını, sürüyorsa molasıyla birlikte kapatır.
+    func vardiyayiBitir(uid: String) async throws
+    func duyuruyuOkunduYap(id: String, uid: String) async throws
 }

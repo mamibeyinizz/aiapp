@@ -3,16 +3,34 @@ import SwiftUI
 @main
 struct QRServisApp: App {
     private let arkaUc: ArkaUc?
+    private let cihaz: Cihaz
 
     init() {
         Gorunum.uygula()
         arkaUc = Self.arkaUcSec()
+        cihaz = Cihaz(konum: Self.konumSec(), ses: SesMotoru(), ayarlar: SesAyarlari())
     }
 
     var body: some Scene {
         WindowGroup {
-            if let arkaUc { KokEkran(arkaUc: arkaUc) } else { Color.black }
+            if let arkaUc { KokEkran(arkaUc: arkaUc, cihaz: cihaz) } else { Color.black }
         }
+    }
+
+    private static func konumSec() -> KonumServisi {
+        #if DEBUG
+        let secenekler = ProcessInfo.processInfo.arguments
+        if secenekler.contains("-demoVeri") {
+            // -demoKonum izin | red | uzak | kapali
+            switch secenekler.firstIndex(of: "-demoKonum").flatMap({ secenekler.indices.contains($0 + 1) ? secenekler[$0 + 1] : nil }) {
+            case "red": return DemoKonum(izinYaniti: .reddedildi)
+            case "uzak": return DemoKonum(sonuc: .success(DemoKonum.uzakta))
+            case "kapali": return DemoKonum(izin: .reddedildi)
+            default: return DemoKonum()
+            }
+        }
+        #endif
+        return CihazKonumu()
     }
 
     private static func arkaUcSec() -> ArkaUc? {
@@ -33,15 +51,19 @@ struct QRServisApp: App {
 /// Oturuma göre giriş ekranı ya da rolün ana ekranı.
 struct KokEkran: View {
     @StateObject private var oturum: OturumModel
+    private let cihaz: Cihaz
 
-    init(arkaUc: ArkaUc) { _oturum = StateObject(wrappedValue: OturumModel(arkaUc: arkaUc)) }
+    init(arkaUc: ArkaUc, cihaz: Cihaz) {
+        _oturum = StateObject(wrappedValue: OturumModel(arkaUc: arkaUc))
+        self.cihaz = cihaz
+    }
 
     var body: some View {
         Group {
             switch oturum.durum {
             case .cikis: GirisEkrani()
             case .acik(let p):
-                AnaEkran(profil: p, arkaUc: oturum.arkaUc)
+                AnaEkran(profil: p, arkaUc: oturum.arkaUc, cihaz: cihaz)
                     .id("\(p.uid)|\(p.rol.rawValue)|\(p.subeId)")  // hesap/rol/şube değişince dinleyiciler baştan kurulur
             }
         }
@@ -54,13 +76,14 @@ struct KokEkran: View {
 struct AnaEkran: View {
     var profil: Profil
     var arkaUc: ArkaUc
+    var cihaz: Cihaz
 
     var body: some View {
         switch profil.rol {
-        case .garson: GarsonAnaEkran(profil: profil, arkaUc: arkaUc)
+        case .garson: GarsonAnaEkran(profil: profil, arkaUc: arkaUc, cihaz: cihaz)
         case .mudur: MudurAnaEkran(profil: profil)
         case .admin: AdminAnaEkran(profil: profil)
-        case .mutfak, .bar, .komi: PersonelAnaEkran(profil: profil)
+        case .mutfak, .bar, .komi: PersonelAnaEkran(profil: profil, arkaUc: arkaUc, cihaz: cihaz)
         }
     }
 }

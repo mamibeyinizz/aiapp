@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 /// Ekran akışları ve ekran görüntüleri. Görüntüler test eklerine yazılır; CI bunları artifact olarak dışa aktarır.
@@ -113,6 +114,7 @@ final class DemoEkranTests: EkranTesti {
         ac(["-demoVeri"])
         girisYap("garson", sifre)
         bekle(oge("shift_card_open"))
+        XCTAssertEqual(bekle(oge("kapali_uygulama_notu")).label, "Uygulama kapalıyken çağrı bildirimi gelmez.")
         bekle(app.buttons["approve_button_c4"])
         erisilir(app.buttons["approve_button_c1"])
         XCTAssertTrue(app.staticTexts["Sipariş · 3 ürün"].exists || oge("call_card_c2").label.contains("sipariş, 3 ürün"))
@@ -147,17 +149,149 @@ final class DemoEkranTests: EkranTesti {
         baslikGorunur("Profilim")
         goruntu("07-garson-profil")
         dokun(app.buttons["logout_button"])
+        let uyari = app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Vardiyanız açık; çıkış vardiyayı bitirmez'")).firstMatch
+        bekle(uyari)
+        goruntu("14-cikis-uyarisi")
         dokun(app.alerts.buttons["Çıkış Yap"])
         bekle(app.buttons["login_button"])
     }
 
-    func test3_VardiyaKapaliykenCagrilarGizli() {
+    /// `kimlik`li öğenin etiketi `metin`i içerene kadar bekler (tek sorgu: geçici öğe iki adım arasında kaybolmasın).
+    private func etiketBekle(_ kimlik: String, _ metin: String, _ sure: TimeInterval = 10, line: UInt = #line) {
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", kimlik, metin)).firstMatch
+        XCTAssertTrue(e.exists || e.waitForExistence(timeout: sure), "\(kimlik): \(metin)", line: line)
+    }
+
+    func test3_VardiyaKapaliykenCagrilarGizliSonraBaslar() {
         ac(["-demoVeri"])
         girisYap("garson.kapali", sifre)
         bekle(oge("shift_card_closed"))
         baslikGorunur("Çağrılar")
         XCTAssertFalse(app.buttons["approve_button_c1"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Android'")).firstMatch.exists)
         goruntu("08-garson-vardiya-kapali")
+        dokun(app.buttons["start_shift_button"])
+        bekle(app.alerts["Konum izni"])
+        goruntu("15-konum-aciklamasi")
+        dokun(app.alerts.buttons["Devam"])
+        bekle(oge("shift_card_open"))
+        bekle(app.buttons["approve_button_c1"])
+    }
+
+    func test6_VardiyaMolaBitir() {
+        ac(["-demoVeri"])
+        girisYap("garson.kapali", sifre)
+        bekle(oge("shift_card_closed"))
+        sekme("Vardiyam")
+        bekle(oge("vardiya_kapali"))
+        goruntu("16-vardiyam-kapali")
+        dokun(app.buttons["start_shift_button_tab"])
+        dokun(app.alerts.buttons["Devam"])
+        etiketBekle("shift_hero_card", "Vardiya Açık — Çalışıyor")
+        bekle(app.staticTexts["Bu vardiyada henüz molaya çıkılmadı."])
+        dokun(app.buttons["start_break_button_tab"])
+        etiketBekle("shift_hero_card", "Molada")
+        etiketBekle("mola_satiri_0", "Devam ediyor")
+        dokun(app.buttons["end_break_button_tab"])
+        bekle(app.alerts["Moladan Dön"])
+        goruntu("17-kisa-mola-onayi")
+        dokun(app.alerts.buttons["Bitir"])
+        etiketBekle("mola_satiri_0", "1 dk'dan kısa")
+        dokun(app.buttons["end_shift_button_tab"])
+        bekle(app.alerts["Vardiyayı Bitir"])
+        goruntu("18-vardiya-bitir-onayi")
+        dokun(app.alerts.buttons["Vardiyayı Bitir"])
+        bekle(oge("vardiya_kapali"))
+        baslikGorunur("Vardiyam")
+    }
+
+    func test7_VardiyamUyarilari() {
+        for (ad, metin, no) in [("garson", "Vardiya Açık — Çalışıyor", "19-vardiyam-acik"), ("garson.uzun", VardiyaMetni.uzun, "20-vardiyam-uzun"),
+                                ("garson.mola", "uzun mola", "21-vardiyam-uzun-mola")] {
+            ac(["-demoVeri"])
+            girisYap(ad, sifre)
+            erisilir(oge("shift_card_open"))
+            sekme("Vardiyam")
+            etiketBekle("shift_hero_card", metin)
+            erisilir(app.buttons["end_shift_button_tab"])
+            goruntu(no)
+        }
+    }
+
+    private enum VardiyaMetni { static let uzun = "Vardiya 12 saatten uzun süredir açık" }
+
+    func test8_KonumReddiVeSubeDisi() {
+        ac(["-demoVeri", "-demoKonum", "kapali"])
+        girisYap("garson.kapali", sifre)
+        dokun(app.buttons["start_shift_button"])
+        bekle(app.alerts["Konum izni"])
+        goruntu("22-konum-izni-kapali")
+        dokun(app.alerts.buttons["Konumsuz Başlat"])
+        bekle(oge("shift_card_open"))
+
+        ac(["-demoVeri", "-demoKonum", "uzak"])
+        girisYap("garson.kapali", sifre)
+        dokun(app.buttons["start_shift_button"])
+        dokun(app.alerts.buttons["Devam"])
+        etiketBekle("bildirim", "İşyerinde olmadığınız için")
+        goruntu("23-sube-disinda")
+        XCTAssertTrue(oge("shift_card_closed").exists)
+    }
+
+    func test9_GecmisDuyuruAyarHakkinda() {
+        ac(["-demoVeri"])
+        girisYap("garson", sifre)
+        erisilir(oge("announcements_button"))
+        XCTAssertEqual(oge("announcements_button").label, "Duyurular, 2 okunmamış")
+
+        sekme("Geçmiş")
+        etiketBekle("history_card_g1", "Ödeme: Kart")
+        XCTAssertFalse(oge("history_card_g4").exists, "başkasının işlemi")
+        baslikGorunur("İşlem Geçmişim")
+        goruntu("24-gecmis")
+        dokun(app.buttons["history_filter_tab_1"])
+        XCTAssertTrue(app.buttons["history_filter_tab_1"].isSelected)
+
+        sekme("Çağrılar")
+        dokun(oge("announcements_button"))
+        erisilir(oge("announcement_card_d1"))
+        baslikGorunur("Duyurular")
+        goruntu("25-duyurular")
+        dokun(oge("announcement_card_d1"))
+        etiketBekle("duyuru_suzgec_1", "Okunmamış (1)")
+        dokun(app.buttons["duyuru_suzgec_1"])
+        XCTAssertTrue(oge("announcement_card_d1").waitForNonExistence(timeout: 5))
+        dokun(oge("announcement_card_d2"))
+        bekle(app.staticTexts["Okunmamış duyuru yok"])
+        goruntu("26-duyurular-okundu")
+        dokun(app.navigationBars.buttons.firstMatch)
+        etiketBekle("announcements_button", "Duyurular")
+        XCTAssertEqual(oge("announcements_button").label, "Duyurular")
+
+        sekme("Profilim")
+        dokun(app.buttons["profile_settings"])
+        erisilir(app.buttons["sound_select_garson"])
+        baslikGorunur("Bildirim ve Ses Ayarları")
+        goruntu("27-ayarlar")
+        dokun(app.buttons["sound_select_garson"])
+        erisilir(app.buttons["sound_garson_sys_alarm"])
+        goruntu("28-ayarlar-ses-secimi")
+        dokun(app.buttons["sound_garson_sys_alarm"])
+        etiketBekle("sound_select_garson", "Alarm")
+        dokun(app.buttons["test_sound_hesap_button"])
+        dokun(app.buttons["test_sample_call_button"])
+        XCTAssertEqual(app.switches["silent_mode_switch"].firstMatch.value as? String, "1")
+        goruntu("29-ayarlar-alt")
+        dokun(app.navigationBars.buttons.firstMatch)
+
+        dokun(app.buttons["profile_about"])
+        etiketBekle("surum", "Versiyon: ")
+        goruntu("30-hakkinda")
+        dokun(app.buttons["lisanslar"])
+        bekle(app.buttons["lisans_gRPC"])
+        goruntu("31-lisanslar")
+        dokun(app.buttons["lisans_Nanopb"])
+        bekle(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Petteri Aimonen'")).firstMatch)
     }
 
     func test4_RolAnaEkranlari() {
@@ -167,6 +301,13 @@ final class DemoEkranTests: EkranTesti {
             baslikGorunur(baslik)
             bekle(app.staticTexts["Yakında"])
             goruntu("\(no)-\(ad)")
+            if ad == "mutfak" {
+                sekme("Vardiyam")
+                erisilir(oge("shift_hero_card"))
+                goruntu("32-mutfak-vardiyam")
+                sekme("Profilim")
+                erisilir(app.buttons["profile_announcements"])
+            }
             if ad == "mudur" {
                 sekme("Ekip")
                 bekle(app.navigationBars["Ekip"])
@@ -183,6 +324,9 @@ final class DemoEkranTests: EkranTesti {
         girisYap("garson", sifre)
         erisilir(app.buttons["approve_button_c1"])
         goruntu("12-garson-buyuk-yazi")
+        sekme("Vardiyam")
+        erisilir(oge("shift_hero_card"))
+        goruntu("33-vardiyam-buyuk-yazi")
     }
 }
 
@@ -217,5 +361,41 @@ final class EmulatorAkisTests: EkranTesti {
         app.launchArguments = ["-emulator"]
         app.launch()
         erisilir(app.buttons["approve_button_e2"])
+    }
+
+    /// Gerçek iOS konum penceresi: ret vardiyayı engellemez, kayda `konumDogrulandi: false` yazılır; izin varsa konum karşılaştırılır.
+    func testKonumPenceresiVeVardiyaKaydi() async throws {
+        guard #available(iOS 16.4, *) else { throw XCTSkip("konum benzetimi yok") }
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 41, longitude: 29))
+        try await Emulator.hazirla()
+        for (ad, dugme, enlem, beklenen) in [("reddeden", "Don", 41.0, false), ("subede", "Allow While", 41.0, true), ("uzakta", "Allow While", 41.05, nil)] as [(String, String, Double, Bool?)] {
+            let uid = try await Emulator.kullanici(ad, ["ad": ad, "kullaniciAdi": ad, "rol": "garson", "branchId": ad])
+            try await Emulator.yaz("branches/\(ad)", ["ad": ad, "locationCheckEnabled": true, "lat": enlem, "lng": 29.0, "radius": 150])
+            app = XCUIApplication()
+            app.resetAuthorizationStatus(for: .location)
+            ac(["-emulator"])
+            girisYap(ad, Emulator.sifre)
+            dokun(app.buttons["start_shift_button"])
+            dokun(app.alerts.buttons["Devam"])
+            let sistem = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+                .buttons.matching(NSPredicate(format: "label BEGINSWITH %@", dugme)).firstMatch
+            bekle(sistem)
+            goruntu("34-ios-konum-penceresi")
+            sistem.tap()
+            guard let beklenen else {
+                let e = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'bildirim' AND label CONTAINS 'İşyerinde olmadığınız'")).firstMatch
+                XCTAssertTrue(e.waitForExistence(timeout: 30), "şube dışında engellenmedi")
+                let acik = try await Emulator.acikVardiya(uid)
+                XCTAssertNil(acik)
+                continue
+            }
+            XCTAssertTrue(oge("shift_card_open").waitForExistence(timeout: 30), ad)
+            var kayit = try await Emulator.acikVardiya(uid)
+            for _ in 0..<20 where kayit == nil {
+                try await Task.sleep(nanoseconds: 500_000_000)
+                kayit = try await Emulator.acikVardiya(uid)
+            }
+            XCTAssertEqual(kayit?["konumDogrulandi"]?["booleanValue"] as? Bool, beklenen, ad)
+        }
     }
 }
