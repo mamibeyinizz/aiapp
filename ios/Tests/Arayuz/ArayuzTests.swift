@@ -119,7 +119,10 @@ final class DemoEkranTests: EkranTesti {
         goruntu("03-garson-cagrilar")
 
         dokun(app.buttons["approve_button_c1"])
-        XCTAssertTrue(bekle(oge("live_approval_banner")).label.contains("Masa 5 Onaylandı"))
+        // Şerit 4 sn sonra kaybolur: metin ayrı adımda okunursa yavaş makinede kaçar, tek sorguda aranır.
+        let serit = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'live_approval_banner' AND label CONTAINS 'Masa 5 Onaylandı'")).firstMatch
+        XCTAssertTrue(serit.exists || serit.waitForExistence(timeout: 5), "onay şeridi")
         goruntu("04-garson-onaylandi")
         XCTAssertTrue(oge("live_approval_banner").waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.buttons["approve_button_c1"].exists)
@@ -200,7 +203,7 @@ final class EmulatorAkisTests: EkranTesti {
         erisilir(app.buttons["approve_button_e2"])
         goruntu("13-emulator-canli-cagri")
         dokun(app.buttons["approve_button_e1"])
-        bekle(oge("live_approval_banner"))
+        XCTAssertTrue(app.buttons["approve_button_e1"].waitForNonExistence(timeout: 15))
         var belge = try await Emulator.oku("calls/e1")
         for _ in 0..<20 where belge["durum"]?["stringValue"] as? String != "onaylandi" {
             try await Task.sleep(nanoseconds: 500_000_000)
