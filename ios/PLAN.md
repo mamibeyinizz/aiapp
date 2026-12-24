@@ -208,6 +208,16 @@ Bekliyor:
 | Derleme hatasında duran koşu | 4 dk 4 sn | 5 dk | 0,31 USD |
 | **Oturumun toplamı** | | yaklaşık 97 dk | **yaklaşık 6,00 USD** |
 
+Faz 2 (sınır 4 tam koşu; 2'si kullanıldı):
+
+| Koşu | Süre | Tutar | Sonuç |
+|---|---|---|---|
+| 51488117477 (`e2da993`) | 17 dk 16 sn | ≈ 1,12 USD | Kırmızı: emülatör temizliği 499 (test düzeneği) |
+| 51490943219 (`0a16de5`) | 18 dk 10 sn | ≈ 1,18 USD | Kırmızı: test şubesinin konumu boş yazılıyordu; mola şeridi hatası burada görüldü |
+| 51494212917 (`1df5dd1`) | 0 | 0 | Başlamadı: GitHub ödeme/harcama sınırı |
+
+Faz 2 ile tam koşu yaklaşık 18–19 dk, 1,1–1,2 USD oldu; aşağıdaki "ayda tam iOS koşusu" sayıları Faz 1 süresine göredir, artık yaklaşık 6 (Free) ve 11 (Pro).
+
 | Aylık bütçe | Free (12 USD) | Pro (18 USD) |
 |---|---|---|
 | Android iş akışları (1–23 Aralık: 134 koşu, 754 dk; süre üst sınır) | ≈ 4,5 USD | ≈ 4,5 USD |
