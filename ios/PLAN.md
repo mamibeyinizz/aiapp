@@ -110,6 +110,15 @@ Bu özellikler iOS'ta hiç yazılmayacak; Android'de açılmaları kararlaştır
 
 Garsona dağıtım eşiği Faz 2.5'tir, Faz 2 değil.
 
+### Faz 1'de Android'den bilinçli farklar
+
+- Vardiya kapalı kartında "Başlat" düğmesi yok; vardiya şimdilik Android'den açılır (Faz 2).
+- Bağlantı kesilince "çevrimdışı" şeridi çıkar; Android'de yok.
+- Acil süre rozeti `StatusRedText` rengiyle (koyu zeminde okunurluk).
+- Sekme çubuğu iOS'un yerel çubuğu; renk ve yazı tipi temadan. Simge çizimleri SF Symbols, Material değil.
+- iPhone yalnız dikey; iPad her yönde.
+- iOS girişten sonra "Parolayı kaydet?" diye sorabilir; sistem penceresidir. Ortak kullanılan telefonda "Şimdi Değil" seçilmeli.
+
 ## 4. App Store engelleri
 
 Kaynak: App Review Guidelines (son güncelleme 16 Ekim 2026), 2026-12-23'te okundu.
@@ -148,6 +157,20 @@ Kaynak: App Review Guidelines (son güncelleme 16 Ekim 2026), 2026-12-23'te okun
 
 [Kesin] Depo özel. Fiyat: macOS 0,062 USD/dk, Linux 0,006 USD/dk (yaklaşık 10 kat). Her iş yukarı yuvarlanır. Aylık dahil kullanım: Free 12 USD, Pro 18 USD; Android iş akışlarıyla ortak.
 
-@@MALIYET@@
+Ölçülen (bu oturum, 7 koşu):
 
-Aldığım önlemler: yalnız `ios/**` değişince çalışır, `.md` değişikliği tetiklemez, yeni push eskisini iptal eder, Firebase paketleri önbellekte. Saf mantık Linux'ta `swift test` ile ücretsiz denetlenebilir. Kota biterse ve ödeme sınırı 0 ise **Android derlemeleri de durur**: GitHub › Settings › Billing › Budgets kısmına bir sınır koyun.
+| Koşu | Süre | Ücretlenen | Tutar |
+|---|---|---|---|
+| Tam yeşil koşu (derleme + 60 test + 18 görüntü) | 12 dk 48 sn – 15 dk 10 sn | 13–16 dk | 0,81–0,99 USD |
+| Derleme hatasında duran koşu | 4 dk 4 sn | 5 dk | 0,31 USD |
+| **Oturumun toplamı** | | yaklaşık 71 dk | **yaklaşık 4,40 USD** |
+
+| Aylık bütçe | Free (12 USD) | Pro (18 USD) |
+|---|---|---|
+| Android iş akışları (1–23 Aralık: 134 koşu, 754 dk; süre üst sınır) | ≈ 4,5 USD | ≈ 4,5 USD |
+| iOS'a kalan | ≈ 7,5 USD | ≈ 13,5 USD |
+| Ayda tam iOS koşusu | **≈ 8** | **≈ 14** |
+
+[Muhtemel] Yoğun bir geliştirme ayında (30–40 koşu) aylık 25–40 USD çıkar; Free/Pro dahil kullanımı yetmez. Hesabın planını buradan göremedim. Hesaptaki diğer özel depolar da aynı bütçeyi yer.
+
+Aldığım önlemler: yalnız `ios/**` değişince çalışır, `.md` değişikliği tetiklemez, yeni push eskisini iptal eder, Firebase paketleri önbellekte. Kota biterse ve ödeme sınırı 0 ise **Android derlemeleri de durur**: GitHub › Settings › Billing › Budgets kısmına bir sınır koyun.
