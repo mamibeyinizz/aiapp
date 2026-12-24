@@ -12,6 +12,7 @@ final class EmulatorTests: XCTestCase {
     override func setUp() async throws {
         try await Emulator.hazirla()
         await MainActor.run { Self.arka.cikisYap() }
+        try await Self.baglantiyiBekle()
         let uid = try await Emulator.kullanici("garson1", ["ad": "Ayşe", "kullaniciAdi": "garson1", "rol": "garson", "branchId": "sube1", "aktif": true, "fcmToken": "android-anahtari"])
         await MainActor.run { garsonUid = uid }
         try await Emulator.yaz("branches/sube1", ["ad": "Merkez", "locationCheckEnabled": false])
@@ -19,6 +20,21 @@ final class EmulatorTests: XCTestCase {
         try await cagri("c2", "sube1", ["tip": "siparis", "masaNo": "7", "items": [["urunAdi": "Çay", "adet": 2]] as [Any]])
         try await cagri("eski", "sube1", ["createdAt": Date().addingTimeInterval(-48 * 3600)])
         try await cagri("baska", "sube2", [:])
+    }
+
+    private static var bagli = false
+
+    /// SDK ilk bağlantıyı 10 sn'de kuramazsa okuma `.ag` döner. Sunucudan gelen herhangi bir yanıt (oturumsuz okumada `.izin`)
+    /// bağlantının kurulduğunu gösterir; testler ancak ondan sonra başlar.
+    private static func baglantiyiBekle() async throws {
+        guard !bagli else { return }
+        let son = Date().addingTimeInterval(90)
+        while !bagli {
+            do { _ = try await arka.kullaniciKaydi(uid: "yok"); bagli = true } catch VeriHatasi.izin { bagli = true } catch {
+                if Date() > son { throw error }
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
     }
 
     private func cagri(_ id: String, _ sube: String, _ ek: [String: Any]) async throws {

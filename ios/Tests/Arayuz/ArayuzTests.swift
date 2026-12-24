@@ -34,12 +34,14 @@ class EkranTesti: XCTestCase {
 
     func girisYap(_ ad: String, _ sifre: String) {
         let k = bekle(app.textFields["username_input"])
-        k.tap()
+        dokun(k) { self.app.keyboards.firstMatch.exists }
+        let odakOkunur = odakta(k)
         k.typeText(ad)
         let s = app.secureTextFields["password_input"]
-        s.tap()
+        dokun(s) { !odakOkunur || self.odakta(s) }
         s.typeText(sifre)
-        app.buttons["login_button"].tap()
+        let giris = app.buttons["login_button"]
+        dokun(giris) { !giris.exists || !giris.isEnabled || self.oge("login_error_text").exists }
         // Pencere geç gelebilir; gelmesi için kısa süre tanınır, geldiyse gidene kadar kapatılır.
         for _ in 0..<12 {
             if oge("login_error_text").exists { return }
@@ -50,6 +52,9 @@ class EkranTesti: XCTestCase {
             Thread.sleep(forTimeInterval: 0.4)
         }
     }
+
+    /// Klavye odağı yalnız öğenin dökümünde görünür; döküm biçimi değişirse sonuç hep false olur, `typeText` odağı yine kendisi denetler.
+    private func odakta(_ e: XCUIElement) -> Bool { e.debugDescription.contains("Keyboard Focused") }
 
     /// Başarılı girişten sonra iOS'un (uygulamanın değil) "Parolayı kaydet?" penceresi gelebilir. Pencere, erişilebilirlik
     /// ağacına ekranda çizilmeden saniyeler önce girer; o sırada yapılan dokunuş boşa gider. Bu yüzden tek deneme yetmez.
@@ -89,13 +94,45 @@ class EkranTesti: XCTestCase {
         return false
     }
 
+    /// Yavaş makinede dokunuş boşa gidebilir: `oldu` gerçekleşene kadar bekler, olmazsa en fazla 3 kez yeniden dokunur.
+    /// Sonucu denetlemek çağıranın işidir; burada olmayan şey sonraki kontrolde testi yine kırar.
+    @discardableResult
+    func dokun(_ e: XCUIElement, _ oldu: () -> Bool) -> Bool {
+        dokun(e)
+        for tekrar in 0...3 {
+            let son = Date().addingTimeInterval(4)
+            repeat {
+                if oldu() { return true }
+                Thread.sleep(forTimeInterval: 0.3)
+            } while Date() < son
+            guard tekrar < 3 else { break }
+            parolaPenceresiniKapat()
+            if e.exists, e.isHittable, !oldu() { e.tap() }
+        }
+        return false
+    }
+
+    func etiketli(_ kimlik: String, _ metin: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", kimlik, metin)).firstMatch
+    }
+
+    /// `kimlik`li öğenin etiketi `metin`i içerene kadar bekler (tek sorgu: geçici öğe iki adım arasında kaybolmasın).
+    func etiketBekle(_ kimlik: String, _ metin: String, _ sure: TimeInterval = 10, line: UInt = #line) {
+        let e = etiketli(kimlik, metin)
+        XCTAssertTrue(e.exists || e.waitForExistence(timeout: sure), "\(kimlik): \(metin)", line: line)
+    }
+
     /// Başlık yalnız var olmakla kalmaz, ekranda görünür (iPad'de sekme çubuğu başlığın yerini alır).
     func baslikGorunur(_ ad: String, file: StaticString = #filePath, line: UInt = #line) {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
         erisilir(app.navigationBars[ad].staticTexts[ad], file: file, line: line)
     }
 
-    func sekme(_ ad: String) { dokun(app.tabBars.buttons[ad].exists ? app.tabBars.buttons[ad] : app.buttons[ad].firstMatch) }
+    /// Sekmenin seçildiği, içeriğinin (`hedef`) ekrana gelmesiyle doğrulanır.
+    func sekme(_ ad: String, _ hedef: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let dugme = app.tabBars.buttons[ad].exists ? app.tabBars.buttons[ad] : app.buttons[ad].firstMatch
+        XCTAssertTrue(dokun(dugme) { hedef.exists }, "\(ad) sekmesi açılmadı (seçili: \(dugme.isSelected))", file: file, line: line)
+    }
 }
 
 /// Bellek içi demo veriyle; ağ yok.
@@ -123,7 +160,7 @@ final class DemoEkranTests: EkranTesti {
         XCTAssertTrue(app.staticTexts["Sipariş · 3 ürün"].exists || oge("call_card_c2").label.contains("sipariş, 3 ürün"))
         goruntu("03-garson-cagrilar")
 
-        dokun(app.buttons["approve_button_c1"])
+        dokun(app.buttons["approve_button_c1"]) { !self.app.buttons["approve_button_c1"].exists }
         // Şerit 4 sn sonra kaybolur: metin ayrı adımda okunursa yavaş makinede kaçar, tek sorguda aranır.
         let serit = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'live_approval_banner' AND label CONTAINS 'Masa 5 Onaylandı'")).firstMatch
@@ -132,37 +169,30 @@ final class DemoEkranTests: EkranTesti {
         XCTAssertTrue(oge("live_approval_banner").waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.buttons["approve_button_c1"].exists)
 
-        dokun(app.buttons["cancel_button_c2"])
+        dokun(app.buttons["cancel_button_c2"]) { self.oge("cancel_reason_input").exists }
         let neden = bekle(oge("cancel_reason_input"))
-        dokun(app.buttons["confirm_cancel_button"])
+        dokun(app.buttons["confirm_cancel_button"]) { self.app.staticTexts["Lütfen iptal nedenini giriniz."].exists }
         bekle(app.staticTexts["Lütfen iptal nedenini giriniz."])
         neden.typeText("Ürün kalmadı")
         goruntu("05-siparis-iptal")
-        dokun(app.buttons["confirm_cancel_button"])
+        dokun(app.buttons["confirm_cancel_button"]) { !self.oge("cancel_reason_input").exists }
         XCTAssertTrue(app.buttons["cancel_button_c2"].waitForNonExistence(timeout: 10))
 
         // Kapanan çağrılar 20 sn sonra düşer; kalanlar da onaylanınca liste boşalır.
-        dokun(app.buttons["approve_button_c3"])
-        dokun(app.buttons["approve_button_c4"])
+        for c in ["approve_button_c3", "approve_button_c4"] { dokun(app.buttons[c]) { !self.app.buttons[c].exists } }
         bekle(app.staticTexts["Bekleyen çağrı yok"], 40)
         goruntu("06-garson-bos")
 
-        sekme("Profilim")
+        sekme("Profilim", app.buttons["logout_button"])
         erisilir(app.buttons["logout_button"])
         baslikGorunur("Profilim")
         goruntu("07-garson-profil")
-        dokun(app.buttons["logout_button"])
+        dokun(app.buttons["logout_button"]) { self.app.alerts.firstMatch.exists }
         let uyari = app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Vardiyanız açık; çıkış vardiyayı bitirmez'")).firstMatch
         bekle(uyari)
         goruntu("14-cikis-uyarisi")
-        dokun(app.alerts.buttons["Çıkış Yap"])
+        dokun(app.alerts.buttons["Çıkış Yap"]) { self.app.buttons["login_button"].exists }
         bekle(app.buttons["login_button"])
-    }
-
-    /// `kimlik`li öğenin etiketi `metin`i içerene kadar bekler (tek sorgu: geçici öğe iki adım arasında kaybolmasın).
-    private func etiketBekle(_ kimlik: String, _ metin: String, _ sure: TimeInterval = 10, line: UInt = #line) {
-        let e = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", kimlik, metin)).firstMatch
-        XCTAssertTrue(e.exists || e.waitForExistence(timeout: sure), "\(kimlik): \(metin)", line: line)
     }
 
     func test3_VardiyaKapaliykenCagrilarGizliSonraBaslar() {
@@ -173,10 +203,10 @@ final class DemoEkranTests: EkranTesti {
         XCTAssertFalse(app.buttons["approve_button_c1"].exists)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Android'")).firstMatch.exists)
         goruntu("08-garson-vardiya-kapali")
-        dokun(app.buttons["start_shift_button"])
+        dokun(app.buttons["start_shift_button"]) { self.app.alerts["Konum izni"].exists }
         bekle(app.alerts["Konum izni"])
         goruntu("15-konum-aciklamasi")
-        dokun(app.alerts.buttons["Devam"])
+        dokun(app.alerts.buttons["Devam"]) { !self.app.alerts["Konum izni"].exists }
         bekle(oge("shift_card_open"))
         bekle(app.buttons["approve_button_c1"])
     }
@@ -185,25 +215,25 @@ final class DemoEkranTests: EkranTesti {
         ac(["-demoVeri"])
         girisYap("garson.kapali", sifre)
         bekle(oge("shift_card_closed"))
-        sekme("Vardiyam")
+        sekme("Vardiyam", oge("vardiya_kapali"))
         bekle(oge("vardiya_kapali"))
         goruntu("16-vardiyam-kapali")
-        dokun(app.buttons["start_shift_button_tab"])
-        dokun(app.alerts.buttons["Devam"])
+        dokun(app.buttons["start_shift_button_tab"]) { self.app.alerts["Konum izni"].exists }
+        dokun(app.alerts.buttons["Devam"]) { !self.app.alerts["Konum izni"].exists }
         etiketBekle("shift_hero_card", "Vardiya Açık — Çalışıyor")
         bekle(app.staticTexts["Bu vardiyada henüz molaya çıkılmadı."])
-        dokun(app.buttons["start_break_button_tab"])
+        dokun(app.buttons["start_break_button_tab"]) { self.app.buttons["end_break_button_tab"].exists }
         etiketBekle("shift_hero_card", "Molada")
         etiketBekle("mola_satiri_0", "Devam ediyor")
-        dokun(app.buttons["end_break_button_tab"])
+        dokun(app.buttons["end_break_button_tab"]) { self.app.alerts["Moladan Dön"].exists }
         bekle(app.alerts["Moladan Dön"])
         goruntu("17-kisa-mola-onayi")
-        dokun(app.alerts.buttons["Bitir"])
+        dokun(app.alerts.buttons["Bitir"]) { !self.app.alerts["Moladan Dön"].exists }
         etiketBekle("mola_satiri_0", "1 dk'dan kısa")
-        dokun(app.buttons["end_shift_button_tab"])
+        dokun(app.buttons["end_shift_button_tab"]) { self.app.alerts["Vardiyayı Bitir"].exists }
         bekle(app.alerts["Vardiyayı Bitir"])
         goruntu("18-vardiya-bitir-onayi")
-        dokun(app.alerts.buttons["Vardiyayı Bitir"])
+        dokun(app.alerts.buttons["Vardiyayı Bitir"]) { !self.app.alerts["Vardiyayı Bitir"].exists }
         bekle(oge("vardiya_kapali"))
         baslikGorunur("Vardiyam")
     }
@@ -214,7 +244,7 @@ final class DemoEkranTests: EkranTesti {
             ac(["-demoVeri"])
             girisYap(ad, sifre)
             erisilir(oge("shift_card_open"))
-            sekme("Vardiyam")
+            sekme("Vardiyam", oge("shift_hero_card"))
             etiketBekle("shift_hero_card", metin)
             erisilir(app.buttons["end_shift_button_tab"])
             goruntu(no)
@@ -226,16 +256,16 @@ final class DemoEkranTests: EkranTesti {
     func test8_KonumReddiVeSubeDisi() {
         ac(["-demoVeri", "-demoKonum", "kapali"])
         girisYap("garson.kapali", sifre)
-        dokun(app.buttons["start_shift_button"])
+        dokun(app.buttons["start_shift_button"]) { self.app.alerts["Konum izni"].exists }
         bekle(app.alerts["Konum izni"])
         goruntu("22-konum-izni-kapali")
-        dokun(app.alerts.buttons["Konumsuz Başlat"])
+        dokun(app.alerts.buttons["Konumsuz Başlat"]) { !self.app.alerts["Konum izni"].exists }
         bekle(oge("shift_card_open"))
 
         ac(["-demoVeri", "-demoKonum", "uzak"])
         girisYap("garson.kapali", sifre)
-        dokun(app.buttons["start_shift_button"])
-        dokun(app.alerts.buttons["Devam"])
+        dokun(app.buttons["start_shift_button"]) { self.app.alerts["Konum izni"].exists }
+        dokun(app.alerts.buttons["Devam"]) { !self.app.alerts["Konum izni"].exists }
         etiketBekle("bildirim", "İşyerinde olmadığınız için")
         Thread.sleep(forTimeInterval: 1)  // belirme canlandırması bitsin
         goruntu("23-sube-disinda")
@@ -248,54 +278,55 @@ final class DemoEkranTests: EkranTesti {
         erisilir(oge("announcements_button"))
         XCTAssertEqual(oge("announcements_button").label, "Duyurular, 2 okunmamış")
 
-        sekme("Geçmiş")
+        sekme("Geçmiş", oge("history_card_g1"))
         etiketBekle("history_card_g1", "Ödeme: Kart")
         XCTAssertFalse(oge("history_card_g4").exists, "başkasının işlemi")
         baslikGorunur("İşlem Geçmişim")
         goruntu("24-gecmis")
-        dokun(app.buttons["history_filter_tab_1"])
+        dokun(app.buttons["history_filter_tab_1"]) { self.app.buttons["history_filter_tab_1"].isSelected }
         XCTAssertTrue(app.buttons["history_filter_tab_1"].isSelected)
 
-        sekme("Çağrılar")
-        dokun(oge("announcements_button"))
+        sekme("Çağrılar", oge("announcements_button"))
+        dokun(oge("announcements_button")) { self.oge("announcement_card_d1").exists }
         erisilir(oge("announcement_card_d1"))
         baslikGorunur("Duyurular")
         goruntu("25-duyurular")
-        dokun(oge("announcement_card_d1"))
+        dokun(oge("announcement_card_d1")) { self.etiketli("duyuru_suzgec_1", "Okunmamış (1)").exists }
         etiketBekle("duyuru_suzgec_1", "Okunmamış (1)")
-        dokun(app.buttons["duyuru_suzgec_1"])
+        dokun(app.buttons["duyuru_suzgec_1"]) { !self.oge("announcement_card_d1").exists }
         XCTAssertTrue(oge("announcement_card_d1").waitForNonExistence(timeout: 5))
-        dokun(oge("announcement_card_d2"))
+        dokun(oge("announcement_card_d2")) { self.app.staticTexts["Okunmamış duyuru yok"].exists }
         bekle(app.staticTexts["Okunmamış duyuru yok"])
         goruntu("26-duyurular-okundu")
-        dokun(app.navigationBars.buttons.firstMatch)
+        dokun(app.navigationBars.buttons.firstMatch) { self.oge("announcements_button").exists }
         etiketBekle("announcements_button", "Duyurular")
         XCTAssertEqual(oge("announcements_button").label, "Duyurular")
 
-        sekme("Profilim")
-        dokun(app.buttons["profile_settings"])
+        sekme("Profilim", app.buttons["profile_settings"])
+        dokun(app.buttons["profile_settings"]) { self.app.buttons["sound_select_garson"].exists }
         erisilir(app.buttons["sound_select_garson"])
         baslikGorunur("Bildirim ve Ses Ayarları")
         goruntu("27-ayarlar")
-        dokun(app.buttons["sound_select_garson"])
+        dokun(app.buttons["sound_select_garson"]) { self.app.buttons["sound_garson_sys_alarm"].exists }
         erisilir(app.buttons["sound_garson_sys_alarm"])
         goruntu("28-ayarlar-ses-secimi")
-        dokun(app.buttons["sound_garson_sys_alarm"])
+        dokun(app.buttons["sound_garson_sys_alarm"]) { self.etiketli("sound_select_garson", "Alarm").exists }
         etiketBekle("sound_select_garson", "Alarm")
         dokun(app.buttons["test_sound_hesap_button"])
         dokun(app.buttons["test_sample_call_button"])
         XCTAssertEqual(app.switches["silent_mode_switch"].firstMatch.value as? String, "1")
         goruntu("29-ayarlar-alt")
-        dokun(app.navigationBars.buttons.firstMatch)
+        dokun(app.navigationBars.buttons.firstMatch) { self.app.buttons["profile_about"].exists }
 
-        dokun(app.buttons["profile_about"])
+        dokun(app.buttons["profile_about"]) { self.oge("surum").exists }
         etiketBekle("surum", "Versiyon: ")
         goruntu("30-hakkinda")
-        dokun(app.buttons["lisanslar"])
+        dokun(app.buttons["lisanslar"]) { self.app.buttons["lisans_gRPC"].exists }
         bekle(app.buttons["lisans_gRPC"])
         goruntu("31-lisanslar")
-        dokun(app.buttons["lisans_Nanopb"])
-        bekle(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Petteri Aimonen'")).firstMatch)
+        let nanopb = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Petteri Aimonen'")).firstMatch
+        dokun(app.buttons["lisans_Nanopb"]) { nanopb.exists }
+        bekle(nanopb)
     }
 
     func test4_RolAnaEkranlari() {
@@ -306,18 +337,18 @@ final class DemoEkranTests: EkranTesti {
             bekle(app.staticTexts["Yakında"])
             goruntu("\(no)-\(ad)")
             if ad == "mutfak" {
-                sekme("Vardiyam")
+                sekme("Vardiyam", oge("shift_hero_card"))
                 erisilir(oge("shift_hero_card"))
                 goruntu("32-mutfak-vardiyam")
-                sekme("Profilim")
+                sekme("Profilim", app.buttons["profile_announcements"])
                 erisilir(app.buttons["profile_announcements"])
             }
             if ad == "mudur" {
-                sekme("Ekip")
+                sekme("Ekip", app.navigationBars["Ekip"])
                 bekle(app.navigationBars["Ekip"])
-                dokun(app.buttons["hesap_menusu"].firstMatch)
-                dokun(app.buttons["Çıkış Yap"].firstMatch)
-                dokun(app.alerts.buttons["Çıkış Yap"])
+                dokun(app.buttons["hesap_menusu"].firstMatch) { self.app.buttons["Çıkış Yap"].firstMatch.exists }
+                dokun(app.buttons["Çıkış Yap"].firstMatch) { self.app.alerts.firstMatch.exists }
+                dokun(app.alerts.buttons["Çıkış Yap"]) { self.app.buttons["login_button"].exists }
                 bekle(app.buttons["login_button"])
             }
         }
@@ -328,7 +359,7 @@ final class DemoEkranTests: EkranTesti {
         girisYap("garson", sifre)
         erisilir(app.buttons["approve_button_c1"])
         goruntu("12-garson-buyuk-yazi")
-        sekme("Vardiyam")
+        sekme("Vardiyam", oge("shift_hero_card"))
         erisilir(oge("shift_hero_card"))
         goruntu("33-vardiyam-buyuk-yazi")
     }
@@ -350,7 +381,7 @@ final class EmulatorAkisTests: EkranTesti {
         try await Emulator.yaz("calls/e2", ["branchId": "sube1", "masaNo": "4", "tip": "hesap", "durum": "bekliyor", "createdAt": Date()])
         erisilir(app.buttons["approve_button_e2"])
         goruntu("13-emulator-canli-cagri")
-        dokun(app.buttons["approve_button_e1"])
+        dokun(app.buttons["approve_button_e1"]) { !self.app.buttons["approve_button_e1"].exists }
         XCTAssertTrue(app.buttons["approve_button_e1"].waitForNonExistence(timeout: 15))
         var belge = try await Emulator.oku("calls/e1")
         for _ in 0..<20 where belge["durum"]?["stringValue"] as? String != "onaylandi" {
@@ -381,15 +412,14 @@ final class EmulatorAkisTests: EkranTesti {
             try await Task.sleep(nanoseconds: 1_000_000_000)
             ac(["-emulator"])
             girisYap(ad, Emulator.sifre)
-            dokun(app.buttons["start_shift_button"])
-            dokun(app.alerts.buttons["Devam"])
+            dokun(app.buttons["start_shift_button"]) { self.app.alerts["Konum izni"].exists }
+            dokun(app.alerts.buttons["Devam"]) { !self.app.alerts["Konum izni"].exists }
             let sistem = XCUIApplication(bundleIdentifier: "com.apple.springboard")
                 .buttons.matching(NSPredicate(format: "label BEGINSWITH %@", dugme)).firstMatch
             bekle(sistem)
             for _ in 0..<20 where !sistem.isHittable { try await Task.sleep(nanoseconds: 300_000_000) }
             goruntu("34-ios-konum-penceresi")
-            sistem.tap()
-            if !sistem.waitForNonExistence(timeout: 5) { sistem.tap() }
+            dokun(sistem) { !sistem.exists }
             guard let beklenen else {
                 let e = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'bildirim' AND label CONTAINS 'İşyerinde olmadığınız'")).firstMatch
                 XCTAssertTrue(e.waitForExistence(timeout: 30), "şube dışında engellenmedi")

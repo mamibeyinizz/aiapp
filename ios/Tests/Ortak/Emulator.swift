@@ -70,7 +70,7 @@ enum Emulator {
 
     @discardableResult
     private static func istek(_ yontem: String, _ adres: String, _ govde: [String: Any]? = nil) async throws -> [String: Any] {
-        var r = URLRequest(url: URL(string: adres)!, timeoutInterval: 15)
+        var r = URLRequest(url: URL(string: adres)!, timeoutInterval: 60)
         r.httpMethod = yontem
         r.setValue("Bearer owner", forHTTPHeaderField: "Authorization")  // emülatörün yönetici anahtarı
         if let govde {
