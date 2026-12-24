@@ -52,6 +52,8 @@ import com.example.ui.theme.*
 import com.example.viewmodel.AppViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.example.ui.components.okunurGenislik
+import androidx.compose.runtime.saveable.rememberSaveable
 
 // --- 5.4 WAITER SCREEN ---
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,7 +62,7 @@ fun WaiterMainScreen(
     viewModel: AppViewModel,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showExitDialog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showAnnouncementsScreen by remember { mutableStateOf(false) }
@@ -245,16 +247,19 @@ fun WaiterMainScreen(
                 .padding(paddingValues)
                 .background(DarkBg)
         ) {
-            when (selectedTab) {
-                0 -> NotificationsTab(viewModel, onOpenShiftTab = { selectedTab = 2 })
-                1 -> if (ordersEnabled) WaiterOrdersTab(viewModel) else WaiterHistoryTab(viewModel)
-                2 -> WaiterShiftTab(viewModel)
-                3 -> WaiterProfileTab(
-                    viewModel = viewModel,
-                    onNavigateToAnnouncements = { showAnnouncementsScreen = true },
-                    onNavigateToSettings = { showSettings = true },
-                    onNavigateToHistory = if (ordersEnabled) ({ showHistoryScreen = true }) else null
-                )
+            // Çağrılar geniş ekranı sütunlara böler; diğer sekmeler okunur genişlikte ortalanır.
+            Box(if (selectedTab == 0) Modifier.fillMaxSize() else Modifier.okunurGenislik().fillMaxHeight()) {
+                when (selectedTab) {
+                    0 -> NotificationsTab(viewModel, onOpenShiftTab = { selectedTab = 2 })
+                    1 -> if (ordersEnabled) WaiterOrdersTab(viewModel) else WaiterHistoryTab(viewModel)
+                    2 -> WaiterShiftTab(viewModel)
+                    3 -> WaiterProfileTab(
+                        viewModel = viewModel,
+                        onNavigateToAnnouncements = { showAnnouncementsScreen = true },
+                        onNavigateToSettings = { showSettings = true },
+                        onNavigateToHistory = if (ordersEnabled) ({ showHistoryScreen = true }) else null
+                    )
+                }
             }
 
             // Real-time top/bottom approval bar overlay
@@ -291,7 +296,7 @@ fun WaiterHistoryScreen(viewModel: AppViewModel, onBackClick: () -> Unit, modifi
         },
         containerColor = DarkBg
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) { WaiterHistoryTab(viewModel) }
+        Box(Modifier.fillMaxSize().padding(padding).okunurGenislik()) { WaiterHistoryTab(viewModel) }
     }
 }
 

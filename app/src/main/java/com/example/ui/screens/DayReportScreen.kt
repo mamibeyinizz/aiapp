@@ -29,6 +29,7 @@ import com.example.utils.DayReport
 import com.example.utils.ShiftDateTimeUtils
 import com.example.viewmodel.AppViewModel
 import java.util.Calendar
+import com.example.ui.components.okunurGenislik
 
 /** Müdür ⋮ → "Gün Sonu Raporu" (salt okunur). Gün seçilir; hesaplar DayReport.build'de. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,7 +69,7 @@ fun DayReportScreen(viewModel: AppViewModel, branchId: String, onBack: () -> Uni
         },
         containerColor = DarkBg
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding).okunurGenislik()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { shiftDay(-1) }, modifier = Modifier.testTag("day_report_prev")) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Önceki gün", tint = TextPrimary)

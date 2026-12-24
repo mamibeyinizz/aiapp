@@ -44,6 +44,7 @@ import com.example.data.*
 import com.example.utils.ErrorUtils
 import com.example.ui.theme.*
 import com.example.viewmodel.AppViewModel
+import com.example.ui.components.okunurGenislik
 
 // --- 5.2 ADMIN MAIN SCREEN ---
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -188,7 +189,8 @@ fun AdminMainScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .okunurGenislik()
+                        .fillMaxHeight()
                         .padding(horizontal = 16.dp),
                     contentPadding = PaddingValues(bottom = 88.dp), // son kart FAB'ın altında kalmasın
                     verticalArrangement = Arrangement.spacedBy(12.dp)

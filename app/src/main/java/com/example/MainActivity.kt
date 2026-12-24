@@ -38,6 +38,7 @@ import com.example.ui.*
 import com.example.utils.BatteryOptimization
 import com.example.ui.theme.*
 import com.example.viewmodel.AppViewModel
+import androidx.compose.runtime.saveable.rememberSaveable
 
 class MainActivity : ComponentActivity() {
 
@@ -188,7 +189,7 @@ class MainActivity : ComponentActivity() {
                                         LoginScreen(viewModel = viewModel)
                                     }
                                     "admin" -> {
-                                        var currentBranchId by remember { mutableStateOf<String?>(null) }
+                                        var currentBranchId by rememberSaveable { mutableStateOf<String?>(null) }
                                         if (currentBranchId == null) {
                                             AdminMainScreen(
                                                 viewModel = viewModel,

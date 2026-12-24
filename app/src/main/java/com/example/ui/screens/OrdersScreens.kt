@@ -46,6 +46,7 @@ import com.example.utils.TicketLineText
 import com.example.data.MenuOption
 import com.example.utils.TicketStatus
 import com.example.viewmodel.AppViewModel
+import com.example.ui.components.okunurGenislik
 
 // --- F2: Garson "Siparişler" sekmesi (FeatureFlags.ORDERS_ENABLED) ---
 
@@ -540,7 +541,7 @@ fun MenuScreen(viewModel: AppViewModel, branchId: String, onBack: () -> Unit, mo
         },
         containerColor = DarkBg
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding).okunurGenislik()) {
             error?.let { InlineError(it) }
             val menuError = menu.error?.takeIf { menu.branchId == branchId }
             menuError?.let { InlineError(it) }

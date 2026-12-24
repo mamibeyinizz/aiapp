@@ -46,7 +46,7 @@ Sunucu: şube = çağıranın şubesi (admin için istek); `tables/{masaId}` ayn
 
 ### K.3 `createStaffUser` (F1, `functions/`)
 
-Callable, `europe-west1`, Node 20, firebase-functions v2 API, `maxInstances: 5`. Deploy EDİLMEDİ; yalnızca Auth + Firestore emülatöründe test edildi.
+Callable, `europe-west1`, Node 22, firebase-functions v2 API, `maxInstances: 5`. Deploy EDİLMEDİ; yalnızca Auth + Firestore emülatöründe test edildi.
 
 | Kural | Davranış |
 |---|---|

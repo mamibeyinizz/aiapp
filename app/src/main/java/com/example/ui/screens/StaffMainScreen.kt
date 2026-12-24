@@ -24,6 +24,8 @@ import com.example.ui.theme.*
 import com.example.utils.ErrorUtils
 import com.example.utils.Roles
 import com.example.viewmodel.AppViewModel
+import com.example.ui.components.okunurGenislik
+import androidx.compose.runtime.saveable.rememberSaveable
 
 /**
  * Mutfak / bar / komi ana ekranı (F1 yer tutucu). Çalışan kısımlar: Vardiya/mola (garsonla aynı ekran)
@@ -36,7 +38,7 @@ fun StaffMainScreen(
     viewModel: AppViewModel,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showExitDialog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showAnnouncementsScreen by remember { mutableStateOf(false) }
@@ -141,12 +143,12 @@ fun StaffMainScreen(
                 else if (com.example.utils.FeatureFlags.ORDERS_ENABLED && role == Roles.KOMI && branchId.isNotBlank())
                     KomiScreen(viewModel, branchId)
                 else StaffComingSoon(role)
-                1 -> WaiterShiftTab(viewModel)
-                else -> WaiterProfileTab(
+                1 -> Box(Modifier.okunurGenislik().fillMaxHeight()) { WaiterShiftTab(viewModel) }
+                else -> Box(Modifier.okunurGenislik().fillMaxHeight()) { WaiterProfileTab(
                     viewModel = viewModel,
                     onNavigateToAnnouncements = { showAnnouncementsScreen = true },
                     onNavigateToSettings = { showSettings = true }
-                )
+                ) }
             }
         }
     }

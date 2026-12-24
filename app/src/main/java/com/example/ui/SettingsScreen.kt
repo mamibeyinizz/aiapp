@@ -33,6 +33,7 @@ import com.example.ui.theme.*
 import com.example.utils.BatteryOptimization
 import com.example.utils.ErrorUtils
 import com.example.utils.SoundSettingsManager
+import com.example.ui.components.okunurGenislik
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,6 +103,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
+                .okunurGenislik()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {

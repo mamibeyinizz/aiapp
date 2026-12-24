@@ -16,8 +16,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,6 +41,9 @@ import com.example.ui.theme.*
 import com.example.viewmodel.AppViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.ui.components.KartIzgarasi
+import com.example.ui.components.okunurGenislik
 
 // --- TAB 1: NOTIFICATIONS (Manager & Waiter Common) ---
 @Composable
@@ -53,8 +55,8 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
     val currentBranch by viewModel.currentBranch.collectAsStateWithLifecycle()
     val clearedTs by viewModel.clearedNotificationTimestamp.collectAsStateWithLifecycle()
     var showClearDialog by remember { mutableStateOf(false) }
-    var cancelCallId by remember { mutableStateOf<String?>(null) }
-    var cancelReason by remember { mutableStateOf("") }
+    var cancelCallId by rememberSaveable { mutableStateOf<String?>(null) }
+    var cancelReason by rememberSaveable { mutableStateOf("") }
     var cancelReasonError by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -188,7 +190,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
             if (!isShiftActive) {
                 Card(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .okunurGenislik(560.dp)
                         .padding(16.dp)
                         .testTag("shift_card_closed"),
                     colors = CardDefaults.cardColors(containerColor = DarkSurface),
@@ -345,14 +347,7 @@ fun NotificationsTab(viewModel: AppViewModel, onOpenShiftTab: () -> Unit = {}) {
                 modifier = Modifier.fillMaxWidth().weight(1f).testTag("calls_empty_state")
             )
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 16.dp)
-            ) {
+            KartIzgarasi(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
                 items(liveItems, key = { it.key }) { item ->
                     // Çift dokunma koruması: aynı çağrı için onay isteği sürerken ikinci dokunuş yok sayılır.
                     val approving = remember(item.key) { HashSet<String>() }

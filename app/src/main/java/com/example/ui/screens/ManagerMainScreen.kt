@@ -35,6 +35,8 @@ import com.example.data.*
 import com.example.utils.ErrorUtils
 import com.example.ui.theme.*
 import com.example.viewmodel.AppViewModel
+import com.example.ui.components.okunurGenislik
+import androidx.compose.runtime.saveable.rememberSaveable
 
 // --- 5.3 MANAGER MAIN SCREEN ---
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,7 +45,7 @@ fun ManagerMainScreen(
     viewModel: AppViewModel,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showLocationDialog by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -284,7 +286,7 @@ fun ManagerMainScreen(
                     }
                 }
 
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Box(modifier = Modifier.weight(1f).then(if (selectedTab == 0) Modifier.fillMaxWidth() else Modifier.okunurGenislik())) {
                     when (selectedTab) {
                         0 -> NotificationsTab(viewModel)
                         1 -> CallHistoryTab(viewModel)

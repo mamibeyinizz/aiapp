@@ -2,7 +2,7 @@
   "name": "qrservis-functions",
   "private": true,
   "description": "QR Servis Cloud Functions (F1: createStaffUser)",
-  "engines": { "node": "20" },
+  "engines": { "node": "22" },
   "main": "lib/src/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",

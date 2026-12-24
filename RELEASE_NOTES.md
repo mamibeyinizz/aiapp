@@ -1,5 +1,12 @@
 # Yayın notları
 
+## 34.0
+- Tablet: çağrı kartları dikeyde 2, yatayda 3 sütun; diğer ekranlar okunur genişlikte ortalanır.
+- Tablet/telefon döndürülünce açık sekme, yazılan iptal nedeni, giriş bilgisi ve açık şube korunur.
+- Masa başlığı: "Masa bahce-12" yerine "Bahçe 12".
+- Cloud Functions Node.js 22 (Node.js 20 ile artık yayın yapılamıyor).
+- Bulut özellikleri hâlâ kapalı; açma sırası `docs/SATISA_ACILIS.md`.
+
 ## Sonraki sürüm (versionCode 33 adayı) — `claude/android-cleanup`
 
 > ### ⛔ MİGRASYON OLMADAN YAYINLAMAYIN

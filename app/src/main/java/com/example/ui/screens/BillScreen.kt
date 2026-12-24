@@ -26,6 +26,7 @@ import com.example.ui.theme.*
 import com.example.utils.BillApi
 import com.example.utils.Money
 import com.example.viewmodel.AppViewModel
+import com.example.ui.components.okunurGenislik
 
 /**
  * F7: hesap ekranı (garson + müdür, masa görünümünden "Hesap"). Hesap SUNUCUDA hesaplanır (tableBill); ekran gösterir.
@@ -97,7 +98,7 @@ fun BillScreen(
         },
         containerColor = DarkBg
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding).okunurGenislik()) {
             error?.let { BillStrip(it, StatusRed, "bill_error") }
             notice?.let { BillStrip(it, StatusAmber, "bill_notice") }
             val b = bill

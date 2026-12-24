@@ -23,6 +23,26 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v4
+      # Robolectric Android görüntüsünü test anında, denemesiz indirir; Maven Central 429 verince testler kodla
+      # ilgisiz düşüyordu. Dosya önbellekten gelir, yoksa burada yeniden denemeyle indirilir.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}-16-robolectric-13921718-i7
+      - name: Robolectric Android görüntüsü
+        run: |
+          V=16-robolectric-13921718-i7
+          D=~/.m2/repository/org/robolectric/android-all-instrumented/$V
+          mkdir -p "$D"
+          for f in android-all-instrumented-$V.pom android-all-instrumented-$V.jar; do
+            for x in "$f.sha512" "$f"; do
+              [ -s "$D/$x" ] && continue
+              for r in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+                curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$D/$x" "$r/org/robolectric/android-all-instrumented/$V/$x" && break
+              done
+            done
+            echo "$(cut -c1-128 "$D/$f.sha512")  $D/$f" | sha512sum -c -
+          done
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
       - name: Test raporu (hata varsa)
@@ -32,3 +52,27 @@ jobs:
           name: unit-test-report
           path: app/build/reports/tests/
           retention-days: 7
+
+  # Cloud Functions + Firestore kuralları: emülatörde, canlıya bağlanmaz.
+  sunucu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        klasor: [ functions, firestore-tests ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ${{ matrix.klasor }}/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: ${{ matrix.klasor }}
+      - run: npm test
+        working-directory: ${{ matrix.klasor }}

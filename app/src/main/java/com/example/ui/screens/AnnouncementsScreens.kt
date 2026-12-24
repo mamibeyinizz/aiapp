@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
 import com.example.ui.theme.*
 import com.example.viewmodel.AppViewModel
+import com.example.ui.components.okunurGenislik
 
 // --- WAITER ANNOUNCEMENTS SCREEN (Profilim -> Duyurular) ---
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,7 +78,7 @@ fun WaiterAnnouncementsScreen(
             announcements = announcements,
             currentUserId = currentUserId,
             onMarkRead = { viewModel.markAnnouncementAsRead(it) },
-            modifier = Modifier.padding(paddingValues)
+            modifier = Modifier.padding(paddingValues).okunurGenislik()
         )
     }
 }
@@ -209,7 +210,7 @@ fun ManagerAnnouncementsScreen(
             currentUserId = currentUserId,
             onMarkRead = { viewModel.markAnnouncementAsRead(it) },
             roster = roster,
-            modifier = Modifier.padding(paddingValues)
+            modifier = Modifier.padding(paddingValues).okunurGenislik()
         )
     }
 }

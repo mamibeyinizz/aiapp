@@ -49,6 +49,7 @@ import com.example.utils.UrgencyLevel
 import com.example.viewmodel.AppViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.example.ui.components.okunurGenislik
 
 // --- F4: komi ekranı, masa görünümü, müdür panosu (FeatureFlags.ORDERS_ENABLED arkasında) ---
 
@@ -391,7 +392,7 @@ fun ManagerBoardScreen(viewModel: AppViewModel, branchId: String, onBack: () -> 
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = DarkBg
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding).okunurGenislik()) {
             banner?.let { ErrorStrip(it, "board_banner") }
             if (board.truncated) InfoStrip("Liste kısaldı: en eski fişler görünmeyebilir.", "board_truncated")
             if (!board.loaded) {

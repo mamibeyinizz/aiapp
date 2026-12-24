@@ -25,6 +25,7 @@ import com.example.utils.IsletmeSilme
 import com.example.utils.IsletmeSilme.Adim
 import com.example.utils.UserAdminApi
 import com.example.viewmodel.AppViewModel
+import com.example.ui.components.okunurGenislik
 
 /**
  * KVKK — "İşletmeyi ve tüm verisini sil" (BRANCH_DELETE_V2_ENABLED). Adımlar [IsletmeSilme] durum makinesinde:
@@ -88,7 +89,7 @@ fun IsletmeSilmeEkrani(viewModel: AppViewModel, branch: Branch, onBack: () -> Un
         }
     ) { p ->
         Column(
-            Modifier.fillMaxSize().padding(p).padding(16.dp).verticalScroll(rememberScrollState()).testTag("branch_delete_v2_${d.adim.name.lowercase()}"),
+            Modifier.fillMaxSize().padding(p).verticalScroll(rememberScrollState()).okunurGenislik().padding(16.dp).testTag("branch_delete_v2_${d.adim.name.lowercase()}"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Adım ${d.adim.ordinal + 1} / 4 · ${branch.ad}", color = TextSecondary, style = MaterialTheme.typography.bodySmall)

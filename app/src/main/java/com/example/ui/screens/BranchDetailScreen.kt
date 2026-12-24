@@ -59,6 +59,8 @@ import com.example.utils.Roles
 import com.example.ui.theme.*
 import com.example.viewmodel.AppViewModel
 import kotlinx.coroutines.launch
+import com.example.ui.components.okunurGenislik
+import androidx.compose.runtime.saveable.rememberSaveable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,7 +83,7 @@ fun BranchDetailScreen(
         branches.find { it.id == branchId }
     }
 
-    var branchSection by remember { mutableIntStateOf(0) } // 0: Users, 1: Personel, 2: Duyurular, 3: Sube
+    var branchSection by rememberSaveable { mutableIntStateOf(0) } // 0: Users, 1: Personel, 2: Duyurular, 3: Sube
     var userFilter by remember { mutableStateOf("all") } // all, mudur, garson, active, passive
 
     // Dialog states
@@ -256,7 +258,7 @@ fun BranchDetailScreen(
                     CircularProgressIndicator(color = BrandGold)
                 }
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.okunurGenislik(840.dp).fillMaxHeight()) {
                     // Navigation Tabs (Adaptive, responsive, no clipping on 320/360/390/1366dp)
                     AdaptiveBranchTabRow(
                         selectedTabIndex = branchSection,

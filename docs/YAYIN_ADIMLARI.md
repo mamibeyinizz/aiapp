@@ -7,7 +7,7 @@ ama `git status` çıktısında görürseniz durun.
 
 ## 0. Codespace'i aç
 GitHub → repo → **Code** → **Codespaces** → branch `claude/android-cleanup` → **Create codespace**.
-İlk açılışta JDK 17, Node 20, firebase-tools ve gh kurulur (birkaç dakika).
+İlk açılışta JDK 17, Node 22, firebase-tools ve gh kurulur (birkaç dakika).
 
 ```bash
 java -version && node -v && firebase --version && gh --version
