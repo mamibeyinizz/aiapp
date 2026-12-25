@@ -219,3 +219,22 @@ final class MudurDuyuruTests: XCTestCase {
         XCTAssertEqual(YeniDuyuru.hata(baslik: " ", metin: "m"), "Duyuru başlığı ve mesajı boş bırakılamaz.")
     }
 }
+
+final class KonumGirisiTests: XCTestCase {
+    func testKoordinat() {
+        XCTAssertEqual(try? KonumGirisi.koordinat(enlem: " 41,0082 ", boylam: "28.9784").get(), Koordinat(enlem: 41.0082, boylam: 28.9784))
+        XCTAssertEqual(KonumGirisi.enlem("-90"), -90)
+        XCTAssertEqual(KonumGirisi.boylam("180"), 180)
+        for kotu in ["", "90.1", "abc", "nan", "inf", "1e1", "0x10", "41.0.1"] { XCTAssertNil(KonumGirisi.enlem(kotu), kotu) }
+        XCTAssertEqual(KonumGirisi.koordinat(enlem: "91", boylam: "0"), .failure(.init(mesaj: "Geçerli bir enlem değeri girin (-90 ile +90 arası)")))
+        XCTAssertEqual(KonumGirisi.koordinat(enlem: "41", boylam: "181"), .failure(.init(mesaj: "Geçerli bir boylam değeri girin (-180 ile +180 arası)")))
+        XCTAssertEqual(KonumGirisi.metin(Koordinat(enlem: 41.0082, boylam: -28.9784)), "41.00820, -28.97840")
+    }
+
+    func testYaricap() {
+        XCTAssertNil(KonumGirisi.yaricapHatasi("20"))
+        XCTAssertNil(KonumGirisi.yaricapHatasi("5000"))
+        XCTAssertEqual(["", "1,5", "19", "5001"].map(KonumGirisi.yaricapHatasi),
+                       ["Yarıçap girin (metre).", "Yarıçap girin (metre).", "En az 20 m olmalı.", "En fazla 5000 m olabilir."])
+    }
+}

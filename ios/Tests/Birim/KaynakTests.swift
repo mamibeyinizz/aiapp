@@ -24,7 +24,8 @@ final class KaynakTests: XCTestCase {
 
     func testKonumAciklamalariBilgiListesinde() {
         let b = Bundle.main.infoDictionary ?? [:]
-        XCTAssertEqual(b["NSLocationWhenInUseUsageDescription"] as? String, KonumSorusu.gerekce)
-        XCTAssertNotNil((b["NSLocationTemporaryUsageDescriptionDictionary"] as? [String: String])?["Vardiya"])
+        XCTAssertEqual(b["NSLocationWhenInUseUsageDescription"] as? String, KonumSorusu.sistemMetni)
+        let amaclar = b["NSLocationTemporaryUsageDescriptionDictionary"] as? [String: String]
+        for a in KonumAmaci.allCases { XCTAssertNotNil(amaclar?[a.rawValue], a.rawValue) }
     }
 }

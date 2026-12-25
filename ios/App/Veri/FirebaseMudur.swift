@@ -146,12 +146,26 @@ extension FirebaseArkaUc {
         ], forDocument: db.collection("audit_logs").document())
     }
 
+    // MARK: Şube Konumu
+
+    func subeKonumunuKaydet(_ k: Koordinat, yaricap: Int, adresiSil: Bool, kaydeden: Profil) async throws {
+        var alanlar: [String: Any] = ["lat": k.enlem, "lng": k.boylam, "radius": Double(yaricap), "locationCheckEnabled": true]
+        if adresiSil { alanlar["address"] = FieldValue.delete() }
+        let toplu = db.batch()
+        toplu.updateData(alanlar, forDocument: db.collection("branches").document(kaydeden.subeId))
+        denetimYaz(toplu, kaydeden, "Şube Konumu Güncellendi", "Konum: \(k.enlem), \(k.boylam), Yarıçap: \(yaricap) m")
+        try await yaz { try await toplu.commit() }
+    }
+
     // MARK: Garson ekleme
 
     func oturumAnahtari() async -> String? { try? await auth.currentUser?.getIDToken() }
 
-    func isletmeKodu(subeId: String) async throws -> String? {
-        try await yaz { try await self.db.collection("branches").document(subeId).getDocument(source: .server).get("isletmeKodu") as? String }
+    func subeKaydi(subeId: String) async throws -> Sube {
+        try await yaz {
+            guard let veri = try await self.db.collection("branches").document(subeId).getDocument(source: .server).data() else { throw VeriHatasi.bulunamadi }
+            return Sube(veri: veri)
+        }
     }
 
     func yonetimSitesi() async -> String? {

@@ -29,7 +29,6 @@ final class DemoArkaUc: ArkaUc {
     /// Kapalılar dahil bütün vardiyalar.
     var ekipVardiyalari: [KisiKaydi] { didSet { vardiyalarDinleyen?(.success(Anlik(deger: demoAcikVardiyalar, onbellekten: demoOnbellekten))) } }
     var demoOnbellekten = false
-    var demoIsletmeKodu: String?
     var demoYonetimSitesi: String?
     /// Sahte WordPress: nil ise hesabı açar ve ekibe ekler.
     var wpYaniti: ((URL, [String: String]) async throws -> PersonelEkleme.Yanit)?
@@ -268,7 +267,7 @@ final class DemoKonum: KonumServisi {
         return izin
     }
 
-    func konum() async throws -> Koordinat {
+    func konum(_ amac: KonumAmaci) async throws -> Koordinat {
         await Task.yield()
         return try sonuc.get()
     }

@@ -1,6 +1,6 @@
 import CoreLocation
 
-/// Yalnız vardiya başlatılırken, tek seferlik konum. Koordinat cihazdan çıkmaz.
+/// Tek seferlik konum. Vardiyada koordinat cihazdan çıkmaz; müdür yalnız Kaydet'e basarsa şubenin konumu olarak yazılır.
 @MainActor
 final class CihazKonumu: NSObject, KonumServisi, CLLocationManagerDelegate {
     private let yonetici = CLLocationManager()
@@ -31,10 +31,10 @@ final class CihazKonumu: NSObject, KonumServisi, CLLocationManagerDelegate {
         return izin
     }
 
-    func konum() async throws -> Koordinat {
+    func konum(_ amac: KonumAmaci) async throws -> Koordinat {
         guard izin == .verildi else { throw KonumHatasi.izinYok }
         if yonetici.accuracyAuthorization == .reducedAccuracy {
-            try? await yonetici.requestTemporaryFullAccuracyAuthorization(withPurposeKey: "Vardiya")
+            try? await yonetici.requestTemporaryFullAccuracyAuthorization(withPurposeKey: amac.rawValue)
             guard yonetici.accuracyAuthorization == .fullAccuracy else { throw KonumHatasi.yaklasik }
         }
         guard konumBekleyen == nil else { throw KonumHatasi.alinamadi }

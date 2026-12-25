@@ -275,6 +275,7 @@ final class FirebaseArkaUc: ArkaUc {
     // MARK: Dönüşüm
 
     nonisolated static func hata(_ e: Error) -> VeriHatasi {
+        if let h = e as? VeriHatasi { return h }
         let ns = e as NSError
         return ns.domain == FirestoreErrorDomain ? VeriHatasi(firestoreKodu: ns.code) : .diger
     }

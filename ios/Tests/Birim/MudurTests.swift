@@ -284,6 +284,63 @@ final class MudurModelTests: XCTestCase {
         XCTAssertEqual(m.bildirim, "Duyuru pasifleştirildi")
     }
 
+    // MARK: Şube Konumu
+
+    func testKonumIzniReddedilinceElleGirisCalisir() async {
+        let arka = DemoArkaUc()
+        arka.sube.adres = "Moda Cd. 1"
+        arka.sube.konumKontrolu = false
+        let m = SubeKonumuModel(arkaUc: arka, konum: DemoKonum(izinYaniti: .reddedildi), profil: mudur)
+        arka.okumaHatasi = .ag
+        await m.yukle()
+        XCTAssertEqual(m.hata, .ag)
+        arka.okumaHatasi = nil
+        await m.yukle()
+        XCTAssertEqual(m.secim, DemoKonum.subede)
+        XCTAssertFalse(m.degisti)
+        await m.gpsKullan()
+        XCTAssertTrue(m.izinKapali)
+        XCTAssertEqual(m.secim, DemoKonum.subede)
+        XCTAssertNotNil(m.elleSec(enlem: "95", boylam: "29"))
+        XCTAssertNil(m.elleSec(enlem: "41,0082", boylam: "28,9784"))
+        m.yaricap = "10"
+        await m.kaydet()
+        XCTAssertEqual(m.bildirim, "En az 20 m olmalı.")
+        XCTAssertEqual(arka.yazmaSayisi, 0)
+        m.yaricap = "200"
+        arka.yazmaHatasi = .izin
+        await m.kaydet()
+        XCTAssertEqual(m.bildirim, "Erişim izniniz yok")
+        XCTAssertEqual(m.sube?.konum, DemoKonum.subede, "yazılmadan kayıtlı görünmez")
+        arka.yazmaHatasi = nil
+        await m.kaydet()
+        XCTAssertEqual(m.bildirim, "Şube konumu güncellendi")
+        XCTAssertEqual(arka.sube.konum, Koordinat(enlem: 41.0082, boylam: 28.9784))
+        XCTAssertEqual(arka.sube.yaricap, 200)
+        XCTAssertTrue(arka.sube.konumKontrolu)
+        XCTAssertEqual(arka.sube.adres, "", "taşınan şubenin eski adresi kalmaz")
+        XCTAssertFalse(m.degisti)
+    }
+
+    func testGpsKonumuKaydedilmedenYazilmaz() async {
+        let arka = DemoArkaUc(), konum = DemoKonum(sonuc: .success(DemoKonum.uzakta))
+        let m = SubeKonumuModel(arkaUc: arka, konum: konum, profil: mudur)
+        await m.yukle()
+        await m.gpsKullan()
+        XCTAssertEqual(m.secim, DemoKonum.uzakta)
+        XCTAssertTrue(m.degisti)
+        XCTAssertEqual(arka.yazmaSayisi, 0)
+        konum.sonuc = .failure(.alinamadi)
+        await m.gpsKullan()
+        XCTAssertEqual(m.bildirim, "Konum alınamadı. Haritadan seçin ya da koordinat girin.")
+        XCTAssertEqual(m.secim, DemoKonum.uzakta)
+        arka.sube.adres = "Moda Cd. 1"
+        await m.yukle()
+        m.yaricap = "300"
+        await m.kaydet()
+        XCTAssertEqual(arka.sube.adres, "Moda Cd. 1", "yalnız yarıçap değişince adres kalır")
+    }
+
     private func sartiBekle(_ sart: () -> Bool) async {
         for _ in 0..<200 where !sart() { try? await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertTrue(sart())

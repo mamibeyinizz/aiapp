@@ -126,9 +126,17 @@ extension DemoArkaUc {
 
     func oturumAnahtari() async -> String? { "demo-anahtar" }
 
-    func isletmeKodu(subeId: String) async throws -> String? {
+    func subeKaydi(subeId: String) async throws -> Sube {
         try await okumaAdimi()
-        return demoIsletmeKodu
+        return sube
+    }
+
+    func subeKonumunuKaydet(_ k: Koordinat, yaricap: Int, adresiSil: Bool, kaydeden: Profil) async throws {
+        try await yazmaAdimi()
+        sube.konum = k
+        sube.yaricap = Double(yaricap)
+        sube.konumKontrolu = true
+        if adresiSil { sube.adres = "" }
     }
 
     func yonetimSitesi() async -> String? { demoYonetimSitesi }

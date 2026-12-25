@@ -99,7 +99,7 @@ final class EkipModel: ObservableObject {
         do {
             guard let anahtar = await arkaUc.oturumAnahtari(), !anahtar.isEmpty else { throw PersonelEkleme.Hata(mesaj: "Oturum bulunamadı") }
             let kod: String?
-            do { kod = try await arkaUc.isletmeKodu(subeId: profil.subeId) } catch {
+            do { kod = try await arkaUc.subeKaydi(subeId: profil.subeId).isletmeKodu } catch {
                 throw PersonelEkleme.Hata(mesaj: VeriHatasi.donustur(error).islemMesaji("Şube bilgisi okunamadı, tekrar deneyin."))
             }
             let istek = try PersonelEkleme.istek(ad: ad, kullaniciAdi: kullaniciAdi, sifre: sifre, subeId: profil.subeId, isletmeKodu: kod)

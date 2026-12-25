@@ -5,6 +5,7 @@ enum MudurHedefi: Hashable {
     case duyurular
     case ayarlar
     case rapor
+    case konum
     case kisi(EkipUyesi)
 }
 
@@ -12,6 +13,7 @@ enum MudurHedefi: Hashable {
 struct MudurAnaEkran: View {
     private let profil: Profil
     private let arkaUc: ArkaUc
+    private let konum: KonumServisi
     private let uyarilar: Uyarilar
     @StateObject private var cagrilar: CagrilarModel
     @StateObject private var gecmis: CagriGecmisiModel
@@ -23,6 +25,7 @@ struct MudurAnaEkran: View {
     init(profil: Profil, arkaUc: ArkaUc, cihaz: Cihaz) {
         self.profil = profil
         self.arkaUc = arkaUc
+        konum = cihaz.konum
         uyarilar = cihaz.uyarilar
         _cagrilar = StateObject(wrappedValue: CagrilarModel(arkaUc: arkaUc, profil: profil, uyarici: cihaz.cagriUyaricisi()))
         _gecmis = StateObject(wrappedValue: CagriGecmisiModel(arkaUc: arkaUc, profil: profil))
@@ -73,6 +76,7 @@ struct MudurAnaEkran: View {
         case .duyurular: MudurDuyurulariEkrani(gelen: duyurular, giden: gonderilenler, ekip: ekip)
         case .ayarlar: AyarlarEkrani(uyarilar: uyarilar)
         case .rapor: GunRaporuEkrani(arkaUc: arkaUc, profil: profil)
+        case .konum: SubeKonumuEkrani(arkaUc: arkaUc, konum: konum, profil: profil)
         case .kisi(let u): KisiDetayiEkrani(uye: u, ekip: ekip)
         }
     }
@@ -102,6 +106,7 @@ private struct MudurSayfasi<Icerik: View, Hedef: View>: View {
                         HesapMenusu {
                             Button { yol.append(.rapor) } label: { Label("Gün Sonu Raporu", systemImage: "chart.bar.doc.horizontal") }
                             Button { yol.append(.ayarlar) } label: { Label("Ayarlar", systemImage: "speaker.wave.2") }
+                            Button { yol.append(.konum) } label: { Label("Şube Konumu", systemImage: "mappin.and.ellipse") }
                         }
                     }
                 }

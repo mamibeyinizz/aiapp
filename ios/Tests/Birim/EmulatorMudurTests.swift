@@ -180,17 +180,30 @@ final class EmulatorMudurTests: EmulatorTemeli {
         await reddedilir({ try await self.arka.duyuruyuPasiflestir(id: "baska") }, "başkasının duyurusunu pasifleştirme")
     }
 
+    func testSubeKonumuYalnizKendiSubesinde() async throws {
+        try await Emulator.yaz("branches/sube1", ["ad": "Merkez", "address": "Eski adres", "locationCheckEnabled": false])
+        let ben = Profil(uid: uid, rol: .mudur, subeId: "sube1", ad: "Selin", kullaniciAdi: "mudur1")
+        try await arka.subeKonumunuKaydet(Koordinat(enlem: 41.0082, boylam: 28.9784), yaricap: 200, adresiSil: true, kaydeden: ben)
+        let s = try await arka.subeKaydi(subeId: "sube1")
+        XCTAssertEqual(s.konum, Koordinat(enlem: 41.0082, boylam: 28.9784))
+        XCTAssertEqual([s.ad, s.adres, "\(s.yaricap)"], ["Merkez", "", "200.0"])
+        XCTAssertTrue(s.konumKontrolu)
+        var baskaSube = ben
+        baskaSube.subeId = "sube2"
+        await reddedilir({ try await self.arka.subeKonumunuKaydet(Koordinat(enlem: 1, boylam: 1), yaricap: 100, adresiSil: false, kaydeden: baskaSube) }, "başka şubenin konumu")
+    }
+
     /// Şube kodu ve site adresi okunur; emülatör bağlantısı gerçek siteye istek ATAMAZ.
     func testGarsonEklemeOkumalariVeGercekSiteKilidi() async throws {
         try await Emulator.yaz("branches/sube1", ["ad": "Merkez", "isletmeKodu": "kafe-a"])
         try await Emulator.yaz("config/app", ["adminSiteUrl": "https://test.qrmenuofficial.com"])
-        let kod = try await arka.isletmeKodu(subeId: "sube1")
+        let kod = try await arka.subeKaydi(subeId: "sube1").isletmeKodu
         XCTAssertEqual(kod, "kafe-a")
         let site = await arka.yonetimSitesi()
         XCTAssertEqual(site, "https://test.qrmenuofficial.com")
         let anahtar = await arka.oturumAnahtari()
         XCTAssertFalse(anahtar?.isEmpty ?? true)
-        await reddedilir({ _ = try await self.arka.isletmeKodu(subeId: "sube2") }, "başka şubenin kaydı")
+        await reddedilir({ _ = try await self.arka.subeKaydi(subeId: "sube2") }, "başka şubenin kaydı")
         XCTAssertNil(arka.wpGonderici)
         do {
             _ = try await arka.wpGonder(YonetimSitesi.uc(nil, "create-user"), Data())

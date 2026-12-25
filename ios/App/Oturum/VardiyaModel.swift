@@ -161,7 +161,7 @@ final class VardiyaModel: ObservableObject {
 
     private func dogrulaVeYaz(_ hedef: Koordinat, _ yaricap: Double) async throws {
         let yer: Koordinat
-        do { yer = try await konum.konum() } catch KonumHatasi.alinamadi {
+        do { yer = try await konum.konum(.vardiya) } catch KonumHatasi.alinamadi {
             bildirim = Self.konumAlinamadi
             return
         } catch {
