@@ -127,7 +127,7 @@ Alan yalnız vardiya **açılırken** yazılır (kurallar sonradan değiştirmey
 | **2** ✅ | Garson tamam: vardiya/mola, geçmiş, duyurular, ses ve titreşim (ön plan), ayarlar, hakkında; mutfak/bar/komi için Vardiyam | Konum kararı (§5) |
 | **2.5** | **Arka plan bildirimi**: `calls` oluşunca Cloud Function gönderimi, APNs anahtarı, token alanı, izin ekranı | **Blaze planı**, Apple hesabı (bireysel), kural değişikliği (iOS token alanı) |
 | **TestFlight** | İmzalı derleme (CI'da), gerçek iPhone'da garson denemesi | Apple hesabı, gerçek Firebase dosyası |
-| **3** 🟡 | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme/düzenleme/pasifleştirme, şube konumu; ekip, kişi detayı ve raporda `konumDogrulandi == false` için **"Konum doğrulanmadı"**. **Kod hazır (2026-12-25), ilk Codemagic koşusu bekliyor; koşu yeşil çıkmadan tamam sayılmaz** | Android'deki aynı gösterim (§2 notu) yapılmadı |
+| **3** 🟡 | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme/düzenleme/pasifleştirme, şube konumu; ekip, kişi detayı ve raporda `konumDogrulandi == false` için **"Konum doğrulanmadı"**. **İlk koşu kırmızı (`f7c72cf`, 2026-12-25): tek hata bir testin eski beklenen değeriydi, ekran akışları iPhone ve iPad'de geçti. Düzeltme ve tasarım maddeleri eklendi; koşu yeşil çıkmadan tamam sayılmaz** | Android'deki aynı gösterim (§2 notu) yapılmadı |
 | **4** | Admin: şubeler, kullanıcılar, personel, duyurular, API anahtarı | — |
 | **5** | Mağaza: hesap silme, demo şube, gizlilik beyanı, ekran görüntüleri, inceleme | §4 kararları |
 
@@ -163,6 +163,10 @@ Faz 3:
 - **"Konum doğrulanmadı" yalnız iPhone/iPad'den açılan vardiyalarda çıkabilir**: Android 34.0 `konumDogrulandi` alanını yazmıyor da okumuyor da (§2 notu duruyor).
 - Kişi detayında kişinin bütün vardiyaları okunur, dönem cihazda süzülür: garsonUid + branchId + baslangic yeni bir bileşik indeks isterdi.
 - Unutulan vardiyayı kapatırken bitiş, başlangıç ile şimdi arasında serbestçe seçilir; Android yalnız ilk üç günü sunuyor.
+- 12 saati geçen açık vardiyanın rozeti ve simgesi Ekip'te kehribardır, VoiceOver "vardiya 12 saati geçti" der; Android'de yeşil kalıyor.
+- Gün Sonu Raporu'nda tarih bir kez yazar ("Bugün", "Dün" ya da gün adı + tarih seçici). O gün vardiya kaydı olmayan kişide "Vardiya yok" yazar; Android "Vardiya 0 dk · Mola 0 dk" yazıyor.
+- Kişi detayında özet başlığı "Özet · Bu Ay" biçimindedir; Android'de "Aralık Özet Bilgisi (…)".
+- Garson ekleme, vardiya kapatma, duyuru ve kim okudu pencerelerinin yüksekliği içeriğe göredir. iPad'de bu iOS 18 ister; iPadOS 16–17'de pencere tam yükseklikte açılır.
 - Personelin aktif/pasif durumu yalnız gösterilir; Android'de müdür değiştirebiliyor, Faz 3 kapsamında istenmedi.
 - Garson eklerken: site yönlendirme yaparsa şifre ve oturum anahtarı ikinci adrese gönderilmez, hata verilir. Yanıt gelmeden zaman aşımı olursa istek yinelenmez, "hesap açılmış olabilir" denir. Android bağlantı aşamasındaki zaman aşımında yeniden deniyor.
 - Şube Konumu MapKit kullanır, adres araması yok; adres alanı yazılmaz. Konum açıklaması (Info.plist) müdürün kullanımını da anlatacak şekilde değişti: garson ve müdür aynı metni görür.
@@ -231,9 +235,12 @@ Bekliyor:
 |---|---|---|
 | `7bfe68f`, 1. | 18 dk 30 sn | Yeşil |
 | `7bfe68f`, 2. | 19 dk 27 sn | Yeşil |
+| `f7c72cf` (Faz 3) | 28 dk 17 sn | Kırmızı: `testVardiyaVeSubeDinleyicileri`, beklenen değerde yeni `garsonUid`/`garsonAd` yoktu |
 
-- 2026-12-25'te bu ay için yaklaşık 186 dk kaldı.
-- Faz 3 koşusu **[Tahmin]** 22–25 dk: iPhone'da müdür akışı ve büyük yazı, iPad'de müdür akışı, emülatörde müdür testleri eklendi. Ayda en çok 10 tam koşu.
+- `f7c72cf` koşusundan sonra bu ay için yaklaşık 158 dk kaldı.
+- Faz 3 için önceki 22–25 dk tahmini tutmadı. `f7c72cf` günlüğünde `waitForExistence` beklemeleri iki cihazda 138 sn, komuttan ilk teste geçen süre iPhone'da 68, iPad'de 69 sn.
+- Yapılan iki kısaltma: zaten ekranda olan öğe beklenmiyor; testler hazır `.xctestrun` ile koşuyor (dosya yoksa ya da birden çoksa `ci/test.sh` hatayla durur).
+- Sonraki koşu **[Tahmin]** 25 dk 30 sn – 27 dk. 25 dakikanın altı bu iki değişiklikle büyük olasılıkla tutmaz. Ayda en çok 9 tam koşu.
 
 ### GitHub Actions (Faz 1–2 geçmişi)
 
