@@ -25,6 +25,12 @@ protocol MudurUclari: AnyObject {
     func kisininVardiyalari(uid: String, subeId: String) async throws -> [Vardiya]
     /// Vardiya kimliği → molaları (başlangıç sırasıyla).
     func molalariOku(_ vardiyaIdleri: [String]) async throws -> [String: [Mola]]
+    // Gün Sonu Raporu; ikisi de [bas, son)
+    /// En çok `GunRaporu.cagriSiniri` çağrı.
+    func gununCagrilari(subeId: String, bas: Date, son: Date) async throws -> [Cagri]
+    /// Başlangıcı aralıkta olan vardiyalar, eskiden yeniye.
+    func vardiyalariOku(subeId: String, bas: Date, son: Date) async throws -> [Vardiya]
+
     /// Unutulan vardiyayı ve açık molalarını tek toplu yazmada kapatır. `bitis` nil: sunucu saati.
     func vardiyayiKapat(_ v: Vardiya, bitis: Date?, uid: String, ad: String) async throws
     /// Yalnız `users` belgesini siler; giriş hesabı (Auth) kalır, uygulama belgesiz hesabı içeri almaz.

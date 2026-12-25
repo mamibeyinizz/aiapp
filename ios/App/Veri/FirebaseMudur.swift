@@ -96,6 +96,23 @@ extension FirebaseArkaUc {
 
     func personeliSil(uid: String) async throws { try await yaz { try await self.db.collection("users").document(uid).delete() } }
 
+    // MARK: Gün Sonu Raporu
+
+    func gununCagrilari(subeId: String, bas: Date, son: Date) async throws -> [Cagri] {
+        let sorgu = aralik("calls", "createdAt", subeId, bas, son).limit(to: GunRaporu.cagriSiniri)
+        return try await yaz { try await sorgu.getDocuments(source: .server).documents.map { Cagri(id: $0.documentID, veri: Self.duzVeri($0)) } }
+    }
+
+    func vardiyalariOku(subeId: String, bas: Date, son: Date) async throws -> [Vardiya] {
+        let sorgu = aralik("shifts", "baslangic", subeId, bas, son)
+        return try await yaz { try await sorgu.getDocuments(source: .server).documents.map { Vardiya(id: $0.documentID, veri: Self.duzVeri($0)) } }
+    }
+
+    private func aralik(_ koleksiyon: String, _ alan: String, _ subeId: String, _ bas: Date, _ son: Date) -> Query {
+        db.collection(koleksiyon).whereField("branchId", isEqualTo: subeId)
+            .whereField(alan, isGreaterThanOrEqualTo: Timestamp(date: bas)).whereField(alan, isLessThan: Timestamp(date: son)).order(by: alan)
+    }
+
     // MARK: Garson ekleme
 
     func oturumAnahtari() async -> String? { try? await auth.currentUser?.getIDToken() }

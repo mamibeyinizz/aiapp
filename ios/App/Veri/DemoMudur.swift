@@ -86,6 +86,16 @@ extension DemoArkaUc {
         ekip.removeAll { $0.id == uid }
     }
 
+    func gununCagrilari(subeId: String, bas: Date, son: Date) async throws -> [Cagri] {
+        try await okumaAdimi()
+        return cagrilar.filter { $0.olusturma.map { $0 >= bas && $0 < son } ?? false }
+    }
+
+    func vardiyalariOku(subeId: String, bas: Date, son: Date) async throws -> [Vardiya] {
+        try await okumaAdimi()
+        return ekipVardiyalari.map(\.vardiya).filter { $0.baslangic.map { $0 >= bas && $0 < son } ?? false }.sorted { $0.baslangic! < $1.baslangic! }
+    }
+
     func oturumAnahtari() async -> String? { "demo-anahtar" }
 
     func isletmeKodu(subeId: String) async throws -> String? {

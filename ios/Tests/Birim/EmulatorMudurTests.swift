@@ -134,6 +134,20 @@ final class EmulatorMudurTests: EmulatorTemeli {
         await reddedilir({ try await kapat("simdi", bitis) }, "kapalı vardiya yeniden değiştirilemez")
     }
 
+    func testRaporSorgulariYalnizKendiSubesinde() async throws {
+        let gun = GunRaporu.gun(Date())
+        for (id, sube, an) in [("r1", "sube1", gun.bas), ("r0", "sube1", gun.bas.addingTimeInterval(-1)), ("r2", "sube2", gun.bas), ("r3", "sube1", gun.son)] {
+            try await Emulator.yaz("calls/\(id)", ["branchId": sube, "masaNo": "1", "tip": "garson", "durum": "bekliyor", "createdAt": an])
+            try await Emulator.yaz("shifts/\(id)", ["branchId": sube, "garsonUid": "g", "baslangic": an, "durum": "acik"])
+        }
+        let c = try await arka.gununCagrilari(subeId: "sube1", bas: gun.bas, son: gun.son)
+        XCTAssertEqual(c.map(\.id), ["r1"])
+        let v = try await arka.vardiyalariOku(subeId: "sube1", bas: GunRaporu.vardiyaSorguBasi(gun.bas), son: gun.son)
+        XCTAssertEqual(v.map(\.id), ["r0", "r1"])
+        await reddedilir({ _ = try await self.arka.gununCagrilari(subeId: "sube2", bas: gun.bas, son: gun.son) }, "başka şubenin raporu")
+        await reddedilir({ _ = try await self.arka.vardiyalariOku(subeId: "sube2", bas: gun.bas, son: gun.son) }, "başka şubenin vardiyaları")
+    }
+
     /// Şube kodu ve site adresi okunur; emülatör bağlantısı gerçek siteye istek ATAMAZ.
     func testGarsonEklemeOkumalariVeGercekSiteKilidi() async throws {
         try await Emulator.yaz("branches/sube1", ["ad": "Merkez", "isletmeKodu": "kafe-a"])

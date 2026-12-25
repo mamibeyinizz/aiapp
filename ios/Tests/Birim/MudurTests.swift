@@ -235,6 +235,28 @@ final class MudurModelTests: XCTestCase {
         XCTAssertEqual(ayni, "Bu kullanıcı adı zaten kullanılıyor")
     }
 
+    // MARK: Gün Sonu Raporu
+
+    func testRaporModeli() async throws {
+        let t = Calendar.current.startOfDay(for: Date()).addingTimeInterval(20 * 3600)
+        let arka = DemoArkaUc(simdi: t)
+        let m = GunRaporuModel(arkaUc: arka, profil: mudur, saat: { t })
+        await m.yukle()
+        XCTAssertEqual(m.rapor?.cagriSayisi, 8)
+        XCTAssertEqual(m.rapor?.personel.map(\.ad), ["Ayşe Yılmaz", "Burak Şahin", "Can Öztürk", "Mehmet Kaya"])
+        XCTAssertTrue(m.bugunMu)
+        await m.kaydir(1)
+        XCTAssertTrue(m.bugunMu, "yarına geçilmez")
+        await m.kaydir(-1)
+        XCTAssertFalse(m.bugunMu)
+        XCTAssertEqual(m.rapor?.cagriSayisi, 0)
+        XCTAssertEqual(m.rapor?.personel.map(\.uid), ["garson"])
+        arka.okumaHatasi = .ag
+        await m.yukle()
+        XCTAssertEqual(m.hata, .ag)
+        XCTAssertNil(m.rapor)
+    }
+
     private func sartiBekle(_ sart: () -> Bool) async {
         for _ in 0..<200 where !sart() { try? await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertTrue(sart())
