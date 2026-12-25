@@ -95,8 +95,7 @@ private struct MudurSayfasi<Icerik: View, Hedef: View>: View {
             icerik { yol.append($0) }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Renk.zemin.ignoresSafeArea())
-                .navigationTitle(baslik)
-                .navigationBarTitleDisplayMode(.inline)
+                .solBaslik(baslik)
                 .navigationDestination(for: MudurHedefi.self, destination: hedef)
                 .toolbar {
                     ToolbarItemGroup(placement: .navigationBarTrailing) {

@@ -416,6 +416,23 @@ struct Cip: View {
     }
 }
 
+/// Sağ alttaki yuvarlak köşeli + düğmesi.
+struct ArtiDugmesi: View {
+    var etiket: String
+    var kimlik: String
+    var ac: () -> Void
+
+    var body: some View {
+        Button(action: ac) {
+            Image(systemName: "plus").font(.system(size: 22, weight: .semibold)).foregroundColor(Renk.zemin)
+                .frame(width: 56, height: 56).background(Renk.altin).clipShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .padding(16)
+        .accessibilityLabel(etiket)
+        .accessibilityIdentifier(kimlik)
+    }
+}
+
 /// Yuvarlak zeminde satır simgesi.
 struct SatirIkonu: View {
     static let boyut: CGFloat = 40
@@ -431,6 +448,36 @@ struct SatirIkonu: View {
     }
 }
 
+/// iOS 26 çubuk öğelerine cam düğme zemini verir; başlıkta kapatılır. Dallanma görünüm düzeyindedir:
+/// `toolbar` içinde `if #available` iOS 17.5 ister.
+private struct SolBaslik: ViewModifier {
+    var baslik: String
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { metin }.sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .principal) { bosluk }.sharedBackgroundVisibility(.hidden)
+            }
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { metin }
+                ToolbarItem(placement: .principal) { bosluk }
+            }
+        }
+    }
+
+    private var metin: some View {
+        Text(baslik).font(Font(Yazi.titleMedium.uiFont(enCok: 24) as CTFont)).foregroundColor(Renk.metin)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Ortadaki sistem başlığının yerini tutar; yoksa başlık iki kez görünürdü.
+    private var bosluk: some View { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+}
+
 extension View {
     /// Sekme içinden açılan alt sayfa.
     func altSayfa(_ baslik: String) -> some View {
@@ -438,6 +485,13 @@ extension View {
             .background(Renk.zemin.ignoresSafeArea())
             .navigationTitle(baslik)
             .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Müdür ve admin sekme köklerinin başlığı: her ekranda solda durur. Sistem sığan başlığı ortalıyor, sığmayanı sola alıyor.
+    func solBaslik(_ baslik: String) -> some View {
+        navigationTitle(baslik)  // geri düğmesinin adı ve çubuğun kimliği; çizimi SolBaslik yapar
+            .navigationBarTitleDisplayMode(.inline)
+            .modifier(SolBaslik(baslik: baslik))
     }
 
     /// Geniş ekranda (iPad) içerik ortada ve okunur genişlikte.
