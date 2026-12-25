@@ -19,6 +19,10 @@ final class DuyurularModel: ObservableObject {
         subeId = profil.subeId
     }
 
+    /// Müdürün "Yönetim" listesi: admin'den gelenler (kendisinin ve başka müdürün gönderdikleri hariç).
+    var yonetimden: [Duyuru] { duyurular.filter(\.yonetimden) }
+    var okunmamisYonetim: Int { yonetimden.lazy.filter { !$0.okundu(self.uid) }.count }
+
     var okunmamis: Int { duyurular.lazy.filter { !$0.okundu(self.uid) }.count }
 
     func baslat() {

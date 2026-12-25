@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Rol ana ekranları (Android'deki sekme sırası ve adlarıyla). Müdür ve admin sekmeleri Faz 3–4'te dolar.
+/// Rol ana ekranları (Android'deki sekme sırası ve adlarıyla). Müdür: MudurAnaEkran.swift. Admin sekmesi Faz 4'te dolar.
 private struct Sayfa<Icerik: View>: View {
     var baslik: String
     @ViewBuilder var icerik: Icerik
@@ -83,21 +83,6 @@ struct GarsonAnaEkran: View {
     }
 }
 
-struct MudurAnaEkran: View {
-    var profil: Profil
-
-    var body: some View {
-        TabView {
-            Sayfa(baslik: "Çağrılar") { YakindaEkrani(ikon: "bell", faz: 3).hesapMenusu() }
-                .tabItem { Label("Çağrılar", systemImage: "bell.fill") }
-            Sayfa(baslik: "Çağrı Geçmişi") { YakindaEkrani(ikon: "clock.arrow.circlepath", faz: 3).hesapMenusu() }
-                .tabItem { Label("Geçmiş", systemImage: "clock.arrow.circlepath") }
-            Sayfa(baslik: "Ekip") { YakindaEkrani(ikon: "person.2", faz: 3).hesapMenusu() }
-                .tabItem { Label("Ekip", systemImage: "person.2.fill") }
-        }
-    }
-}
-
 struct AdminAnaEkran: View {
     var profil: Profil
 
@@ -153,13 +138,15 @@ struct PersonelAnaEkran: View {
     }
 }
 
-/// Müdür ve admin üst çubuğundaki ⋮ menüsü.
-private struct HesapMenusu: View {
+/// Müdür ve admin üst çubuğundaki ⋮ menüsü; rolün kendi satırları gizlilik ve çıkışın üstünde.
+struct HesapMenusu<Satirlar: View>: View {
+    @ViewBuilder var satirlar: Satirlar
     @EnvironmentObject private var oturum: OturumModel
     @State private var cikisOnayi = false
 
     var body: some View {
         Menu {
+            satirlar
             Link(destination: Baglantilar.gizlilik) { Label(Baglantilar.gizlilikEtiketi, systemImage: "lock") }
             Button(role: .destructive) { cikisOnayi = true } label: {
                 Label("Çıkış Yap", systemImage: "rectangle.portrait.and.arrow.right")
@@ -178,7 +165,7 @@ private struct HesapMenusu: View {
 
 private extension View {
     func hesapMenusu() -> some View {
-        toolbar { ToolbarItem(placement: .navigationBarTrailing) { HesapMenusu() } }
+        toolbar { ToolbarItem(placement: .navigationBarTrailing) { HesapMenusu {} } }
     }
 }
 

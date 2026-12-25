@@ -81,7 +81,7 @@ struct AnaEkran: View {
     var body: some View {
         switch profil.rol {
         case .garson: GarsonAnaEkran(profil: profil, arkaUc: arkaUc, cihaz: cihaz)
-        case .mudur: MudurAnaEkran(profil: profil)
+        case .mudur: MudurAnaEkran(profil: profil, arkaUc: arkaUc, cihaz: cihaz)
         case .admin: AdminAnaEkran(profil: profil)
         case .mutfak, .bar, .komi: PersonelAnaEkran(profil: profil, arkaUc: arkaUc, cihaz: cihaz)
         }

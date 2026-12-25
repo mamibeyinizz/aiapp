@@ -63,7 +63,11 @@ final class CanliCagrilarTests: XCTestCase {
     }
 
     func testMasaBasligi() {
-        for (girdi, beklenen) in [("5", "Masa 5"), ("masa-31", "Masa 31"), ("Masa Masa: 5", "Masa 5"), ("  ", "Masa"), ("masa", "Masa"), ("Teras 2", "Masa Teras 2")] {
+        for (girdi, beklenen) in [("5", "Masa 5"), ("masa-31", "Masa 31"), ("Masa Masa: 5", "Masa 5"), ("  ", "Masa"), ("masa", "Masa"), ("Teras 2", "Teras 2"),
+                                  // Android MasaBasligiTest (34.0) ile aynı örnekler
+                                  ("masa-5", "Masa 5"), ("MASA 7", "Masa 7"), ("3a", "Masa 3a"), ("", "Masa"), ("masa-", "Masa"),
+                                  ("bahce-12", "Bahçe 12"), ("teras-3", "Teras 3"), ("ust-kat-4", "Üst Kat 4"), ("vip-1", "VIP 1"),
+                                  ("ic-salon-2", "İç Salon 2"), ("masa-bahce-2", "Masa Bahçe 2")] {
             XCTAssertEqual(CanliCagrilar.masaBasligi(girdi), beklenen)
         }
     }
@@ -92,6 +96,10 @@ final class CanliCagrilarTests: XCTestCase {
         }
         XCTAssertEqual(gorunen(20.9), ["o", "i", "w", "b"])
         XCTAssertEqual(gorunen(21), ["b"])
+        // Müdür "Onaylananları gizle": o ana kadar kapananlar düşer, sonra kapanan ve bekleyen kalır.
+        var sonra = c("s", "onaylandi", 1)
+        sonra.onaylanma = t0.addingTimeInterval(3)
+        XCTAssertEqual(CanliCagrilar.gorunenler([onayli, iptal, wp, bekleyen, sonra], gorulme: ["w": t0], simdi: t0.addingTimeInterval(4), gizleme: t0).map(\.id), ["b", "s"])
     }
 
     func testGecisler() {

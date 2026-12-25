@@ -68,9 +68,13 @@ enum CanliCagrilar {
     }
 
     /// Kapanan çağrılar 20 sn sonra listeden düşer; bekleyenler süresiz kalır.
-    static func gorunenler(_ cagrilar: [Cagri], gorulme: [String: Date], simdi: Date) -> [Cagri] {
+    /// `gizleme`: müdürün "Onaylananları gizle" anı; o ana kadar kapananlar hemen düşer.
+    static func gorunenler(_ cagrilar: [Cagri], gorulme: [String: Date], simdi: Date, gizleme: Date? = nil) -> [Cagri] {
         cagrilar.filter {
-            !CagriDurumu.kapandi($0.durum) || CagriDurumu.halaGorunur(CagriDurumu.kapanmaAni($0, gorulme: gorulme[$0.id]), simdi)
+            guard CagriDurumu.kapandi($0.durum) else { return true }
+            let kapanma = CagriDurumu.kapanmaAni($0, gorulme: gorulme[$0.id])
+            if let gizleme, kapanma <= gizleme { return false }
+            return CagriDurumu.halaGorunur(kapanma, simdi)
         }
     }
 
@@ -87,13 +91,25 @@ enum CanliCagrilar {
         }
     }
 
-    /// "masa-31", "Masa Masa 5" → "Masa 31", "Masa 5".
+    /// Çağrıda masanın adı değil adresi (slug) gelir: Türkçe harfleri silinmiş sık bölüm adları geri çevrilir.
+    private static let bolumler = [
+        "bahce": "Bahçe", "cati": "Çatı", "ust": "Üst", "on": "Ön", "ic": "İç", "dis": "Dış",
+        "kosk": "Köşk", "sezlong": "Şezlong", "vip": "VIP",
+    ]
+
+    /// "masa-31", "Masa Masa 5" → "Masa 31", "Masa 5"; adı "Masa" ile başlamayan masa "bahce-12" → "Bahçe 12".
     static func masaBasligi(_ masaNo: String) -> String {
         var temiz = Substring(masaNo.trimmingCharacters(in: .whitespacesAndNewlines))
+        var masali = false
         while temiz.lowercased().hasPrefix("masa") {
+            masali = true
             temiz = temiz.dropFirst(4).drop { "- :_".contains($0) }
         }
-        return temiz.isEmpty ? "Masa" : "Masa \(temiz)"
+        guard let ilk = temiz.first else { return "Masa" }
+        let ad = temiz.split { "-_ ".contains($0) }.map { k in
+            bolumler[k.lowercased()] ?? k.prefix(1).uppercased(with: Locale(identifier: "tr_TR")) + k.dropFirst()
+        }.joined(separator: " ")
+        return !masali && ilk.isLetter ? ad : "Masa \(ad)"
     }
 
     // MARK: VoiceOver

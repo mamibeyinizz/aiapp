@@ -23,23 +23,23 @@ struct CagrilarEkrani: View {
             case .acik(let v):
                 AcikVardiyaSeridi(vardiya: v, ac: vardiyamiAc)
                 KapaliUygulamaNotu().padding(.horizontal, 16).padding(.bottom, 8)
-                liste
+                CanliCagriListesi(model: model, serit: serit, iptalEdilecek: $iptalEdilecek)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        .background(Renk.zemin)
-        .overlay(alignment: .top) { onaySeridi }
-        .animation(.easeOut(duration: 0.25), value: model.satirlar)
-        .bildirim($model.bildirim)
+        .modifier(CagriKatmanlari(model: model, iptalEdilecek: $iptalEdilecek))
         .bildirim($vardiya.bildirim)
-        .sheet(item: $iptalEdilecek) { c in
-            SiparisIptalSayfasi { neden in Task { await model.iptalEt(c, neden: neden) } }
-        }
     }
 
     private var serit: VeriHatasi? { VeriHatasi.enOnemli([model.serit, vardiya.serit].compactMap { $0 }) }
+}
 
-    @ViewBuilder private var liste: some View {
+/// Canlı kartlar ya da "Bekleyen çağrı yok" (garson ve müdür).
+struct CanliCagriListesi: View {
+    @ObservedObject var model: CagrilarModel
+    var serit: VeriHatasi?
+    @Binding var iptalEdilecek: Cagri?
+
+    @ViewBuilder var body: some View {
         if !model.satirlar.isEmpty {
             ScrollView {
                 LazyVStack(spacing: 12) {
@@ -64,6 +64,24 @@ struct CagrilarEkrani: View {
             }
             Spacer()
         }
+    }
+}
+
+/// Çağrı listesinin üstündeki katmanlar: onay şeridi, bildirim, iptal nedeni.
+struct CagriKatmanlari: ViewModifier {
+    @ObservedObject var model: CagrilarModel
+    @Binding var iptalEdilecek: Cagri?
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .background(Renk.zemin)
+            .overlay(alignment: .top) { onaySeridi }
+            .animation(.easeOut(duration: 0.25), value: model.satirlar)
+            .bildirim($model.bildirim)
+            .sheet(item: $iptalEdilecek) { c in
+                SiparisIptalSayfasi { neden in Task { await model.iptalEt(c, neden: neden) } }
+            }
     }
 
     @ViewBuilder private var onaySeridi: some View {
@@ -93,8 +111,8 @@ struct CagrilarEkrani: View {
     }
 }
 
-/// Faz 2.5'teki anlık bildirime kadar garsonun bilmesi gereken sınır.
-private struct KapaliUygulamaNotu: View {
+/// Faz 2.5'teki anlık bildirime kadar garsonun ve müdürün bilmesi gereken sınır.
+struct KapaliUygulamaNotu: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "bell.slash").font(.system(size: 12)).foregroundColor(Renk.kehribar).accessibilityHidden(true)

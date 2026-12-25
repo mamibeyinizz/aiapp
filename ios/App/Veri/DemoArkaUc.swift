@@ -108,7 +108,7 @@ final class DemoArkaUc: ArkaUc {
     func kullaniciKaydi(uid: String) async throws -> KullaniciKaydi {
         if let s = kayitSonucu { return try s.get() }
         guard let rol = Rol(rawValue: uid.components(separatedBy: ".")[0]) else { return .yok }
-        return .gecerli(Profil(uid: uid, rol: rol, subeId: "demo-sube", ad: "Ayşe Yılmaz", kullaniciAdi: uid))
+        return .gecerli(Profil(uid: uid, rol: rol, subeId: "demo-sube", ad: rol == .mudur ? "Selin Demir" : "Ayşe Yılmaz", kullaniciAdi: uid))
     }
 
     func cagrilariDinle(subeId: String, baslangic: Date, _ degisti: @escaping @MainActor (Result<CagriAnlik, VeriHatasi>) -> Void) -> DinlemeyiBitir {

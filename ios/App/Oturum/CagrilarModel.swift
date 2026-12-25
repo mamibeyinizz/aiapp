@@ -1,6 +1,6 @@
 import Foundation
 
-/// Garsonun canlı çağrı listesi: dinleyici, görünür satırlar, onay, iptal, çağrı sesi ve kendi işlem geçmişi.
+/// Garsonun ve müdürün canlı çağrı listesi: dinleyici, görünür satırlar, onay, iptal, çağrı sesi ve kendi işlem geçmişi.
 @MainActor
 final class CagrilarModel: ObservableObject {
     @Published private(set) var satirlar: [CanliSatir] = []
@@ -15,6 +15,10 @@ final class CagrilarModel: ObservableObject {
     private let cevrimdisiGecikmesi: UInt64
     private let saat: () -> Date
     private let uyarici: CagriUyarici?
+    private let depo: UserDefaults
+    private static let gizlemeAnahtari = "cagri.gizleme"
+    /// Müdürün "Onaylananları gizle" anı; Android gibi yalnız bu cihazda tutulur.
+    private var gizleme: Date?
     /// Çağrı sesi bu andan sonra oluşan çağrılar için çalar; nil: ses kapalı.
     private var sesBaslangici: Date?
     @Published private(set) var cagrilar: [Cagri] = []
@@ -26,12 +30,22 @@ final class CagrilarModel: ObservableObject {
     private var cevrimdisi: Task<Void, Never>?
 
     init(arkaUc: ArkaUc, profil: Profil, uyarici: CagriUyarici? = nil, cevrimdisiGecikmesi: TimeInterval = 5,
-         saat: @escaping () -> Date = Date.init) {
+         depo: UserDefaults = .standard, saat: @escaping () -> Date = Date.init) {
         self.arkaUc = arkaUc
         self.profil = profil
         self.uyarici = uyarici
         self.cevrimdisiGecikmesi = UInt64(cevrimdisiGecikmesi * 1_000_000_000)
+        self.depo = depo
         self.saat = saat
+        if profil.rol == .mudur { gizleme = depo.object(forKey: Self.gizlemeAnahtari) as? Date }
+    }
+
+    /// O ana kadar onaylanan/iptal edilenler canlı listeden kalkar; sunucuya yazılmaz, geçmiş etkilenmez.
+    func onaylananlariGizle() {
+        gizleme = saat()
+        depo.set(gizleme, forKey: Self.gizlemeAnahtari)
+        satirlariYenile()
+        bildirim = "Onaylanan çağrılar gizlendi."
     }
 
     /// Ekran açılınca ve uygulama öne gelince çağrılır; açık dinleyiciyi yeniden kurmaz (24 saatlik pencere kaydıysa hariç).
@@ -119,7 +133,7 @@ final class CagrilarModel: ObservableObject {
 
     /// Satırlar yalnız değiştiyse yayınlanır. Saniyelik tik, yalnız ekranda 20 sn sonra düşecek kapanmış çağrı varken çalışır.
     private func satirlariYenile() {
-        let gorunen = CanliCagrilar.gorunenler(cagrilar, gorulme: gecisler.gorulme, simdi: saat())
+        let gorunen = CanliCagrilar.gorunenler(cagrilar, gorulme: gecisler.gorulme, simdi: saat(), gizleme: gizleme)
         let yeni = CanliCagrilar.grupla(CanliCagrilar.sirala(gorunen))
         if yeni != satirlar { satirlar = yeni }
         tik?.cancel()

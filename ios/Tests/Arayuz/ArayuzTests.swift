@@ -335,7 +335,7 @@ final class DemoEkranTests: EkranTesti {
             ac(["-demoVeri"])
             girisYap(ad, sifre)
             baslikGorunur(baslik)
-            bekle(app.staticTexts["Yakında"])
+            bekle(ad == "mudur" ? oge("clear_approved_button") : app.staticTexts["Yakında"])
             goruntu("\(no)-\(ad)")
             if ad == "mutfak" {
                 sekme("Vardiyam", oge("shift_hero_card"))

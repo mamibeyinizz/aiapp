@@ -100,20 +100,25 @@ struct DuyuruZili: View {
     @ObservedObject var model: DuyurularModel
 
     var body: some View {
-        let n = model.okunmamis
-        NavigationLink { DuyurularEkrani(model: model) } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "megaphone.fill")
-                if n > 0 {
-                    Text(Duyuru.rozet(n)).font(.system(size: 12, weight: .bold)).foregroundColor(Renk.zemin)
-                        .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
-                        .background(Renk.altin).clipShape(Capsule())
-                }
+        NavigationLink { DuyurularEkrani(model: model) } label: { ZilEtiketi(sayi: model.okunmamis) }
+            .accessibilityLabel(Duyuru.zilAciklamasi(model.okunmamis))
+            .accessibilityIdentifier("announcements_button")
+    }
+}
+
+struct ZilEtiketi: View {
+    var sayi: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "megaphone.fill")
+            if sayi > 0 {
+                Text(Duyuru.rozet(sayi)).font(.system(size: 12, weight: .bold)).foregroundColor(Renk.zemin)
+                    .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
+                    .background(Renk.altin).clipShape(Capsule())
             }
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
         }
-        .accessibilityLabel(Duyuru.zilAciklamasi(n))
-        .accessibilityIdentifier("announcements_button")
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
