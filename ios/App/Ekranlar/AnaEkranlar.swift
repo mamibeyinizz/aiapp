@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Rol ana ekranları (Android'deki sekme sırası ve adlarıyla). Müdür: MudurAnaEkran.swift. Admin sekmesi Faz 4'te dolar.
+/// Rol ana ekranları (Android'deki sekme sırası ve adlarıyla). Müdür: MudurAnaEkran.swift. Admin: AdminAnaEkran.swift.
 private struct Sayfa<Icerik: View>: View {
     var baslik: String
     @ViewBuilder var icerik: Icerik
@@ -14,17 +14,6 @@ private struct Sayfa<Icerik: View>: View {
                 // iOS 26, kökü ScrollView olan ekranda büyük başlığı çizmiyor; küçük başlık her ekranda görünür.
                 .navigationBarTitleDisplayMode(.inline)
         }
-    }
-}
-
-struct YakindaEkrani: View {
-    var ikon: String
-    var faz: Int
-
-    var body: some View {
-        BosDurum(ikon: ikon, baslik: "Yakında", aciklama: "Bu ekran iPhone sürümüne \(faz). fazda gelecek.")
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityIdentifier("yakinda")
     }
 }
 
@@ -80,14 +69,6 @@ struct GarsonAnaEkran: View {
         cagrilar.baslat()
         duyurular.baslat()
         cagrilar.sesiAyarla(acik: vardiya.calisiyor)
-    }
-}
-
-struct AdminAnaEkran: View {
-    var profil: Profil
-
-    var body: some View {
-        Sayfa(baslik: "Şubeler") { YakindaEkrani(ikon: "building.2", faz: 4).hesapMenusu() }
     }
 }
 
@@ -160,12 +141,6 @@ struct HesapMenusu<Satirlar: View>: View {
             Button("Vazgeç", role: .cancel) {}
             Button("Çıkış Yap", role: .destructive) { oturum.cikisYap() }
         } message: { Text("Çıkış yapılsın mı?") }
-    }
-}
-
-private extension View {
-    func hesapMenusu() -> some View {
-        toolbar { ToolbarItem(placement: .navigationBarTrailing) { HesapMenusu {} } }
     }
 }
 

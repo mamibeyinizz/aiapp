@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Müdür > Ekip (Android `TeamTab`): kim vardiyada, kim molada; garson ekle, sil, unutulan vardiyayı kapat.
+/// Admin > şube > Personel aynı listeyi salt okunur gösterir.
 struct EkipEkrani: View {
     @ObservedObject var model: EkipModel
     var kisiyiAc: (EkipUyesi) -> Void
@@ -17,7 +18,7 @@ struct EkipEkrani: View {
                 Spacer()
             } else if model.uyeler.isEmpty {
                 Spacer()
-                BosDurum(ikon: "person.2", baslik: "Henüz ekip üyesi yok", aciklama: "Sağ alttaki + düğmesiyle ekleyin.")
+                BosDurum(ikon: "person.2", baslik: "Henüz ekip üyesi yok", aciklama: model.saltOkunur ? "Kullanıcılar bölümünden ekleyin." : "Sağ alttaki + düğmesiyle ekleyin.")
                 Spacer()
             } else {
                 TimelineView(.periodic(from: .now, by: 30)) { t in
@@ -25,24 +26,18 @@ struct EkipEkrani: View {
                         KartIzgarasi {
                             ForEach(model.uyeler) { u in
                                 EkipKarti(uye: u, vardiya: model.acikVardiyalar[u.id], simdi: t.date, siliniyor: model.islemde.contains(u.id),
-                                          ac: { kisiyiAc(u) }, kapat: { kapatilacak = $0 }, sil: { silinecek = u })
+                                          saltOkunur: model.saltOkunur, ac: { kisiyiAc(u) }, kapat: { kapatilacak = $0 }, sil: { silinecek = u })
                             }
                         }
                         .padding(.top, 12)
-                        .padding(.bottom, 72)  // + düğmesi son kartın üstünü kapatmasın
+                        .padding(.bottom, model.saltOkunur ? 0 : 72)  // + düğmesi son kartın üstünü kapatmasın
                     }
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottomTrailing) {
-            Button { eklemeAcik = true } label: {
-                Image(systemName: "plus").font(.system(size: 22, weight: .semibold)).foregroundColor(Renk.zemin)
-                    .frame(width: 56, height: 56).background(Renk.altin).clipShape(RoundedRectangle(cornerRadius: 16))
-            }
-            .padding(16)
-            .accessibilityLabel("Garson ekle")
-            .accessibilityIdentifier("add_waiter_fab")
+            if !model.saltOkunur { ArtiDugmesi(etiket: "Garson ekle", kimlik: "add_waiter_fab") { eklemeAcik = true } }
         }
         .bildirim($model.bildirim)
         .sheet(isPresented: $eklemeAcik) { GarsonEkleSayfasi(model: model) }
@@ -59,6 +54,7 @@ private struct EkipKarti: View {
     var vardiya: Vardiya?
     var simdi: Date
     var siliniyor: Bool
+    var saltOkunur: Bool
     var ac: () -> Void
     var kapat: (Vardiya) -> Void
     var sil: () -> Void
@@ -90,17 +86,19 @@ private struct EkipKarti: View {
                 .accessibilityLabel(Ekip.erisimEtiketi(uye, vardiya, simdi: simdi))
                 .accessibilityHint("Vardiya geçmişini açar")
                 .accessibilityIdentifier("team_member_\(uye.id)")
-                Button(action: sil) {
-                    Group {
-                        if siliniyor { ProgressView().tint(Renk.kirmiziMetin) } else { Image(systemName: "trash").foregroundColor(Renk.kirmiziMetin) }
+                if !saltOkunur {
+                    Button(action: sil) {
+                        Group {
+                            if siliniyor { ProgressView().tint(Renk.kirmiziMetin) } else { Image(systemName: "trash").foregroundColor(Renk.kirmiziMetin) }
+                        }
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
+                    .disabled(siliniyor)
+                    .accessibilityLabel("\(uye.gorunenAd), sil")
+                    .accessibilityIdentifier("delete_member_\(uye.id)")
                 }
-                .disabled(siliniyor)
-                .accessibilityLabel("\(uye.gorunenAd), sil")
-                .accessibilityIdentifier("delete_member_\(uye.id)")
             }
-            if unutuldu, let v = vardiya {
+            if unutuldu, !saltOkunur, let v = vardiya {
                 Button("Vardiyayı kapat") { kapat(v) }
                     .buttonStyle(CerceveDugme(renk: Renk.kehribar, kenar: Renk.kehribar.opacity(0.5)))
                     .padding(.leading, SatirIkonu.boyut + Self.ikonAraligi)  // isim sütunuyla hizalı
@@ -210,7 +208,7 @@ struct KisiDetayiEkrani: View {
                         } else {
                             ozetKarti.padding(.horizontal, 16).frame(maxWidth: 1080)
                             KartIzgarasi {
-                                ForEach(model.kayitlar) { k in KisiKaydiKarti(kayit: k) { kapatilacak = k.vardiya } }
+                                ForEach(model.kayitlar) { k in KisiKaydiKarti(kayit: k, saltOkunur: ekip.saltOkunur) { kapatilacak = k.vardiya } }
                             }
                         }
                     }
@@ -263,6 +261,7 @@ struct BilgiSatiri: View {
 
 private struct KisiKaydiKarti: View {
     var kayit: KisiKaydi
+    var saltOkunur: Bool
     var kapat: () -> Void
 
     var body: some View {
@@ -278,7 +277,7 @@ private struct KisiKaydiKarti: View {
                 Text("Molalar:").yazi(.bodyMedium, Renk.metinIkincil)
                 ForEach(kayit.molalar) { m in Text("• \(KisiKaydi.molaMetni(m))").yazi(.bodySmall) }
             }
-            if UnutulmusVardiya.kapatilabilir(v, simdi: Date()) {
+            if !saltOkunur, UnutulmusVardiya.kapatilabilir(v, simdi: Date()) {
                 Button("Vardiyayı kapat", action: kapat).buttonStyle(CerceveDugme(renk: Renk.kehribar, kenar: Renk.kehribar.opacity(0.5)))
             }
         }

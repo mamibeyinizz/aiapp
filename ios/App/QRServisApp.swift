@@ -41,7 +41,11 @@ struct QRServisApp: App {
         if surec.arguments.contains("-temizOturum"), let ad = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: ad)
         }
-        if surec.arguments.contains("-demoVeri") { return DemoArkaUc() }
+        if surec.arguments.contains("-demoVeri") {
+            // -demoOturum <kullanıcı adı>: konusu giriş olmayan testler oturumu açık başlar. Yalnız bellek içi demo sunucusunda vardır.
+            let i = surec.arguments.firstIndex(of: "-demoOturum")
+            return DemoArkaUc(hazirOturum: i.flatMap { surec.arguments.indices.contains($0 + 1) ? surec.arguments[$0 + 1] : nil })
+        }
         if surec.arguments.contains("-emulator") { return FirebaseArkaUc(emulator: true) }
         #endif
         return FirebaseArkaUc()
@@ -82,7 +86,7 @@ struct AnaEkran: View {
         switch profil.rol {
         case .garson: GarsonAnaEkran(profil: profil, arkaUc: arkaUc, cihaz: cihaz)
         case .mudur: MudurAnaEkran(profil: profil, arkaUc: arkaUc, cihaz: cihaz)
-        case .admin: AdminAnaEkran(profil: profil)
+        case .admin: AdminAnaEkran(profil: profil, arkaUc: arkaUc, cihaz: cihaz)
         case .mutfak, .bar, .komi: PersonelAnaEkran(profil: profil, arkaUc: arkaUc, cihaz: cihaz)
         }
     }

@@ -60,7 +60,8 @@ struct MudurDuyurulariEkrani: View {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         ForEach(giden.duyurular) { d in
-                            GidenDuyuruKarti(duyuru: d, simdi: t.date, okunma: ekip.yuklendi ? DuyuruOkunma(d, ekip: ekip.uyeler) : nil,
+                            GidenDuyuruKarti(duyuru: d, hedef: d.hedefTipi == "user" ? "Personel: \(d.hedefAd.isEmpty ? "Seçili personel" : d.hedefAd)" : "Tüm Personelim",
+                                             simdi: t.date, okunma: ekip.yuklendi ? DuyuruOkunma(d, ekip: ekip.uyeler) : nil,
                                              okuyanlar: { okunmasi = d }, duzenle: { duzenlenen = d }, pasiflestir: { pasiflesecek = d })
                         }
                     }
@@ -82,21 +83,25 @@ struct MudurDuyurulariEkrani: View {
     }
 }
 
-private struct GidenDuyuruKarti: View {
+/// Gönderilmiş duyuru; admin ekranı da bunu kullanır (`gonderen` ve `sil` yalnız orada).
+struct GidenDuyuruKarti: View {
     var duyuru: Duyuru
+    var hedef: String
+    var gonderen: String?
     var simdi: Date
     var okunma: DuyuruOkunma?
     var okuyanlar: () -> Void
     var duzenle: () -> Void
     var pasiflestir: () -> Void
+    var sil: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
-                Cip(metin: duyuru.hedefTipi == "user" ? "Personel: \(duyuru.hedefAd.isEmpty ? "Seçili personel" : duyuru.hedefAd)" : "Tüm Personelim")
+                Cip(metin: hedef)
                 Text(duyuru.baslik).yazi(.titleMedium)
                 Text(duyuru.metin).yazi(.bodyMedium, Renk.metin.opacity(0.9))
-                if let t = duyuru.olusturma { Text(GoreliZaman.metin(t, simdi: simdi)).yazi(.bodySmall, Renk.metinIkincil) }
+                Text([gonderen, duyuru.olusturma.map { GoreliZaman.metin($0, simdi: simdi) }].compactMap { $0 }.joined(separator: " · ")).yazi(.bodySmall, Renk.metinIkincil)
             }
             .accessibilityElement(children: .combine)
             Button(action: okuyanlar) {
@@ -112,18 +117,29 @@ private struct GidenDuyuruKarti: View {
             .disabled(okunma == nil)
             .accessibilityHint("Kimlerin okuduğunu gösterir")
             .accessibilityIdentifier("announcement_reads_\(duyuru.id)")
-            HStack(spacing: 8) {
-                Button("Düzenle", action: duzenle).buttonStyle(CerceveDugme(renk: Renk.metin, kenar: Renk.kenar))
-                    .accessibilityLabel("Düzenle, \(duyuru.baslik)")
-                    .accessibilityIdentifier("edit_announcement_\(duyuru.id)")
-                Button("Pasifleştir", action: pasiflestir).buttonStyle(CerceveDugme())
-                    .accessibilityLabel("Pasifleştir, \(duyuru.baslik)")
-                    .accessibilityIdentifier("deactivate_announcement_\(duyuru.id)")
+            // Büyük yazıda yan yana sığmayan düğmeler alt alta iner.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { dugmeler }
+                VStack(alignment: .leading, spacing: 8) { dugmeler }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .kart(kose: 12)
+    }
+
+    @ViewBuilder private var dugmeler: some View {
+        Button("Düzenle", action: duzenle).buttonStyle(CerceveDugme(renk: Renk.metin, kenar: Renk.kenar))
+            .accessibilityLabel("Düzenle, \(duyuru.baslik)")
+            .accessibilityIdentifier("edit_announcement_\(duyuru.id)")
+        Button("Pasifleştir", action: pasiflestir).buttonStyle(CerceveDugme())
+            .accessibilityLabel("Pasifleştir, \(duyuru.baslik)")
+            .accessibilityIdentifier("deactivate_announcement_\(duyuru.id)")
+        if let sil {
+            Button("Sil", action: sil).buttonStyle(CerceveDugme())
+                .accessibilityLabel("Sil, \(duyuru.baslik)")
+                .accessibilityIdentifier("delete_announcement_\(duyuru.id)")
+        }
     }
 }
 
@@ -155,8 +171,7 @@ private struct DuyuruFormu: View {
                     islem: { await kaydet(hedef, baslik, metin) }) {
             VStack(alignment: .leading, spacing: 14) {
                 if yeni { hedefSecimi } else { Text("Kimin okuduğu bilgisi sıfırlanmaz.").yazi(.bodySmall, Renk.metinIkincil) }
-                alan("Duyuru Başlığı", $baslik, "announcement_title_input", YeniDuyuru.baslikSiniri, satir: 1)
-                alan("Duyuru Mesajı", $metin, "announcement_message_input", YeniDuyuru.metinSiniri, satir: 4)
+                DuyuruMetinAlanlari(baslik: $baslik, metin: $metin)
             }
         }
     }
@@ -164,11 +179,6 @@ private struct DuyuruFormu: View {
     private func denetle() -> String? {
         if kisiye == 1, hedef == nil { return "Lütfen bir personel seçin" }
         return YeniDuyuru.hata(baslik: baslik, metin: metin)
-    }
-
-    private func alan(_ ad: String, _ deger: Binding<String>, _ kimlik: String, _ sinir: Int, satir: Int) -> some View {
-        FormAlani(baslik: ad, metin: deger, kimlik: kimlik, ipucu: "\(deger.wrappedValue.count)/\(sinir)", satir: satir)
-            .onChange(of: deger.wrappedValue) { y in if y.count > sinir { deger.wrappedValue = String(y.prefix(sinir)) } }
     }
 
     @ViewBuilder private var hedefSecimi: some View {
@@ -182,29 +192,57 @@ private struct DuyuruFormu: View {
             if ekip.uyeler.isEmpty {
                 Text(ekip.yuklendi ? "Bu kapsamda kayıtlı personel bulunamadı." : "Personel listesi yükleniyor…").yazi(.bodyMedium)
             }
-            VStack(spacing: 0) {
-                ForEach(ekip.uyeler) { u in
-                    let secili = u.id == hedefId
-                    Button { hedefId = u.id } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: secili ? "largecircle.fill.circle" : "circle").foregroundColor(secili ? Renk.altinAcik : Renk.metinIkincil).accessibilityHidden(true)
-                            Text(u.gorunenAd).yazi(.bodyLarge)
-                            Text(u.rol.etiket).yazi(.bodySmall, Renk.metinIkincil)
-                            Spacer(minLength: 0)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+            TekSecimListesi(secenekler: ekip.uyeler.map { ($0.id, $0.gorunenAd, $0.rol.etiket) }, secili: $hedefId)
+        }
+    }
+}
+
+/// Duyuru başlığı ve metni; sınırı aşan harf yazılmaz.
+struct DuyuruMetinAlanlari: View {
+    @Binding var baslik: String
+    @Binding var metin: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            alan("Duyuru Başlığı", $baslik, "announcement_title_input", YeniDuyuru.baslikSiniri, satir: 1)
+            alan("Duyuru Mesajı", $metin, "announcement_message_input", YeniDuyuru.metinSiniri, satir: 4)
+        }
+    }
+
+    private func alan(_ ad: String, _ deger: Binding<String>, _ kimlik: String, _ sinir: Int, satir: Int) -> some View {
+        FormAlani(baslik: ad, metin: deger, kimlik: kimlik, ipucu: "\(deger.wrappedValue.count)/\(sinir)", satir: satir)
+            .onChange(of: deger.wrappedValue) { y in if y.count > sinir { deger.wrappedValue = String(y.prefix(sinir)) } }
+    }
+}
+
+/// Duyuru hedefi: kişi ya da şube.
+struct TekSecimListesi: View {
+    var secenekler: [(id: String, ad: String, alt: String)]
+    @Binding var secili: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(secenekler, id: \.id) { s in
+                let bu = s.id == secili
+                Button { secili = s.id } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: bu ? "largecircle.fill.circle" : "circle").foregroundColor(bu ? Renk.altinAcik : Renk.metinIkincil).accessibilityHidden(true)
+                        Text(s.ad).yazi(.bodyLarge)
+                        Text(s.alt).yazi(.bodySmall, Renk.metinIkincil)
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(secili ? .isSelected : [])
-                    .accessibilityIdentifier("target_\(u.id)")
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(bu ? .isSelected : [])
+                .accessibilityIdentifier("target_\(s.id)")
             }
         }
     }
 }
 
-private struct OkunmaSayfasi: View {
+struct OkunmaSayfasi: View {
     var baslik: String
     var okunma: DuyuruOkunma
     @Environment(\.dismiss) private var kapat
