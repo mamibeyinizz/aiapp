@@ -18,10 +18,19 @@ enum Rol: String, CaseIterable {
     var hesapEtiketi: String { "\(etiket) Hesabı" }
 }
 
-struct Profil: Equatable {
+struct Profil: Hashable {
     var uid: String
     var rol: Rol
     var subeId: String
     var ad: String
     var kullaniciAdi: String
+}
+
+extension Profil {
+    /// Admin'in seçtiği şube adına çalışan profil: şubeye bağlı ekranlar ve yazmalar bununla açılır.
+    func subesinde(_ id: String) -> Profil {
+        var p = self
+        p.subeId = id
+        return p
+    }
 }

@@ -109,7 +109,7 @@ enum KonumSorusu: Identifiable {
     static let gerekce = "Vardiya başlatırken işyerinde olduğunuzu doğrulamak için konumunuz yalnız bu cihazda şube konumuyla karşılaştırılır; sunucuya gönderilmez ve saklanmaz."
 
     /// Sistem izin penceresi tek metin gösterir: garson ve müdür kullanımı birlikte anlatılır.
-    static let sistemMetni = "\(gerekce) Müdür, isterse bulunduğu yeri şubenin konumu olarak kaydedebilir."
+    static let sistemMetni = "\(gerekce) Müdür ya da yönetici, isterse bulunduğu yeri şubenin konumu olarak kaydedebilir."
 
     var metin: String {
         switch self {

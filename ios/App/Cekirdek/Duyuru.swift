@@ -100,10 +100,13 @@ struct DuyuruOkunma: Equatable {
     }
 }
 
-/// Müdürün göndereceği duyuru. Yalnız kendi şubesi ya da ekibinden bir kişi hedeflenebilir.
+/// Gönderilecek duyuru. Müdür yalnız kendi şubesini ya da ekibinden birini hedefler; admin'de `gonderen.subeId` hedef şubedir.
 struct YeniDuyuru: Equatable {
     static let baslikSiniri = 80
     static let metinSiniri = 1000
+
+    /// Admin bütün şubelere gönderirken şube yerine.
+    static let herkes = "all"
 
     var gonderen: Profil
     var subeAd: String
@@ -124,14 +127,43 @@ struct YeniDuyuru: Equatable {
     var alanlar: [String: Any] {
         [
             "branchId": gonderen.subeId, "branchName": subeAd,
-            "senderUid": gonderen.uid, "senderName": gonderen.ad.isEmpty ? "Şube Müdürü" : gonderen.ad, "senderRole": Rol.mudur.rawValue,
-            "targetType": hedef == nil ? "branch" : "user", "targetBranchId": gonderen.subeId, "targetBranchName": subeAd,
+            "senderUid": gonderen.uid, "senderName": gonderen.ad.isEmpty ? (gonderen.rol == .admin ? "Yönetici (Admin)" : "Şube Müdürü") : gonderen.ad, "senderRole": gonderen.rol.rawValue,
+            "targetType": hedefTipi, "targetBranchId": gonderen.subeId, "targetBranchName": subeAd,
             "targetUserUid": hedef?.id ?? "", "targetUserId": hedef?.id ?? "", "targetUserName": hedef?.gorunenAd ?? "",
             "title": Self.kirp(baslik), "message": Self.kirp(metin), "active": true, "readUids": [String](),
         ]
     }
 
+    private var hedefTipi: String { hedef != nil ? "user" : gonderen.subeId == Self.herkes ? "all_staff" : "branch" }
+
     var denetimMetni: String {
-        "Başlık: \(Self.kirp(baslik)) | Hedef: " + (hedef.map { "user (\($0.gorunenAd))" } ?? "branch (\(subeAd))")
+        "Başlık: \(Self.kirp(baslik)) | Hedef: \(hedefTipi) (\(hedef?.gorunenAd ?? subeAd))"
+    }
+}
+
+/// Admin duyuru ekranı: hedef ve okuması beklenenler.
+enum DuyuruHedefi: Equatable {
+    case herkes
+    case sube(String)
+    case kisi(String)
+}
+
+extension Duyuru {
+    /// Bir şubenin duyuruları: o şubeye, oradaki bir kişiye ya da herkese gönderilenler.
+    func subede(_ id: String) -> Bool { subeId == id || hedefSubeId == id || subeId == YeniDuyuru.herkes }
+
+    func hedefEtiketi(_ subeler: [SubeKaydi]) -> String {
+        if hedefTipi == "user" { return "Personel: \(hedefAd.isEmpty ? "Seçili personel" : hedefAd)" }
+        if hedefTipi == "all_staff" || subeId == YeniDuyuru.herkes { return "Tüm Şubeler" }
+        return "Şube: \(subeler.first { $0.id == subeId }?.ad ?? "Silinmiş şube")"
+    }
+
+    /// Yönetim duyurusunu müdürler de okur; müdürün kendi duyurusunu yalnız ekibi. Adminler sayılmaz.
+    func kitle(_ kullanicilar: [Kullanici]) -> [EkipUyesi] {
+        let herkese = hedefTipi == "all_staff" || subeId == YeniDuyuru.herkes
+        return kullanicilar.filter { k in
+            guard let rol = k.rol, rol != .admin, herkese || k.subeId == subeId else { return false }
+            return rol != .mudur || yonetimden
+        }.map(\.uye)
     }
 }

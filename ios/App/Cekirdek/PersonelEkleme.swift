@@ -52,10 +52,10 @@ enum PersonelEkleme {
         return sifre.utf16.count < 6 ? "Şifre en az 6 karakter olmalı" : nil
     }
 
-    static func istek(ad: String, kullaniciAdi: String, sifre: String, subeId: String, isletmeKodu: String?) throws -> [String: String] {
+    static func istek(ad: String, kullaniciAdi: String, sifre: String, subeId: String, isletmeKodu: String?, rol: Rol = .garson) throws -> [String: String] {
         let kod = IsletmeKodu.normalize(isletmeKodu), kullanici = IsletmeKodu.normalize(kullaniciAdi)
         guard let eposta = try? IsletmeKodu.eposta(kullaniciAdi: kullanici, kod: kod) else { throw Hata(mesaj: "Kullanıcı adı ya da şubenin işletme kodu geçersiz.") }
-        var a = ["sifre": sifre, "rol": Rol.garson.rawValue, "ad": ad.trimmingCharacters(in: .whitespacesAndNewlines), "branchId": subeId]
+        var a = ["sifre": sifre, "rol": rol.rawValue, "ad": ad.trimmingCharacters(in: .whitespacesAndNewlines), "branchId": subeId]
         if kod.isEmpty {
             a["kullaniciAdi"] = kullanici
         } else {
