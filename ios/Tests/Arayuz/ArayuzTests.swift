@@ -129,6 +129,22 @@ class EkranTesti: XCTestCase {
         erisilir(app.navigationBars[ad].staticTexts[ad], file: file, line: line)
     }
 
+    /// Alana odaklanıp yazar. Metnin sonundaki satır sonu tek satırlık alanda klavyeyi kapatır.
+    func yaz(_ kimlik: String, _ metin: String) {
+        let e = bekle(oge(kimlik))
+        gorunene(e)
+        dokun(e) { self.app.keyboards.firstMatch.exists && self.odakta(e) }
+        e.typeText(metin)
+    }
+
+    /// Öğe ekrana gelene kadar sayfayı kaydırır. Alttan sürüklenir: ekranın ortasındaki harita kaydırmayı yutar.
+    func gorunene(_ e: XCUIElement) {
+        for _ in 0..<4 where !(e.exists && e.isHittable) {
+            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.85))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.45)))
+        }
+    }
+
     /// Sekmenin seçildiği, içeriğinin (`hedef`) ekrana gelmesiyle doğrulanır.
     func sekme(_ ad: String, _ hedef: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let dugme = app.tabBars.buttons[ad].exists ? app.tabBars.buttons[ad] : app.buttons[ad].firstMatch
@@ -355,6 +371,112 @@ final class DemoEkranTests: EkranTesti {
         }
     }
 
+    /// Müdürün bütün ekranları tek akışta; iPad'de de koşar. Harita görselinin yüklenmesine bakmaz.
+    func test10_MudurAkisi() {
+        ac(["-demoVeri", "-demoKonum", "red"])
+        girisYap("mudur", sifre)
+        erisilir(oge("clear_approved_button"))
+        bekle(app.buttons["approve_button_c1"])
+        bekle(oge("management_announcement_banner"))
+        XCTAssertFalse(app.buttons["start_shift_button"].exists, "müdürde vardiya şartı yok")
+        goruntu("35-mudur-cagrilar")
+
+        // "Bu Ay": gece yarısından hemen sonra "Bugün" boş olabilir.
+        sekme("Geçmiş", app.buttons["gecmis_donem_2"])
+        dokun(app.buttons["gecmis_donem_2"]) { self.oge("history_call_card_g1").exists }
+        bekle(oge("history_call_card_g1"))
+        XCTAssertFalse(oge("history_call_card_c1").exists, "bekleyen çağrı geçmişte olmaz")
+        goruntu("36-mudur-gecmis")
+
+        sekme("Ekip", oge("team_member_burak"))
+        etiketBekle("team_member_burak", "konum doğrulanmadı")
+        XCTAssertFalse(oge("team_member_garson").label.contains("konum"))
+        goruntu("37-mudur-ekip")
+        dokun(app.buttons["add_waiter_fab"]) { self.oge("waiter_name_input").exists }
+        dokun(app.buttons["create_waiter_button"]) { self.oge("form_hatasi").exists }
+        bekle(oge("form_hatasi"))
+        goruntu("38-mudur-garson-ekle")
+        dokun(app.buttons["Vazgeç"]) { !self.oge("waiter_name_input").exists }
+        dokun(app.buttons["close_shift_can"]) { self.app.buttons["close_shift_confirm"].exists }
+        erisilir(app.buttons["close_shift_confirm"])
+        goruntu("39-mudur-vardiya-kapat")
+        dokun(app.buttons["close_shift_confirm"]) { !self.app.buttons["close_shift_confirm"].exists }
+        etiketBekle("team_member_can", "vardiyada değil")
+        XCTAssertFalse(app.buttons["close_shift_can"].exists)
+        dokun(oge("team_member_garson")) { self.app.buttons["kisi_donem_2"].exists }
+        dokun(app.buttons["kisi_donem_2"]) { self.oge("ozet_net").exists }
+        bekle(oge("ozet_net"))
+        goruntu("40-mudur-kisi")
+        geri(oge("team_member_garson"))
+
+        menu("Gün Sonu Raporu", app.navigationBars["Gün Sonu Raporu"])
+        bekle(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'report_type_' OR label CONTAINS 'Bu gün için kayıt yok'")).firstMatch)
+        goruntu("41-mudur-rapor")
+        geri(oge("team_member_garson"))
+
+        menu("Şube Konumu", oge("location_status"))
+        goruntu("42-mudur-konum")
+        gorunene(app.buttons["use_my_location"])
+        dokun(app.buttons["use_my_location"]) { self.oge("location_denied").exists }
+        bekle(oge("location_denied"))
+        gorunene(oge("manual_coordinates"))
+        dokun(oge("manual_coordinates")) { self.oge("lat_input").exists }
+        yaz("lat_input", "41,0082\n")
+        yaz("lng_input", "28,9784\n")
+        gorunene(app.buttons["apply_coordinates"])
+        dokun(app.buttons["apply_coordinates"]) { self.etiketli("secilen_konum", "41.00820, 28.97840").exists }
+        etiketBekle("secilen_konum", "41.00820, 28.97840")
+        gorunene(app.buttons["save_location"])
+        goruntu("43-mudur-konum-elle")
+        dokun(app.buttons["save_location"]) { self.etiketli("location_status", "41.00820, 28.97840").exists }
+        etiketBekle("location_status", "41.00820, 28.97840")
+        geri(oge("team_member_garson"))
+
+        dokun(oge("announcements_button")) { self.oge("announcement_card_d3").exists }
+        XCTAssertFalse(oge("announcement_card_d1").exists, "kendi duyurusu Yönetim sekmesinde olmaz")
+        goruntu("44-mudur-duyurular")
+        gonderilenler(2)
+        etiketBekle("announcement_reads_d1", "okudu")
+        goruntu("45-mudur-gonderilenler")
+        dokun(app.buttons["announcement_reads_d1"]) { self.app.buttons["reads_close"].exists }
+        goruntu("46-mudur-kim-okudu")
+        gorunene(app.buttons["reads_close"])
+        dokun(app.buttons["reads_close"]) { !self.app.buttons["reads_close"].exists }
+        dokun(app.buttons["deactivate_announcement_d1"]) { self.app.alerts.firstMatch.exists }
+        dokun(app.alerts.buttons["Pasifleştir"]) { !self.app.alerts.firstMatch.exists }
+        gonderilenler(1)
+        dokun(app.buttons["new_announcement_button"]) { self.oge("announcement_title_input").exists }
+        // Başlık sonda: satır sonu klavyeyi kapatır, gönder düğmesi görünür kalır.
+        yaz("announcement_message_input", "Saat 18:00")
+        yaz("announcement_title_input", "Ekip bilgilendirme\n")
+        goruntu("47-mudur-yeni-duyuru")
+        gorunene(app.buttons["announcement_submit"])
+        dokun(app.buttons["announcement_submit"]) { self.app.alerts.firstMatch.exists }
+        dokun(app.alerts.buttons["Onayla ve Gönder"]) { !self.oge("announcement_title_input").exists }
+        gonderilenler(2)
+        bekle(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Ekip bilgilendirme'")).firstMatch)
+    }
+
+    private func geri(_ hedef: XCUIElement) {
+        let sistem = app.buttons["BackButton"].firstMatch
+        dokun(sistem.exists ? sistem : app.navigationBars.buttons.firstMatch) { hedef.exists }
+        bekle(hedef)
+    }
+
+    private func menu(_ satir: String, _ hedef: XCUIElement) {
+        dokun(app.buttons["hesap_menusu"].firstMatch) { self.app.buttons[satir].firstMatch.exists }
+        dokun(app.buttons[satir].firstMatch) { hedef.exists }
+        bekle(hedef)
+    }
+
+    /// Gönderilenler sekmesine geçer ve sayısını doğrular.
+    private func gonderilenler(_ n: Int) {
+        let e = app.buttons["Gönderilenler (\(n))"]
+        bekle(e)
+        dokun(e) { e.isSelected }
+        XCTAssertTrue(e.isSelected)
+    }
+
     func test5_BuyukYazi() {
         ac(["-demoVeri", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         girisYap("garson", sifre)
@@ -363,6 +485,12 @@ final class DemoEkranTests: EkranTesti {
         sekme("Vardiyam", oge("shift_hero_card"))
         erisilir(oge("shift_hero_card"))
         goruntu("33-vardiyam-buyuk-yazi")
+
+        ac(["-demoVeri", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        girisYap("mudur", sifre)
+        sekme("Ekip", app.buttons["add_waiter_fab"])
+        erisilir(app.buttons["add_waiter_fab"])
+        goruntu("48-mudur-ekip-buyuk-yazi")
     }
 }
 

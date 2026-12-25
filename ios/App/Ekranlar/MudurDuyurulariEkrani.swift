@@ -23,7 +23,6 @@ struct MudurDuyurulariEkrani: View {
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .okunurGenislik()
-            .accessibilityIdentifier("duyuru_sekme")
             if sekme == 0 {
                 DuyuruListesi(model: gelen, duyurular: gelen.yonetimden, bosAciklama: "Yönetimden gelen duyurular burada görünür.")
             } else {

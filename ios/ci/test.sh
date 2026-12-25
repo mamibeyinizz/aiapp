@@ -1,5 +1,5 @@
 #!/bin/bash
-# CI: testleri iPhone'da (tümü), bitince iPad'de (yalnız demo ekran turu) koşar. `ios/` içinden, emülatörler açıkken çağrılır.
+# CI: testleri iPhone'da (tümü), bitince iPad'de (yalnız garson ve müdür ekran turu) koşar. `ios/` içinden, emülatörler açıkken çağrılır.
 set -uo pipefail
 export TEST_RUNNER_EMULATOR_GEREKLI=1
 yaz() { echo "[$(date +%T)] $*"; }
@@ -68,6 +68,7 @@ iphone=$(cihaz_no "iPhone 17") && ipad=$(cihaz_no "iPad (A16)") || { yaz "HATA: 
 simulator_hazir "$iphone" && emulator_hazir || exit 1
 kos iphone "$iphone"; a=$?
 # iPad, iPhone testleri bitmeden açılmaz: iki simülatör birlikte yavaş makineyi boğuyor (simulator_hazir iPhone'u kapatır).
-simulator_hazir "$ipad" && kos ipad "$ipad" -only-testing:ArayuzTests/DemoEkranTests/test2_GarsonCagriOnaylar; b=$?
+simulator_hazir "$ipad" && kos ipad "$ipad" -only-testing:ArayuzTests/DemoEkranTests/test2_GarsonCagriOnaylar \
+  -only-testing:ArayuzTests/DemoEkranTests/test10_MudurAkisi; b=$?
 yaz "bitti: iphone=$a ipad=$b"
 exit $((a | b))

@@ -33,7 +33,6 @@ struct GunRaporuEkrani: View {
             ok("chevron.left", "Önceki gün", -1)
             DatePicker(selection: Binding(get: { model.gun }, set: { d in Task { await model.sec(d) } }), in: ...Date(), displayedComponents: [.date]) {
                 Text((model.bugunMu ? "Bugün · " : "") + TrTarih.metin(model.gun, "d MMMM yyyy, EEEE")).yazi(.labelLarge, Renk.altinAcik)
-                    .accessibilityIdentifier("report_day")
             }
             .environment(\.locale, Locale(identifier: "tr_TR"))
             ok("chevron.right", "Sonraki gün", 1).disabled(model.bugunMu).opacity(model.bugunMu ? 0.4 : 1)
