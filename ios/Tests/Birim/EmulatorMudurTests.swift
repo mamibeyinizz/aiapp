@@ -28,4 +28,29 @@ final class EmulatorMudurTests: EmulatorTemeli {
         let b = try await Emulator.oku("calls/m1")
         XCTAssertEqual(b["onaylayanUid"]?["stringValue"] as? String, uid)
     }
+
+    /// Üç sorgu biçimi de (açık uçlu, üst sınırlı, sayfa sonrası) mevcut indekslerle ve kurallarla çalışır.
+    func testGecmisSayfalariVeBaskaSube() async throws {
+        let t = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down) - 60)
+        try await withThrowingTaskGroup(of: Void.self) { g in
+            for i in 0..<53 {
+                let durum = ["onaylandi", "iptal", "serviste"][i % 3]
+                g.addTask {
+                    try await Emulator.yaz("calls/h\(i)", ["branchId": "sube1", "masaNo": "1", "tip": "garson", "durum": durum, "createdAt": t.addingTimeInterval(Double(-i))])
+                }
+            }
+            g.addTask { try await Emulator.yaz("calls/bekleyen", ["branchId": "sube1", "masaNo": "1", "tip": "garson", "durum": "bekliyor", "createdAt": t]) }
+            try await g.waitForAll()
+        }
+        let bas = t.addingTimeInterval(-3600)
+        let ilk = try await arka.cagriGecmisi(subeId: "sube1", bas: bas, son: nil, devam: nil)
+        XCTAssertEqual(ilk.cagrilar.map(\.id), (0..<50).map { "h\($0)" })
+        XCTAssertNotNil(ilk.devam)
+        let ikinci = try await arka.cagriGecmisi(subeId: "sube1", bas: bas, son: nil, devam: ilk.devam)
+        XCTAssertEqual(ikinci.cagrilar.map(\.id), ["h50", "h51", "h52"])
+        XCTAssertNil(ikinci.devam)
+        let ust = try await arka.cagriGecmisi(subeId: "sube1", bas: t.addingTimeInterval(-2), son: t, devam: nil)
+        XCTAssertEqual(ust.cagrilar.map(\.id), ["h1", "h2"], "üst sınır dahil değil")
+        await reddedilir({ _ = try await self.arka.cagriGecmisi(subeId: "sube2", bas: bas, son: nil, devam: nil) }, "başka şubenin geçmişi")
+    }
 }

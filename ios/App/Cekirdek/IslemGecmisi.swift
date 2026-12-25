@@ -21,6 +21,17 @@ enum IslemGecmisi {
         }
     }
 
+    /// Müdür Çağrı Geçmişi: "Ayşe onayladı — 12 dk önce", "Serviste — dün 21:36", "Ayşe iptal etti — şimdi".
+    static func islemMetni(_ c: Cagri, simdi: Date, takvim: Calendar = .current) -> String {
+        let iptal = CagriDurumu.iptalMi(c.durum)
+        let an = ((iptal ? c.iptalZamani : c.onaylanma) ?? c.olusturma).map { GoreliZaman.metin($0, simdi: simdi, takvim: takvim) } ?? "-"
+        if iptal { return "\(c.iptalEdenAd.isEmpty ? "Personel" : c.iptalEdenAd) iptal etti — \(an)" }
+        if c.durum == CagriDurumu.onaylandi { return "\(c.onaylayanAd.isEmpty ? "Personel" : c.onaylayanAd) onayladı — \(an)" }
+        return "\(CagriDurumu.etiket(c.durum)) — \(an)"
+    }
+
+    static func gecmisBasligi(_ c: Cagri) -> String { c.siparisMi ? "Sipariş (\(c.urunler.count) ürün)" : tipEtiketi(c.tip) }
+
     /// "Ödeme: Nakit" — yalnız hesap çağrısında ve alan doluysa. Bilinmeyen değer "Diğer"; ham değer gösterilmez.
     static func odemeSatiri(_ c: Cagri) -> String? {
         guard c.tip == "hesap" else { return nil }

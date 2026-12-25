@@ -6,7 +6,7 @@ import Foundation
 @MainActor
 final class FirebaseArkaUc: ArkaUc {
     private let auth: Auth
-    private let db: Firestore
+    let db: Firestore
     private let sahteYapilandirma: Bool
     private var authDinleyici: AuthStateDidChangeListenerHandle?
 
@@ -265,20 +265,20 @@ final class FirebaseArkaUc: ArkaUc {
         try await yaz { try await toplu.commit() }
     }
 
-    private func yaz<T>(_ islem: () async throws -> T) async throws -> T {
+    func yaz<T>(_ islem: () async throws -> T) async throws -> T {
         do { return try await islem() } catch { throw Self.hata(error) }
     }
 
     // MARK: Dönüşüm
 
-    nonisolated private static func hata(_ e: Error) -> VeriHatasi {
+    nonisolated static func hata(_ e: Error) -> VeriHatasi {
         let ns = e as NSError
         return ns.domain == FirestoreErrorDomain ? VeriHatasi(firestoreKodu: ns.code) : .diger
     }
 
     /// Timestamp → Date; model katmanı Firebase türü görmez. Sunucu saati henüz gelmemiş kendi yazmamız tahmini saatle okunur
     /// (yoksa yeni açılan vardiya bir an "başlangıç okunamadı" görünür).
-    nonisolated private static func duzVeri(_ b: QueryDocumentSnapshot) -> [String: Any] {
+    nonisolated static func duzVeri(_ b: QueryDocumentSnapshot) -> [String: Any] {
         b.data(with: .estimate).mapValues { ($0 as? Timestamp)?.dateValue() ?? $0 }
     }
 }

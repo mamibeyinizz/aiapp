@@ -101,6 +101,92 @@ struct HataSeridi: View {
     }
 }
 
+/// Tek seferlik yüklemenin hatası: metin + "Tekrar dene" (çevrimdışı dahil; bu ekranlar kendiliğinden yenilenmez).
+struct YuklenemediDurumu: View {
+    var hata: VeriHatasi
+    var varsayilan: String
+    var tekrarDene: () async -> Void
+
+    var body: some View {
+        VStack(spacing: 4) {
+            BosDurum(ikon: hata == .ag ? "wifi.slash" : "exclamationmark.triangle", baslik: hata.yuklemeMesaji(varsayilan))
+            Button("Tekrar dene") { Task { await tekrarDene() } }
+                .buttonStyle(CerceveDugme(renk: Renk.altinAcik, kenar: Renk.altin.opacity(0.5)))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("yukleme_hatasi")
+    }
+}
+
+/// Dar ekranda tek, iPad'de 2–3 sütunlu kart ızgarası.
+struct KartIzgarasi<Icerik: View>: View {
+    @ViewBuilder var icerik: Icerik
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12, alignment: .top)], spacing: 10) { icerik }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
+            .frame(maxWidth: 1080)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// Bugün / Bu Hafta / Bu Ay / Tarih Seç. Son düğme her dokunuşta tarih penceresini açar.
+struct DonemSecici: View {
+    var donem: Donem
+    var kimlik: String
+    var sec: (Donem) -> Void
+    @State private var tarihSeciliyor = false
+
+    var body: some View {
+        SuzgecSatiri(secenekler: donem.etiketler(), secili: Binding(get: { donem.sira }, set: { i in
+            if i == 3 { tarihSeciliyor = true } else { sec([Donem.bugun, .hafta, .ay][i]) }
+        }), kimlik: kimlik)
+        .sheet(isPresented: $tarihSeciliyor) { TarihAraligiSayfasi(donem: donem, sec: sec) }
+    }
+}
+
+private struct TarihAraligiSayfasi: View {
+    var sec: (Donem) -> Void
+    @State private var bas: Date
+    @State private var son: Date
+    @Environment(\.dismiss) private var kapat
+
+    init(donem: Donem, sec: @escaping (Donem) -> Void) {
+        self.sec = sec
+        var a = Date(), b = Date()
+        if case .ozel(let x, let y) = donem { (a, b) = (x, y) }
+        _bas = State(wrappedValue: a)
+        _son = State(wrappedValue: b)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Tarih Aralığı Seçin").yazi(.titleMedium).accessibilityAddTraits(.isHeader)
+                DatePicker(selection: $bas, in: ...Date(), displayedComponents: [.date]) { Text("Başlangıç Tarihi").yazi(.bodyLarge) }
+                    .frame(minHeight: 48)
+                DatePicker(selection: $son, in: ...Date(), displayedComponents: [.date]) { Text("Bitiş Tarihi").yazi(.bodyLarge) }
+                    .frame(minHeight: 48)
+                HStack(spacing: 8) {
+                    Button("Vazgeç") { kapat() }.buttonStyle(CerceveDugme(renk: Renk.metinIkincil, kenar: .clear))
+                    Button("Uygula") {
+                        sec(.ozel(min(bas, son), max(bas, son)))
+                        kapat()
+                    }
+                    .buttonStyle(DolguDugme())
+                    .accessibilityIdentifier("tarih_uygula")
+                }
+            }
+            .padding(20)
+        }
+        .environment(\.locale, Locale(identifier: "tr_TR"))
+        .background(Renk.yuzey.ignoresSafeArea())
+        .presentationDetents([.medium])
+        .preferredColorScheme(.dark)
+    }
+}
+
 /// Kısa süreli alt bildirim (Android Toast karşılığı).
 struct BildirimKatmani: ViewModifier {
     @Binding var metin: String?

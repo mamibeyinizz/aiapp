@@ -25,6 +25,15 @@ enum VeriHatasi: Error, Equatable {
         }
     }
 
+    /// Canlı dinlenmeyen (elle yenilenen) ekranın metni.
+    func yuklemeMesaji(_ varsayilan: String) -> String {
+        switch self {
+        case .izin: return seritMesaji
+        case .ag: return "Bağlantı yok. İnternet gelince tekrar deneyin."
+        case .bulunamadi, .diger: return varsayilan
+        }
+    }
+
     var tekrarDenenebilir: Bool { self == .diger || self == .bulunamadi }
 
     /// Tek seferlik işlem (onay, iptal, profil okuma) hatasının metni.

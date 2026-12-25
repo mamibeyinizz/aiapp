@@ -10,12 +10,14 @@ enum MudurHedefi: Hashable {
 struct MudurAnaEkran: View {
     private let uyarilar: Uyarilar
     @StateObject private var cagrilar: CagrilarModel
+    @StateObject private var gecmis: CagriGecmisiModel
     @StateObject private var duyurular: DuyurularModel
     @Environment(\.scenePhase) private var faz
 
     init(profil: Profil, arkaUc: ArkaUc, cihaz: Cihaz) {
         uyarilar = cihaz.uyarilar
         _cagrilar = StateObject(wrappedValue: CagrilarModel(arkaUc: arkaUc, profil: profil, uyarici: cihaz.cagriUyaricisi()))
+        _gecmis = StateObject(wrappedValue: CagriGecmisiModel(arkaUc: arkaUc, profil: profil))
         _duyurular = StateObject(wrappedValue: DuyurularModel(arkaUc: arkaUc, profil: profil))
     }
 
@@ -23,7 +25,7 @@ struct MudurAnaEkran: View {
         TabView {
             sayfa("Çağrılar") { git in MudurCagrilarEkrani(model: cagrilar, duyurular: duyurular) { git(.duyurular) } }
                 .tabItem { Label("Çağrılar", systemImage: "bell.fill") }
-            sayfa("Çağrı Geçmişi") { _ in YakindaEkrani(ikon: "clock.arrow.circlepath", faz: 3) }
+            sayfa("Çağrı Geçmişi") { _ in CagriGecmisiEkrani(model: gecmis) }
                 .tabItem { Label("Geçmiş", systemImage: "clock.arrow.circlepath") }
             sayfa("Ekip") { _ in YakindaEkrani(ikon: "person.2", faz: 3) }
                 .tabItem { Label("Ekip", systemImage: "person.2.fill") }

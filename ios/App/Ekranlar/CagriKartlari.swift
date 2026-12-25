@@ -129,7 +129,7 @@ private struct BeklemeRozeti: View {
     }
 }
 
-private struct SiparisUrunleri: View {
+struct SiparisUrunleri: View {
     var urunler: [Cagri.Urun]
 
     var body: some View {

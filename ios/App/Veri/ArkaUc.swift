@@ -27,7 +27,7 @@ enum KullaniciKaydi: Equatable {
 /// Ekranların veri kaynağı: canlıda Firebase, testte bellek içi demo.
 /// Hatalar `GirisHatasi` (giriş) ya da `VeriHatasi` (Firestore) olarak gelir.
 @MainActor
-protocol ArkaUc: AnyObject {
+protocol ArkaUc: MudurUclari {
     var oturumUid: String? { get }
     func girisYap(eposta: String, sifre: String) async throws -> String
     func cikisYap()

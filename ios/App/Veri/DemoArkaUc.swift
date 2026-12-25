@@ -20,6 +20,10 @@ final class DemoArkaUc: ArkaUc {
     /// Testte profil okumasının sonucu (nil: kullanıcı adına göre).
     var kayitSonucu: Result<KullaniciKaydi, VeriHatasi>?
     private(set) var yazmaSayisi = 0
+    /// Testte tek seferlik okumaları düşürür / bekletir.
+    var okumaHatasi: VeriHatasi?
+    var okumaBekletici: (() async -> Void)?
+    private(set) var gecmisIstekleri = 0
     private(set) var cikisSayisi = 0
     private var dinleyen: (@MainActor (Result<CagriAnlik, VeriHatasi>) -> Void)?
     private var dustu: (@MainActor () -> Void)?
@@ -163,6 +167,25 @@ final class DemoArkaUc: ArkaUc {
             $0.iptalEdenAd = ad
             $0.iptalZamani = Date()
         }
+    }
+
+    // MARK: Müdür
+
+    func cagriGecmisi(subeId: String, bas: Date, son: Date?, devam: Any?) async throws -> GecmisSayfasi {
+        gecmisIstekleri += 1
+        try await okumaAdimi()
+        let hepsi = cagrilar.filter { c in
+            guard CagriDurumu.kapandi(c.durum), let an = c.olusturma else { return false }
+            return an >= bas && son.map { an < $0 } ?? true
+        }.sorted { $0.olusturma! > $1.olusturma! }
+        let ilk = devam as? Int ?? 0, sonraki = min(ilk + GecmisSayfasi.boyut, hepsi.count)
+        return GecmisSayfasi(cagrilar: Array(hepsi[ilk..<sonraki]), devam: sonraki - ilk < GecmisSayfasi.boyut ? nil : sonraki)
+    }
+
+    private func okumaAdimi() async throws {
+        await okumaBekletici?()
+        await Task.yield()
+        if let h = okumaHatasi { throw h }
     }
 
     func subeyiOku(subeId: String) async throws -> Sube? { sube }

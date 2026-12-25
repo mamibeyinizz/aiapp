@@ -12,6 +12,9 @@ enum CagriDurumu {
     /// İşlenmiş/iptal çağrının canlı listede kalma süresi.
     static let islenenGorunmeSuresi = 20
 
+    /// Çağrı Geçmişi sorgusundaki durumlar.
+    static let kapananlar = [onaylandi, hazirlaniyor, serviste, tamamlandi, iptal]
+
     static func islendi(_ d: String) -> Bool { [onaylandi, hazirlaniyor, serviste, tamamlandi].contains(d) }
     static func iptalMi(_ d: String) -> Bool { d == iptal }
     /// Garsonun önünden kalkmış (işleme alınmış veya iptal).
