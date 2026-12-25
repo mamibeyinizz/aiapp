@@ -34,8 +34,8 @@ extension DemoArkaUc {
         return [
             KisiKaydi(vardiya: Vardiya(id: "v1", baslangic: once(192), garsonUid: "garson", garsonAd: "Ayşe Yılmaz"), molalar: ornekMolalar(t).reversed()),
             // Unutulmuş: 14 saattir açık.
-            KisiKaydi(vardiya: Vardiya(id: "vc", baslangic: once(14 * 60), garsonUid: "can", garsonAd: "Can Öztürk")),
-            KisiKaydi(vardiya: Vardiya(id: "vb", baslangic: once(130), molada: true, molaBaslangic: once(12), garsonUid: "burak", garsonAd: "Burak Şahin"),
+            KisiKaydi(vardiya: Vardiya(id: "vc", baslangic: once(14 * 60), garsonUid: "can", garsonAd: "Can Öztürk", konumDogrulandi: true)),
+            KisiKaydi(vardiya: Vardiya(id: "vb", baslangic: once(130), molada: true, molaBaslangic: once(12), garsonUid: "burak", garsonAd: "Burak Şahin", konumDogrulandi: false),
                       molalar: [Mola(id: "mb", baslangic: once(12))]),
             KisiKaydi(vardiya: kapali("vg1", "garson", "Ayşe Yılmaz", 1440 + 500, 1440 + 20),
                       molalar: [Mola(id: "mg1", baslangic: once(1440 + 300), bitis: once(1440 + 270))]),

@@ -72,7 +72,8 @@ enum Ekip {
     /// "Mehmet, Garson, vardiyada, 3 sa 12 dk"
     static func erisimEtiketi(_ u: EkipUyesi, _ v: Vardiya?, simdi: Date) -> String {
         let durumu = v.map { $0.molada ? "molada" : "vardiyada" } ?? "vardiyada değil"
-        return [u.gorunenAd, u.rol.etiket, durumu, v.flatMap { gecenSure($0, simdi: simdi) }, u.aktif ? nil : "hesap pasif"]
+        return [u.gorunenAd, u.rol.etiket, durumu, v.flatMap { gecenSure($0, simdi: simdi) },
+                v?.konumDogrulanmadi == true ? Vardiya.konumEtiketi.lowercased(with: Locale(identifier: "tr_TR")) : nil, u.aktif ? nil : "hesap pasif"]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }

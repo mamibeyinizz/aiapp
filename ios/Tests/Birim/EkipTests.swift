@@ -35,6 +35,26 @@ final class EkipTests: XCTestCase {
         XCTAssertEqual(EkipUyesi(id: "u", kullaniciAdi: "mehmet", isletmeKodu: "kafe-a").hesapEtiketi, "mehmet @kafe-a")
     }
 
+    /// Etiket yalnız alan tam olarak false ise çıkar.
+    func testKonumDogrulanmadiYalnizFalse() {
+        func v(_ d: Any?) -> Vardiya {
+            var veri: [String: Any] = ["durum": "acik", "baslangic": t0, "garsonUid": "u", "garsonAd": "Ali"]
+            if let d { veri["konumDogrulandi"] = d }
+            return Vardiya(id: "v", veri: veri)
+        }
+        XCTAssertTrue(v(false).konumDogrulanmadi)
+        for d in [nil, true, NSNull(), "false", 0] as [Any?] { XCTAssertFalse(v(d).konumDogrulanmadi, "\(String(describing: d))") }
+
+        let bir = t0.addingTimeInterval(sa)
+        XCTAssertEqual(Ekip.erisimEtiketi(uye("u", "Ali"), v(false), simdi: bir), "Ali, Garson, vardiyada, 1 sa, konum doğrulanmadı")
+        XCTAssertEqual(Ekip.erisimEtiketi(uye("u", "Ali"), v(nil), simdi: bir), "Ali, Garson, vardiyada, 1 sa")
+        func raporda(_ d: [Any?]) -> Bool? {
+            GunRaporu(cagrilar: [], vardiyalar: d.map { KisiKaydi(vardiya: v($0)) }, bas: t0, son: t0.addingTimeInterval(24 * sa), simdi: bir).personel.first?.konumDogrulanmadi
+        }
+        XCTAssertEqual(raporda([true, false]), true, "günün vardiyalarından biri yeter")
+        XCTAssertEqual(raporda([true, nil]), false)
+    }
+
     func testBelgedenUye() {
         XCTAssertNil(EkipUyesi(id: "m", veri: ["rol": "mudur"]))
         XCTAssertEqual(EkipUyesi(id: "k", veri: ["rol": "komi", "ad": "Ece", "aktif": false])?.aktif, false)

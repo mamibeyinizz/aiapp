@@ -75,6 +75,7 @@ private struct EkipKarti: View {
                             Text(uye.gorunenAd).yazi(.titleMedium)
                             Text("\(uye.rol.etiket) · \(uye.hesapEtiketi)").yazi(.bodySmall, Renk.metinIkincil)
                             Cip(metin: Ekip.rozet(vardiya, simdi: simdi), renk: renk)
+                            if vardiya?.konumDogrulanmadi == true { Cip(metin: Vardiya.konumEtiketi, renk: Renk.kehribar) }
                             if !uye.aktif { Cip(metin: "Hesap pasif", renk: Renk.kirmiziMetin) }
                         }
                         .multilineTextAlignment(.leading)
@@ -266,6 +267,7 @@ private struct KisiKaydiKarti: View {
         VStack(alignment: .leading, spacing: 6) {
             Text((v.baslangic ?? v.bitis).map { TrTarih.metin($0, "d MMMM yyyy, EEEE") } ?? "Tarih yok").yazi(.labelLarge, Renk.altinAcik)
             if v.duzeltildi { Cip(metin: "düzeltildi", renk: Renk.kehribar) }
+            if v.konumDogrulanmadi { Cip(metin: Vardiya.konumEtiketi, renk: Renk.kehribar) }
             BilgiSatiri(ad: "Giriş:", deger: v.baslangic.map { TrTarih.metin($0, "d MMMM yyyy · HH:mm") } ?? "Kayıt yok")
             BilgiSatiri(ad: "Çıkış:", deger: kayit.cikisMetni)
             BilgiSatiri(ad: "Toplam:", deger: kayit.toplamMetni, vurgu: true)

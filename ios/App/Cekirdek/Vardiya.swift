@@ -15,6 +15,12 @@ struct Vardiya: Identifiable, Equatable {
     var garsonAd = ""
     /// Müdür sonradan kapattı.
     var duzeltildi = false
+    /// Yalnız iOS yazar; alan yoksa nil (Android'den açılan vardiya ya da konum kontrolü kapalı şube).
+    var konumDogrulandi: Bool?
+
+    static let konumEtiketi = "Konum doğrulanmadı"
+    /// Etiket yalnız alan tam olarak false ise; nil ve true için hiçbir şey yazılmaz.
+    var konumDogrulanmadi: Bool { konumDogrulandi == false }
 }
 
 extension Vardiya {
@@ -28,7 +34,8 @@ extension Vardiya {
             acik: BelgeOku.metin(veri["durum"]) == "acik",
             garsonUid: BelgeOku.metin(veri["garsonUid"]),
             garsonAd: BelgeOku.metin(veri["garsonAd"]),
-            duzeltildi: BelgeOku.mantiksal(veri["duzeltildi"]) ?? false
+            duzeltildi: BelgeOku.mantiksal(veri["duzeltildi"]) ?? false,
+            konumDogrulandi: BelgeOku.mantiksal(veri["konumDogrulandi"])
         )
     }
 }

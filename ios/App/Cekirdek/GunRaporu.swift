@@ -30,6 +30,8 @@ struct GunRaporu: Equatable {
         var molaMs: Int64
         var duzeltildi: Bool
         var acik: Bool
+        /// Günün vardiyalarından en az biri konum doğrulanmadan başladı.
+        var konumDogrulanmadi = false
         var id: String { uid }
     }
 
@@ -91,7 +93,8 @@ struct GunRaporu: Equatable {
             guard !gunundekiler.isEmpty || !onay.isEmpty else { return nil }
             let ad = gunundekiler.map(\.vardiya.garsonAd).first { !$0.isEmpty } ?? onay.map(\.onaylayanAd).first { !$0.isEmpty } ?? uid
             return Personel(uid: uid, ad: ad, onay: onay.count, ortalamaMs: Self.ortalama(onay.compactMap(Self.yanitMs)), vardiyaMs: vardiya, molaMs: mola,
-                            duzeltildi: gunundekiler.contains { $0.vardiya.duzeltildi }, acik: gunundekiler.contains { $0.vardiya.bitis == nil })
+                            duzeltildi: gunundekiler.contains { $0.vardiya.duzeltildi }, acik: gunundekiler.contains { $0.vardiya.bitis == nil },
+                            konumDogrulanmadi: gunundekiler.contains { $0.vardiya.konumDogrulanmadi })
         }.sorted { Ekip.adSirasi($0.ad, $0.uid, $1.ad, $1.uid) }
         eksik = cagrilar.count >= Self.cagriSiniri
     }

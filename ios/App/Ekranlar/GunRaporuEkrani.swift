@@ -72,6 +72,7 @@ struct GunRaporuEkrani: View {
                         Text(p.ad).yazi(.titleMedium)
                         if p.duzeltildi { Cip(metin: "düzeltildi", renk: Renk.kehribar) }
                         if p.acik { Cip(metin: "açık") }
+                        if p.konumDogrulanmadi { Cip(metin: Vardiya.konumEtiketi, renk: Renk.kehribar) }
                         Text("Onay \(p.onay) · Ort. yanıt \(GunRaporu.yanitMetni(p.ortalamaMs))").yazi(.bodyMedium, Renk.metinIkincil)
                         Text("Vardiya \(GunRaporu.sureMetni(p.vardiyaMs)) · Mola \(GunRaporu.sureMetni(p.molaMs))").yazi(.bodyMedium, Renk.metinIkincil)
                     }
