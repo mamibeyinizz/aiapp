@@ -120,14 +120,15 @@ struct YuklenemediDurumu: View {
 
 /// Dar ekranda tek, iPad'de 2–3 sütunlu kart ızgarası.
 struct KartIzgarasi<Icerik: View>: View {
+    /// Tek kart yarım genişlikte kalmasın, satırın iki kenarına da yaslansın.
+    var tekSutun = false
     @ViewBuilder var icerik: Icerik
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12, alignment: .top)], spacing: 10) { icerik }
+        LazyVGrid(columns: [GridItem(tekSutun ? .flexible() : .adaptive(minimum: 280), spacing: 12, alignment: .top)], spacing: 10) { icerik }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
-            .frame(maxWidth: 1080)
-            .frame(maxWidth: .infinity)
+            .izgaraGenisligi()
     }
 }
 
@@ -239,6 +240,41 @@ struct FormAlani: View {
     }
 }
 
+/// Form pencerelerinin ortak iskeleti: başlık + içerik, yükseklik içerik kadar. Sığmazsa (klavye, büyük yazı) kaydırılır.
+struct Pencere<Icerik: View>: View {
+    var baslik: String
+    @ViewBuilder var icerik: Icerik
+    @State private var yukseklik: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(baslik).yazi(.titleMedium).accessibilityAddTraits(.isHeader)
+                icerik
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+            .okunurGenislik()
+            .background(GeometryReader { g in
+                Color.clear.onAppear { yukseklik = g.size.height }.onChange(of: g.size.height) { yukseklik = $0 }
+            })
+        }
+        .frame(idealHeight: yukseklik > 0 ? yukseklik : nil)
+        .background(Renk.yuzey.ignoresSafeArea())
+        .presentationDetents([yukseklik > 0 ? .height(yukseklik.rounded(.up)) : .medium])
+        .modifier(IcerigeGoreYukseklik())
+        .preferredColorScheme(.dark)
+        .environment(\.locale, Locale(identifier: "tr_TR"))
+    }
+}
+
+/// iPad'in ortadaki penceresi `presentationDetents`e uymaz; yüksekliği iOS 18'den beri buradan ayarlanır.
+private struct IcerigeGoreYukseklik: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) { content.presentationSizing(.form.fitted(horizontal: false, vertical: true)) } else { content }
+    }
+}
+
 /// Alttan açılan form: başlık, içerik, hata, Vazgeç + onay düğmesi. Onay işi nil dönerse (oldu) sayfa kapanır.
 struct FormSayfasi<Icerik: View>: View {
     var baslik: String
@@ -259,33 +295,33 @@ struct FormSayfasi<Icerik: View>: View {
     @Environment(\.dismiss) private var kapat
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(baslik).yazi(.titleMedium).accessibilityAddTraits(.isHeader)
-                icerik.disabled(suruyor)
-                if let hata { Text(hata).yazi(.bodyMedium, Renk.kirmiziMetin).accessibilityIdentifier("form_hatasi") }
-                HStack(spacing: 8) {
-                    Button("Vazgeç") { kapat() }
-                        .buttonStyle(CerceveDugme(renk: Renk.metinIkincil, kenar: .clear))
-                        .disabled(suruyor)
-                    Button(suruyor ? surerken : onay, action: dokunuldu)
-                        .buttonStyle(DolguDugme(zemin: yikici ? Renk.kirmizi : Renk.altin, metin: yikici ? Renk.metin : Renk.zemin))
-                        .disabled(suruyor)
-                        .accessibilityIdentifier(kimlik)
-                }
+        Pencere(baslik: baslik) {
+            icerik.disabled(suruyor)
+            if let hata { Text(hata).yazi(.bodyMedium, Renk.kirmiziMetin).accessibilityIdentifier("form_hatasi") }
+            // Büyük yazıda yan yana sığmayan düğmeler alt alta iner.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { vazgecDugmesi; onayDugmesi }
+                VStack(spacing: 8) { onayDugmesi; vazgecDugmesi }
             }
-            .padding(20)
-            .okunurGenislik()
         }
-        .background(Renk.yuzey.ignoresSafeArea())
-        .presentationDetents([.large])
         .interactiveDismissDisabled(suruyor)
-        .preferredColorScheme(.dark)
-        .environment(\.locale, Locale(identifier: "tr_TR"))
         .alert(soru?.baslik ?? "", isPresented: $soruluyor) {
             Button("Geri", role: .cancel) {}
             Button(soru?.evet ?? "") { Task { await gonder() } }
         } message: { Text(soru?.metin ?? "") }
+    }
+
+    private var vazgecDugmesi: some View {
+        Button("Vazgeç") { kapat() }
+            .buttonStyle(CerceveDugme(renk: Renk.metinIkincil, kenar: .clear))
+            .disabled(suruyor)
+    }
+
+    private var onayDugmesi: some View {
+        Button(suruyor ? surerken : onay, action: dokunuldu)
+            .buttonStyle(DolguDugme(zemin: yikici ? Renk.kirmizi : Renk.altin, metin: yikici ? Renk.metin : Renk.zemin))
+            .disabled(suruyor)
+            .accessibilityIdentifier(kimlik)
     }
 
     private func dokunuldu() {
@@ -382,12 +418,13 @@ struct Cip: View {
 
 /// Yuvarlak zeminde satır simgesi.
 struct SatirIkonu: View {
+    static let boyut: CGFloat = 40
     var ad: String
     var renk = Renk.metin
 
     var body: some View {
         Image(systemName: ad).font(.system(size: 17)).foregroundColor(renk)
-            .frame(width: 40, height: 40)
+            .frame(width: Self.boyut, height: Self.boyut)
             .background(Renk.yuzeyIkincil)
             .clipShape(Circle())
             .accessibilityHidden(true)
@@ -406,5 +443,10 @@ extension View {
     /// Geniş ekranda (iPad) içerik ortada ve okunur genişlikte.
     func okunurGenislik() -> some View {
         frame(maxWidth: 720).frame(maxWidth: .infinity)
+    }
+
+    /// Kart ızgarası ve onunla hizalı satırlar.
+    func izgaraGenisligi() -> some View {
+        frame(maxWidth: 1080).frame(maxWidth: .infinity)
     }
 }

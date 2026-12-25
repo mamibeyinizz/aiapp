@@ -62,14 +62,16 @@ private struct EkipKarti: View {
     var ac: () -> Void
     var kapat: (Vardiya) -> Void
     var sil: () -> Void
+    private static let ikonAraligi: CGFloat = 12
 
     var body: some View {
         let durum = Ekip.durum(vardiya)
-        let renk = durum == .vardiyada ? Renk.yesilMetin : (durum == .molada ? Renk.kehribar : Renk.metinIkincil)
-        VStack(alignment: .leading, spacing: 4) {
+        let unutuldu = UnutulmusVardiya.kapatilabilir(vardiya, simdi: simdi)
+        let renk = durum == .molada || unutuldu ? Renk.kehribar : (durum == .vardiyada ? Renk.yesilMetin : Renk.metinIkincil)
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 4) {
                 Button(action: ac) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: Self.ikonAraligi) {
                         SatirIkonu(ad: "person.fill", renk: renk)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(uye.gorunenAd).yazi(.titleMedium)
@@ -98,9 +100,10 @@ private struct EkipKarti: View {
                 .accessibilityLabel("\(uye.gorunenAd), sil")
                 .accessibilityIdentifier("delete_member_\(uye.id)")
             }
-            if let v = vardiya, UnutulmusVardiya.kapatilabilir(v, simdi: simdi) {
+            if unutuldu, let v = vardiya {
                 Button("Vardiyayı kapat") { kapat(v) }
                     .buttonStyle(CerceveDugme(renk: Renk.kehribar, kenar: Renk.kehribar.opacity(0.5)))
+                    .padding(.leading, SatirIkonu.boyut + Self.ikonAraligi)  // isim sütunuyla hizalı
                     .accessibilityLabel("\(uye.gorunenAd), vardiyayı kapat")
                     .accessibilityIdentifier("close_shift_\(uye.id)")
             }
@@ -223,7 +226,7 @@ struct KisiDetayiEkrani: View {
 
     private var ozetKarti: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Aralık Özet Bilgisi (\(model.donem.etiketler()[model.donem.sira]))").yazi(.labelLarge, Renk.altinAcik).accessibilityAddTraits(.isHeader)
+            Text("Özet · \(model.donem.etiketler()[model.donem.sira])").yazi(.labelLarge, Renk.altinAcik).accessibilityAddTraits(.isHeader)
             if model.ozet.haric > 0 {
                 Text("\(model.ozet.haric) kayıt (devam eden veya süresi hatalı) toplama dahil edilmedi.").yazi(.bodySmall, Renk.metinIkincil)
             }

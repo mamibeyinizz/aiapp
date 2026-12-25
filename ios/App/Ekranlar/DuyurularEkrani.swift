@@ -21,6 +21,7 @@ struct DuyuruListesi: View {
         VStack(spacing: 0) {
             if let h = model.serit { HataSeridi(hata: h, tekrarDene: model.tekrarDene) }
             SuzgecSatiri(secenekler: ["Tümü (\(duyurular.count))", "Okunmamış (\(okunmamis.count))"], secili: $suzgec, kimlik: "duyuru_suzgec")
+                .okunurGenislik()
             if !liste.isEmpty {
                 ScrollView {
                     LazyVStack(spacing: 10) {

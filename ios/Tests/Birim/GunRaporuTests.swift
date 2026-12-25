@@ -69,6 +69,7 @@ final class GunRaporuTests: XCTestCase {
         ])
         XCTAssertEqual(r.tipler.map { GunRaporu.yanitMetni($0.ortalamaMs) }, ["—", "30 sn", "4 dk"])
         XCTAssertEqual(r.personel.map(\.onay), [2])
+        XCTAssertEqual(r.personel.map(\.vardiyaMetni), ["Vardiya yok"], "onayı var, o gün vardiya kaydı yok")
     }
 
     func testDuzeltilmisVeAcikVardiya() {
@@ -83,6 +84,7 @@ final class GunRaporuTests: XCTestCase {
             .init(uid: "g1", ad: "Ali", onay: 0, ortalamaMs: nil, vardiyaMs: 28_800_000, molaMs: 5_400_000, duzeltildi: true, acik: false),
             .init(uid: "g2", ad: "Can", onay: 0, ortalamaMs: nil, vardiyaMs: 36_000_000, molaMs: 0, duzeltildi: false, acik: true),
         ])
+        XCTAssertEqual(r.personel.map(\.vardiyaMetni), ["Vardiya 8 sa · Mola 1 sa 30 dk", "Vardiya 10 sa · Mola 0 dk"])
         XCTAssertEqual(GunRaporu.sureMetni(90 * 60_000), "1 sa 30 dk")
     }
 
@@ -96,6 +98,12 @@ final class GunRaporuTests: XCTestCase {
         ], vardiyalar: [], bas: bas, son: son, simdi: son)
         XCTAssertEqual(r.tipler.first?.ortalamaMs, (1001 + 2) / 2)
         XCTAssertEqual(r.tipler.map(\.etiket), ["Garson çağrısı", "Diğer", "yeni"])
+    }
+
+    func testGunAdi() {
+        let simdi = gun.bas.addingTimeInterval(60)
+        func ad(_ gunOnce: Int) -> String { GunRaporu.gunAdi(takvim.date(byAdding: .day, value: -gunOnce, to: gun.bas)!, simdi: simdi, takvim: takvim) }
+        XCTAssertEqual([0, 1, 2, 7].map(ad), ["Bugün", "Dün", "Pazar", "Salı"])
     }
 
     func testUstSinirdaUyari() {

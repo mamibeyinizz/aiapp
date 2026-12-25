@@ -20,6 +20,7 @@ final class GunRaporuModel: ObservableObject {
     }
 
     var bugunMu: Bool { gun == GunRaporu.gun(saat()).bas }
+    var gunAdi: String { GunRaporu.gunAdi(gun, simdi: saat()) }
 
     func sec(_ an: Date) async {
         let yeni = min(GunRaporu.gun(an).bas, GunRaporu.gun(saat()).bas)

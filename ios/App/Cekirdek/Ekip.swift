@@ -69,10 +69,11 @@ enum Ekip {
         return (v.molada ? "Molada" : "Vardiyada") + sure
     }
 
-    /// "Mehmet, Garson, vardiyada, 3 sa 12 dk"
+    /// "Mehmet, Garson, vardiyada, 3 sa 12 dk"; unutulan vardiyada kehribar rengin karşılığı sözle de söylenir.
     static func erisimEtiketi(_ u: EkipUyesi, _ v: Vardiya?, simdi: Date) -> String {
         let durumu = v.map { $0.molada ? "molada" : "vardiyada" } ?? "vardiyada değil"
         return [u.gorunenAd, u.rol.etiket, durumu, v.flatMap { gecenSure($0, simdi: simdi) },
+                UnutulmusVardiya.kapatilabilir(v, simdi: simdi) ? "vardiya 12 saati geçti" : nil,
                 v?.konumDogrulanmadi == true ? Vardiya.konumEtiketi.lowercased(with: Locale(identifier: "tr_TR")) : nil, u.aktif ? nil : "hesap pasif"]
             .compactMap { $0 }.joined(separator: ", ")
     }

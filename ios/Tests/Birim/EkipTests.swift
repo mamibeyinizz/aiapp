@@ -29,6 +29,10 @@ final class EkipTests: XCTestCase {
         XCTAssertEqual(Ekip.rozet(acik("u", mola: t0), simdi: t0.addingTimeInterval(25 * sa)), "Molada")
         var m = uye("u", "Mehmet")
         XCTAssertEqual(Ekip.erisimEtiketi(m, acik("u"), simdi: simdi), "Mehmet, Garson, vardiyada, 3 sa 12 dk")
+        let onIki = t0.addingTimeInterval(12 * sa)
+        XCTAssertEqual(Ekip.erisimEtiketi(m, acik("u"), simdi: onIki.addingTimeInterval(-60)), "Mehmet, Garson, vardiyada, 11 sa 59 dk")
+        XCTAssertEqual(Ekip.erisimEtiketi(m, acik("u"), simdi: onIki), "Mehmet, Garson, vardiyada, 12 sa, vardiya 12 saati geçti")
+        XCTAssertEqual(Ekip.erisimEtiketi(m, acik("u", mola: onIki.addingTimeInterval(-300)), simdi: onIki), "Mehmet, Garson, molada, 5 dk, vardiya 12 saati geçti")
         m.aktif = false
         XCTAssertEqual(Ekip.erisimEtiketi(m, nil, simdi: simdi), "Mehmet, Garson, vardiyada değil, hesap pasif")
         XCTAssertEqual(uye("u", "M", kullanici: "mehmet").hesapEtiketi, "@mehmet")

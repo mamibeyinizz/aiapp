@@ -33,6 +33,11 @@ struct GunRaporu: Equatable {
         /// Günün vardiyalarından en az biri konum doğrulanmadan başladı.
         var konumDogrulanmadi = false
         var id: String { uid }
+
+        /// Süreler o güne kırpıldığından kaydı olan herkesin süresi sıfırdan büyüktür; sıfır, "o gün kaydı yok" demektir.
+        var vardiyaMetni: String {
+            vardiyaMs > 0 ? "Vardiya \(GunRaporu.sureMetni(vardiyaMs)) · Mola \(GunRaporu.sureMetni(molaMs))" : "Vardiya yok"
+        }
     }
 
     /// Bir günün çağrı üst sınırı; ulaşılırsa sayılar eksik olabilir.
@@ -48,6 +53,16 @@ struct GunRaporu: Equatable {
     static func gun(_ an: Date, takvim: Calendar = .current) -> (bas: Date, son: Date) {
         let bas = takvim.startOfDay(for: an)
         return (bas, takvim.date(byAdding: .day, value: 1, to: bas)!)
+    }
+
+    /// "Bugün", "Dün", öncesinde günün adı. Tarih yanındaki seçicide yazar.
+    static func gunAdi(_ gun: Date, simdi: Date, takvim: Calendar = .current) -> String {
+        let bugun = takvim.startOfDay(for: simdi)
+        switch takvim.startOfDay(for: gun) {
+        case bugun: return "Bugün"
+        case takvim.date(byAdding: .day, value: -1, to: bugun): return "Dün"
+        default: return TrTarih.metin(gun, "EEEE", takvim)
+        }
     }
 
     /// Bir önceki gün başlayıp bu güne taşan vardiyalar da gelir.

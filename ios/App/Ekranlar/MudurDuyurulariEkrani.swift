@@ -58,13 +58,15 @@ struct MudurDuyurulariEkrani: View {
         if !giden.duyurular.isEmpty {
             TimelineView(.periodic(from: .now, by: 60)) { t in
                 ScrollView {
-                    KartIzgarasi {
+                    LazyVStack(spacing: 10) {
                         ForEach(giden.duyurular) { d in
                             GidenDuyuruKarti(duyuru: d, simdi: t.date, okunma: ekip.yuklendi ? DuyuruOkunma(d, ekip: ekip.uyeler) : nil,
                                              okuyanlar: { okunmasi = d }, duzenle: { duzenlenen = d }, pasiflestir: { pasiflesecek = d })
                         }
                     }
-                    .padding(.top, 12)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .okunurGenislik()
                 }
             }
         } else {
@@ -208,19 +210,11 @@ private struct OkunmaSayfasi: View {
     @Environment(\.dismiss) private var kapat
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(baslik).yazi(.titleMedium).accessibilityAddTraits(.isHeader)
-                bolum("Okudu (\(okunma.okudu.count))", okunma.okudu, bos: "Henüz kimse okumadı", Renk.yesilMetin)
-                bolum("Okumadı (\(okunma.okumadi.count))", okunma.okumadi, bos: "Herkes okudu", Renk.kehribar)
-                Button("Kapat") { kapat() }.buttonStyle(CerceveDugme(renk: Renk.altinAcik, kenar: Renk.altin.opacity(0.5))).accessibilityIdentifier("reads_close")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
+        Pencere(baslik: baslik) {
+            bolum("Okudu (\(okunma.okudu.count))", okunma.okudu, bos: "Henüz kimse okumadı", Renk.yesilMetin)
+            bolum("Okumadı (\(okunma.okumadi.count))", okunma.okumadi, bos: "Herkes okudu", Renk.kehribar)
+            Button("Kapat") { kapat() }.buttonStyle(DolguDugme()).accessibilityIdentifier("reads_close")
         }
-        .background(Renk.yuzey.ignoresSafeArea())
-        .presentationDetents([.medium, .large])
-        .preferredColorScheme(.dark)
     }
 
     @ViewBuilder private func bolum(_ ad: String, _ kisiler: [DuyuruOkunma.Kisi], bos: String, _ renk: Color) -> some View {
