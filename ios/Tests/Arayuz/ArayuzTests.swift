@@ -17,6 +17,9 @@ class EkranTesti: XCTestCase {
         app.launch()
     }
 
+    /// Demo sunucusunda oturumu açık başlar: konusu giriş olmayan testler formu doldurmaz.
+    func acikOturum(_ ad: String, _ ek: [String] = []) { ac(["-demoVeri", "-demoOturum", ad] + ek) }
+
     /// `durgun`: sekme geçişi ya da pencere boyu değişimi sürerken çekilmesin; art arda iki kare aynı olana kadar (en çok 3 sn) beklenir.
     func goruntu(_ ad: String, durgun: Bool = false) {
         var kare = XCUIScreen.main.screenshot()
@@ -139,6 +142,14 @@ class EkranTesti: XCTestCase {
         erisilir(app.navigationBars[ad].staticTexts[ad], file: file, line: line)
     }
 
+    /// Müdür ve admin köklerinde başlık solda durur; sistem sığan başlığı ortalardı.
+    func baslikSolda(_ ad: String, file: StaticString = #filePath, line: UInt = #line) {
+        baslikGorunur(ad, file: file, line: line)
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let x = app.navigationBars[ad].staticTexts[ad].frame.minX
+        XCTAssertLessThan(x, 60, "\(ad) başlığı solda değil", file: file, line: line)
+    }
+
     /// Alana odaklanıp yazar. Metnin sonundaki satır sonu tek satırlık alanda klavyeyi kapatır.
     func yaz(_ kimlik: String, _ metin: String) {
         let e = bekle(oge(kimlik))
@@ -223,8 +234,7 @@ final class DemoEkranTests: EkranTesti {
     }
 
     func test3_VardiyaKapaliykenCagrilarGizliSonraBaslar() {
-        ac(["-demoVeri"])
-        girisYap("garson.kapali", sifre)
+        acikOturum("garson.kapali")
         bekle(oge("shift_card_closed"))
         baslikGorunur("Çağrılar")
         XCTAssertFalse(app.buttons["approve_button_c1"].exists)
@@ -239,8 +249,7 @@ final class DemoEkranTests: EkranTesti {
     }
 
     func test6_VardiyaMolaBitir() {
-        ac(["-demoVeri"])
-        girisYap("garson.kapali", sifre)
+        acikOturum("garson.kapali")
         bekle(oge("shift_card_closed"))
         sekme("Vardiyam", oge("vardiya_kapali"))
         bekle(oge("vardiya_kapali"))
@@ -268,8 +277,7 @@ final class DemoEkranTests: EkranTesti {
     func test7_VardiyamUyarilari() {
         for (ad, metin, no) in [("garson", "Vardiya Açık — Çalışıyor", "19-vardiyam-acik"), ("garson.uzun", VardiyaMetni.uzun, "20-vardiyam-uzun"),
                                 ("garson.mola", "uzun mola", "21-vardiyam-uzun-mola")] {
-            ac(["-demoVeri"])
-            girisYap(ad, sifre)
+            acikOturum(ad)
             erisilir(oge("shift_card_open"))
             sekme("Vardiyam", oge("shift_hero_card"))
             etiketBekle("shift_hero_card", metin)
@@ -281,16 +289,14 @@ final class DemoEkranTests: EkranTesti {
     private enum VardiyaMetni { static let uzun = "Vardiya 12 saatten uzun süredir açık" }
 
     func test8_KonumReddiVeSubeDisi() {
-        ac(["-demoVeri", "-demoKonum", "kapali"])
-        girisYap("garson.kapali", sifre)
+        acikOturum("garson.kapali", ["-demoKonum", "kapali"])
         dokun(app.buttons["start_shift_button"]) { self.app.alerts["Konum izni"].exists }
         bekle(app.alerts["Konum izni"])
         goruntu("22-konum-izni-kapali")
         dokun(app.alerts.buttons["Konumsuz Başlat"]) { !self.app.alerts["Konum izni"].exists }
         bekle(oge("shift_card_open"))
 
-        ac(["-demoVeri", "-demoKonum", "uzak"])
-        girisYap("garson.kapali", sifre)
+        acikOturum("garson.kapali", ["-demoKonum", "uzak"])
         dokun(app.buttons["start_shift_button"]) { self.app.alerts["Konum izni"].exists }
         dokun(app.alerts.buttons["Devam"]) { !self.app.alerts["Konum izni"].exists }
         etiketBekle("bildirim", "İşyerinde olmadığınız için")
@@ -300,8 +306,7 @@ final class DemoEkranTests: EkranTesti {
     }
 
     func test9_GecmisDuyuruAyarHakkinda() {
-        ac(["-demoVeri"])
-        girisYap("garson", sifre)
+        acikOturum("garson")
         erisilir(oge("announcements_button"))
         XCTAssertEqual(oge("announcements_button").label, "Duyurular, 2 okunmamış")
 
@@ -361,7 +366,7 @@ final class DemoEkranTests: EkranTesti {
             ac(["-demoVeri"])
             girisYap(ad, sifre)
             baslikGorunur(baslik)
-            bekle(ad == "mudur" ? oge("clear_approved_button") : app.staticTexts["Yakında"])
+            bekle(["mudur": oge("clear_approved_button"), "admin": oge("branch_card_demo-sube")][ad] ?? app.staticTexts["Yakında"])
             goruntu("\(no)-\(ad)")
             if ad == "mutfak" {
                 sekme("Vardiyam", oge("shift_hero_card"))
@@ -383,11 +388,11 @@ final class DemoEkranTests: EkranTesti {
 
     /// Müdürün bütün ekranları tek akışta; iPad'de de koşar. Harita görselinin yüklenmesine bakmaz.
     func test10_MudurAkisi() {
-        ac(["-demoVeri", "-demoKonum", "red"])
-        girisYap("mudur", sifre)
+        acikOturum("mudur", ["-demoKonum", "red"])
         erisilir(oge("clear_approved_button"))
         bekle(app.buttons["approve_button_c1"])
         bekle(oge("management_announcement_banner"))
+        baslikSolda("Çağrılar")
         XCTAssertFalse(app.buttons["start_shift_button"].exists, "müdürde vardiya şartı yok")
         goruntu("35-mudur-cagrilar")
 
@@ -395,11 +400,13 @@ final class DemoEkranTests: EkranTesti {
         sekme("Geçmiş", app.buttons["gecmis_donem_2"])
         dokun(app.buttons["gecmis_donem_2"]) { self.oge("history_call_card_g1").exists }
         bekle(oge("history_call_card_g1"))
+        baslikSolda("Çağrı Geçmişi")
         XCTAssertFalse(oge("history_call_card_c1").exists, "bekleyen çağrı geçmişte olmaz")
         goruntu("36-mudur-gecmis")
 
         sekme("Ekip", oge("team_member_burak"))
         etiketBekle("team_member_burak", "konum doğrulanmadı")
+        baslikSolda("Ekip")
         XCTAssertFalse(oge("team_member_garson").label.contains("konum"))
         goruntu("37-mudur-ekip", durgun: true)
         dokun(app.buttons["add_waiter_fab"]) { self.oge("waiter_name_input").exists }
@@ -489,19 +496,132 @@ final class DemoEkranTests: EkranTesti {
     }
 
     func test5_BuyukYazi() {
-        ac(["-demoVeri", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
-        girisYap("garson", sifre)
+        let buyuk = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        acikOturum("garson", buyuk)
         erisilir(app.buttons["approve_button_c1"])
         goruntu("12-garson-buyuk-yazi")
         sekme("Vardiyam", oge("shift_hero_card"))
         erisilir(oge("shift_hero_card"))
         goruntu("33-vardiyam-buyuk-yazi")
 
-        ac(["-demoVeri", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
-        girisYap("mudur", sifre)
+        acikOturum("mudur", buyuk)
         sekme("Ekip", app.buttons["add_waiter_fab"])
         erisilir(app.buttons["add_waiter_fab"])
         goruntu("48-mudur-ekip-buyuk-yazi", durgun: true)
+
+        acikOturum("admin", buyuk)
+        erisilir(oge("branch_card_moda"))
+        baslikSolda("Şubeler")
+        dokun(oge("branch_card_demo-sube")) { self.oge("user_mudur").exists }
+        erisilir(app.buttons["user_menu_mudur"])
+        goruntu("62-admin-kullanicilar-buyuk-yazi", durgun: true)
+    }
+
+    /// Admin'in bütün ekranları tek akışta. iPad'de yalnız ana ekran görüntülenir (ci/test.sh).
+    func test11_AdminAkisi() {
+        acikOturum("admin")
+        etiketBekle("branch_card_demo-sube", "@kadikoy · 6 kullanıcı")
+        etiketBekle("branch_card_moda", "Konum girilmemiş")
+        etiketBekle("branch_card_pendik", "Pasif")
+        baslikSolda("Şubeler")
+        goruntu("49-admin-subeler", durgun: true)
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+
+        dokun(app.buttons["add_branch_fab"]) { self.oge("branch_name_input").exists }
+        yaz("branch_name_input", "Levent\n")
+        yaz("branch_slug_input", "kadikoy\n")
+        dokun(app.buttons["branch_submit"]) { self.oge("form_hatasi").exists }
+        etiketBekle("form_hatasi", "Bu slug (kadikoy)")
+        goruntu("50-admin-sube-cakisma", durgun: true)
+        yaz("branch_slug_input", "2\n")
+        dokun(app.buttons["branch_submit"]) { !self.oge("branch_name_input").exists }
+        let levent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'branch_card_' AND label CONTAINS 'Levent' AND label CONTAINS 'Konum girilmemiş'")).firstMatch
+        bekle(levent)
+
+        // Kullanıcılar: arama, toplu pasif, süzgeç, tek tek aktif, düzenleme ve ekleme pencereleri.
+        dokun(oge("branch_card_demo-sube")) { self.oge("user_garson").exists }
+        goruntu("51-admin-kullanicilar", durgun: true)
+        yaz("user_search", "ayse\n")
+        XCTAssertTrue(oge("user_can").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(oge("user_garson").exists)
+        dokun(app.buttons["Aramayı temizle"]) { self.oge("user_can").exists }
+        dokun(app.buttons["select_users"]) { self.app.buttons["bulk_deactivate"].exists }
+        dokun(app.buttons["select_visible"]) { self.etiketli("bulk_deactivate", "(5)").exists }
+        etiketBekle("bulk_deactivate", "(5)")
+        goruntu("52-admin-toplu-secim", durgun: true)
+        dokun(app.buttons["bulk_deactivate"]) { self.app.alerts.firstMatch.exists }
+        bekle(app.alerts.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '5 kullanıcı pasife alınacak'")).firstMatch)
+        dokun(app.alerts.buttons["Pasife Al"]) { !self.app.alerts.firstMatch.exists }
+        bekle(app.buttons["Pasif (6)"])
+        dokun(app.buttons["user_menu_garson"]) { self.app.buttons["Aktif Yap"].firstMatch.exists }
+        dokun(app.buttons["Aktif Yap"].firstMatch) { self.app.buttons["Pasif (5)"].exists }
+        bekle(app.buttons["Pasif (5)"])
+        dokun(app.buttons["user_menu_mudur"]) { self.app.buttons["Düzenle"].firstMatch.exists }
+        dokun(app.buttons["Düzenle"].firstMatch) { self.oge("edit_name_input").exists }
+        bekle(oge("edit_name_input"))
+        goruntu("53-admin-kullanici-duzenle", durgun: true)
+        dokun(app.buttons["Vazgeç"]) { !self.oge("edit_name_input").exists }
+        dokun(app.buttons["add_user_fab"]) { self.oge("user_name_input").exists }
+        dokun(app.buttons["create_user_button"]) { self.oge("form_hatasi").exists }
+        bekle(oge("form_hatasi"))
+        goruntu("54-admin-kullanici-ekle", durgun: true)
+        dokun(app.buttons["Vazgeç"]) { !self.oge("user_name_input").exists }
+
+        // Personel: müdürün bileşenleri, salt okunur.
+        dokun(app.buttons["Personel"]) { self.oge("team_member_can").exists }
+        XCTAssertFalse(app.buttons["close_shift_can"].exists)
+        XCTAssertFalse(app.buttons["delete_member_can"].exists)
+        goruntu("55-admin-personel", durgun: true)
+        dokun(oge("team_member_garson")) { self.app.buttons["kisi_donem_2"].exists }
+        dokun(app.buttons["kisi_donem_2"]) { self.oge("ozet_net").exists }
+        bekle(oge("ozet_net"))
+        geri(oge("team_member_garson"))
+
+        dokun(app.buttons["Duyurular"]) { self.oge("announcement_reads_d1").exists }
+        etiketBekle("announcement_reads_d1", "okudu")
+        goruntu("56-admin-duyurular", durgun: true)
+        dokun(app.buttons["new_announcement_button"]) { self.oge("announcement_title_input").exists }
+        dokun(app.buttons["Kişi"]) { self.oge("target_garson").exists }
+        dokun(oge("target_garson")) { self.oge("target_garson").isSelected }
+        goruntu("57-admin-yeni-duyuru", durgun: true)
+        dokun(app.buttons["Vazgeç"]) { !self.oge("announcement_title_input").exists }
+
+        // Şube ayarları. Görüntü anahtar gizliyken çekilir; gösterilse bile etikete girmez.
+        dokun(app.buttons["Şube"]) { self.oge("branch_slug").exists }
+        gorunene(app.buttons["toggle_api_key"])
+        etiketBekle("api_key", "API anahtarı gizli")
+        goruntu("58-admin-sube-ayarlari", durgun: true)
+        dokun(app.buttons["toggle_api_key"]) { self.etiketli("api_key", "ekranda").exists }
+        etiketBekle("api_key", "ekranda")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'SAHTE'")).firstMatch.exists, "anahtar erişilebilirlik ağacında")
+        XCTAssertFalse((oge("api_key").value as? String ?? "").contains("SAHTE"))
+        dokun(app.buttons["toggle_api_key"]) { self.etiketli("api_key", "gizli").exists }
+        gorunene(app.buttons["delete_branch"])
+        dokun(app.buttons["delete_branch"]) { self.app.buttons["delete_branch_continue"].exists }
+        bekle(app.staticTexts["Şubede 6 kullanıcı var"])
+        goruntu("59-admin-sube-sil-uyari", durgun: true)
+        dokun(app.buttons["delete_branch_continue"]) { self.oge("delete_branch_name").exists }
+        yaz("delete_branch_name", "Kad\n")
+        dokun(app.buttons["delete_branch_confirm"]) { self.oge("form_hatasi").exists }
+        bekle(oge("form_hatasi"))
+        goruntu("60-admin-sube-sil-onay", durgun: true)
+        yaz("delete_branch_name", "ıköy\n")
+        dokun(app.buttons["delete_branch_confirm"]) { !self.oge("delete_branch_name").exists }
+        bekle(oge("branch_card_moda"))
+        XCTAssertTrue(oge("branch_card_demo-sube").waitForNonExistence(timeout: 10))
+
+        // Konumsuz şube ayarda da uyarır; konum ekranı müdürünküdür.
+        dokun(oge("branch_card_moda")) { self.oge("user_elif").exists }
+        dokun(app.buttons["Şube"]) { self.oge("branch_slug").exists }
+        bekle(oge("location_missing"))
+        goruntu("61-admin-konum-eksik", durgun: true)
+        gorunene(app.buttons["open_location"])
+        dokun(app.buttons["open_location"]) { self.oge("location_status").exists }
+        bekle(oge("location_status"))
+        geri(oge("branch_slug"))
+        geri(oge("branch_card_moda"))
+        menu("Duyurular", oge("announcement_reads_d1"))
+        bekle(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Silinmiş şube'")).firstMatch)
     }
 }
 

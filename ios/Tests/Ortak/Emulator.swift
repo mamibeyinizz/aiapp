@@ -47,11 +47,15 @@ enum Emulator {
         try await istek("GET", "\(belgeler)/\(yol)")["fields"] as? [String: [String: Any]] ?? [:]
     }
 
+    /// Koleksiyonun ilk 100 belgesinin ham alanları.
+    static func liste(_ koleksiyon: String) async throws -> [[String: [String: Any]]] {
+        let b = try await istek("GET", "\(belgeler)/\(koleksiyon)?pageSize=100")["documents"] as? [[String: Any]] ?? []
+        return b.compactMap { $0["fields"] as? [String: [String: Any]] }
+    }
+
     /// Kişinin açık vardiyasının ham alanları; yoksa nil.
     static func acikVardiya(_ uid: String) async throws -> [String: [String: Any]]? {
-        let belgeler = try await istek("GET", "\(belgeler)/shifts?pageSize=100")["documents"] as? [[String: Any]] ?? []
-        return belgeler.compactMap { $0["fields"] as? [String: [String: Any]] }
-            .first { $0["garsonUid"]?["stringValue"] as? String == uid && $0["durum"]?["stringValue"] as? String == "acik" }
+        try await liste("shifts").first { $0["garsonUid"]?["stringValue"] as? String == uid && $0["durum"]?["stringValue"] as? String == "acik" }
     }
 
     private static func deger(_ v: Any) -> [String: Any] {
