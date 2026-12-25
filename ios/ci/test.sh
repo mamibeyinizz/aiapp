@@ -54,16 +54,29 @@ simulator_hazir() { # udid
   yaz "simülatör hazır: $1"
 }
 
+# "Derle" adımının ürettiği hazır test tanımı: proje ve paketler yeniden çözülmez. Tek dosya olmalı; yoksa test koşmadan durulur.
+xctestrun_bul() {
+  local d
+  xctestrun=
+  for d in DerivedData/Build/Products/*.xctestrun; do
+    [ -f "$d" ] || continue
+    [ -z "$xctestrun" ] || { yaz "HATA: birden çok .xctestrun var: $xctestrun, $d"; return 1; }
+    xctestrun=$d
+  done
+  [ -n "$xctestrun" ] || { yaz "HATA: DerivedData/Build/Products içinde .xctestrun yok; önce build-for-testing çalışmalı"; return 1; }
+  yaz "test tanımı: $xctestrun"
+}
+
 kos() { # ad, udid, ek argümanlar
   local ad=$1 cihaz=$2; shift 2
   yaz "$ad testleri başlıyor"
-  xcodebuild test-without-building -project QRServis.xcodeproj -scheme QRServis \
-    -destination "platform=iOS Simulator,id=$cihaz" \
-    -derivedDataPath DerivedData -clonedSourcePackagesDirPath SourcePackages \
+  xcodebuild test-without-building -xctestrun "$xctestrun" \
+    -destination "platform=iOS Simulator,id=$cihaz" -derivedDataPath DerivedData \
     -resultBundlePath "sonuc/$ad.xcresult" "$@" 2>&1 | tee "sonuc/$ad.log" | xcbeautify
 }
 
 mkdir -p sonuc
+xctestrun_bul || exit 1
 iphone=$(cihaz_no "iPhone 17") && ipad=$(cihaz_no "iPad (A16)") || { yaz "HATA: simülatör bulunamadı"; exit 1; }
 simulator_hazir "$iphone" && emulator_hazir || exit 1
 kos iphone "$iphone"; a=$?
