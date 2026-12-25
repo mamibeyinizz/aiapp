@@ -43,16 +43,17 @@ extension DemoArkaUc {
         ]
     }
 
-    var demoAcikVardiyalar: [Vardiya] { ekipVardiyalari.map(\.vardiya).filter { $0.acik && $0.bitis == nil } }
+    /// Örnek vardiyalar yalnız "demo-sube"dedir.
+    var demoAcikVardiyalar: [Vardiya] { ekipSubesi == "demo-sube" ? ekipVardiyalari.map(\.vardiya).filter { $0.acik && $0.bitis == nil } : [] }
 
     func ekibiDinle(subeId: String, _ degisti: @escaping @MainActor (Result<Anlik<[EkipUyesi]>, VeriHatasi>) -> Void) -> DinlemeyiBitir {
-        ekipDinleyen = degisti
-        degisti(.success(Anlik(deger: ekip, onbellekten: demoOnbellekten)))
+        (ekipSubesi, ekipDinleyen) = (subeId, degisti)
+        ekipYayinla()
         return { [weak self] in self?.ekipDinleyen = nil }
     }
 
     func acikVardiyalariDinle(subeId: String, _ degisti: @escaping @MainActor (Result<Anlik<[Vardiya]>, VeriHatasi>) -> Void) -> DinlemeyiBitir {
-        vardiyalarDinleyen = degisti
+        (ekipSubesi, vardiyalarDinleyen) = (subeId, degisti)
         degisti(.success(Anlik(deger: demoAcikVardiyalar, onbellekten: demoOnbellekten)))
         return { [weak self] in self?.vardiyalarDinleyen = nil }
     }
@@ -128,15 +129,17 @@ extension DemoArkaUc {
 
     func subeKaydi(subeId: String) async throws -> Sube {
         try await okumaAdimi()
-        return sube
+        guard let s = subeKayitlari.first(where: { $0.id == subeId }) else { throw VeriHatasi.bulunamadi }
+        return s.bilgi
     }
 
     func subeKonumunuKaydet(_ k: Koordinat, yaricap: Int, adresiSil: Bool, kaydeden: Profil) async throws {
         try await yazmaAdimi()
-        sube.konum = k
-        sube.yaricap = Double(yaricap)
-        sube.konumKontrolu = true
-        if adresiSil { sube.adres = "" }
+        guard let i = subeKayitlari.firstIndex(where: { $0.id == kaydeden.subeId }) else { throw VeriHatasi.bulunamadi }
+        subeKayitlari[i].bilgi.konum = k
+        subeKayitlari[i].bilgi.yaricap = Double(yaricap)
+        subeKayitlari[i].bilgi.konumKontrolu = true
+        if adresiSil { subeKayitlari[i].bilgi.adres = "" }
     }
 
     func yonetimSitesi() async -> String? { demoYonetimSitesi }
@@ -146,10 +149,11 @@ extension DemoArkaUc {
         if let y = wpYaniti { return try await y(adres, istek) }
         await Task.yield()
         let ad = istek["kullaniciAdi"] ?? istek["kodluKullaniciAdi"] ?? ""
-        if ekip.contains(where: { $0.kullaniciAdi == ad }) {
+        if tumKullanicilar.contains(where: { $0.kullaniciAdi == ad }) {
             return .init(kod: 409, govde: Data(#"{"success":false,"msg":"Bu kullanıcı adı zaten kullanılıyor"}"#.utf8))
         }
-        ekip.append(EkipUyesi(id: "yeni-\(ad)", ad: istek["ad"] ?? "", kullaniciAdi: ad, olusturma: Date()))
+        kullaniciEkle(Kullanici(id: "yeni-\(ad)", ad: istek["ad"] ?? "", kullaniciAdi: ad, rol: Rol(rawValue: istek["rol"] ?? ""),
+                                subeId: istek["branchId"] ?? "demo-sube", olusturma: Date()))
         return .init(kod: 200, govde: Data(#"{"success":true}"#.utf8))
     }
 }

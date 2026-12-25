@@ -139,7 +139,7 @@ extension FirebaseArkaUc {
     }
 
     /// İşlemle aynı toplu yazmada: kayıtsız değişiklik olmaz.
-    private func denetimYaz(_ toplu: WriteBatch, _ p: Profil, _ islem: String, _ ayrinti: String) {
+    func denetimYaz(_ toplu: WriteBatch, _ p: Profil, _ islem: String, _ ayrinti: String) {
         toplu.setData([
             "branchId": p.subeId, "actorUid": p.uid, "actorName": p.ad.isEmpty ? (p.kullaniciAdi.isEmpty ? "Yönetici" : p.kullaniciAdi) : p.ad,
             "action": islem, "details": ayrinti, "createdAt": FieldValue.serverTimestamp(),

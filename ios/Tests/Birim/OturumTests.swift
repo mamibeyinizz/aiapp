@@ -62,6 +62,16 @@ final class OturumTests: XCTestCase {
         XCTAssertEqual(arka.cikisSayisi, 1)
     }
 
+    /// Arayüz testlerinin `-demoOturum` yolu: yalnız demo sunucusu verebilir; bilinmeyen ad oturum açmaz.
+    func testDemoOturumuAcikBaslar() {
+        let m = OturumModel(arkaUc: DemoArkaUc(hazirOturum: "garson.kapali"), depo: depo)
+        XCTAssertEqual(acikProfil(m)?.rol, .garson)
+        XCTAssertNil((m.arkaUc as? DemoArkaUc)?.vardiya, "kullanıcı adındaki durum girişteki gibi uygulanır")
+        let bos = UserDefaults(suiteName: "OturumTests-\(UUID().uuidString)")!
+        XCTAssertEqual(OturumModel(arkaUc: DemoArkaUc(hazirOturum: "patron"), depo: bos).durum, .cikis)
+        XCTAssertEqual(OturumModel(arkaUc: DemoArkaUc(hazirOturum: nil), depo: bos).durum, .cikis)
+    }
+
     func testCikisVeOturumDususu() async {
         let arka = DemoArkaUc()
         let m = OturumModel(arkaUc: arka, depo: depo)

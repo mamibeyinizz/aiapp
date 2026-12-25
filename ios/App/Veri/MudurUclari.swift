@@ -11,6 +11,8 @@ struct GecmisSayfasi {
 struct Anlik<T> {
     var deger: T
     var onbellekten = false
+    /// Kendi yazmamız sunucudan henüz dönmedi: değer reddedilip geri alınabilir.
+    var yazmaBekliyor = false
 }
 
 /// Müdür ekranlarının veri kaynağı. Tek seferlik okumalar sunucudan yapılır: çevrimdışıyken eksik önbellek yerine `.ag` hatası gelir.

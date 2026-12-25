@@ -13,6 +13,8 @@ final class EkipModel: ObservableObject {
 
     let arkaUc: MudurUclari
     let profil: Profil
+    /// Admin aynı ekranı yalnız okur: ekleme ve silme Kullanıcılar bölümünde, vardiya kapatma müdürdedir.
+    var saltOkunur: Bool { profil.rol == .admin }
     private let seritDurumu: SeritDurumu
     private let saat: () -> Date
     private let bekle: (Double) async -> Void
@@ -92,8 +94,9 @@ final class EkipModel: ObservableObject {
         } catch { bildirim = VeriHatasi.donustur(error).islemMesaji("Kullanıcı silinemedi.") }
     }
 
-    /// WordPress yoluyla garson hesabı açar; hata metni döner (nil: oldu).
-    func garsonEkle(ad: String, kullaniciAdi: String, sifre: String) async -> String? {
+    /// WordPress yoluyla hesap açar; hata metni döner (nil: oldu). Müdür yalnız garson, admin müdür de ekler; şube `profil.subeId`dir.
+    func garsonEkle(ad: String, kullaniciAdi: String, sifre: String, rol: Rol = .garson) async -> String? {
+        guard rol == .garson || (rol == .mudur && profil.rol == .admin) else { return "Bu rolde kullanıcı ekleyemezsiniz." }
         if let h = PersonelEkleme.formHatasi(ad: ad, kullaniciAdi: kullaniciAdi, sifre: sifre) { return h }
         guard !profil.subeId.isEmpty else { return "Şube bilgisi bulunamadı." }
         do {
@@ -102,15 +105,21 @@ final class EkipModel: ObservableObject {
             do { kod = try await arkaUc.subeKaydi(subeId: profil.subeId).isletmeKodu } catch {
                 throw PersonelEkleme.Hata(mesaj: VeriHatasi.donustur(error).islemMesaji("Şube bilgisi okunamadı, tekrar deneyin."))
             }
-            let istek = try PersonelEkleme.istek(ad: ad, kullaniciAdi: kullaniciAdi, sifre: sifre, subeId: profil.subeId, isletmeKodu: kod)
+            let istek = try PersonelEkleme.istek(ad: ad, kullaniciAdi: kullaniciAdi, sifre: sifre, subeId: profil.subeId, isletmeKodu: kod, rol: rol)
             let adres = YonetimSitesi.uc(await arkaUc.yonetimSitesi(), "create-user")
             let govde = try JSONSerialization.data(withJSONObject: istek.merging(["idToken": anahtar]) { a, _ in a })
             let yanit = try await PersonelEkleme.gonder({ try await self.arkaUc.wpGonder(adres, govde) }, bekle: bekle)
             try PersonelEkleme.degerlendir(istek: istek, yanit)
-            bildirim = "Garson başarıyla oluşturuldu."
+            bildirim = "\(profil.rol == .admin ? "Kullanıcı" : "Garson") başarıyla oluşturuldu."
             return nil
         } catch { return (error as? PersonelEkleme.Hata)?.mesaj ?? PersonelEkleme.genel }
     }
+}
+
+/// Gezinme yolunda taşınabilsin: kimliği nesnenin kendisidir.
+extension EkipModel: Hashable {
+    nonisolated static func == (a: EkipModel, b: EkipModel) -> Bool { a === b }
+    nonisolated func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(self)) }
 }
 
 /// Bir kişinin vardiya kayıtları ve brüt/mola/net toplamı.

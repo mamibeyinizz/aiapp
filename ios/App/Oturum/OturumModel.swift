@@ -22,6 +22,9 @@ final class OturumModel: ObservableObject {
     init(arkaUc: ArkaUc, depo: UserDefaults = .standard) {
         self.arkaUc = arkaUc
         self.depo = depo
+        #if DEBUG
+        if let p = (arkaUc as? DemoArkaUc)?.hazirProfil { ac(p) }
+        #endif
         if let uid = arkaUc.oturumUid {
             if let p = kayitliProfil(), p.uid == uid {
                 durum = .acik(p)

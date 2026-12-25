@@ -12,7 +12,11 @@ final class DemoArkaUc: ArkaUc {
     var vardiya: Vardiya? { didSet { if vardiya != oldValue { vardiyaDinleyen?(.success(vardiya)) } } }
     var molalar: [Mola] = [] { didSet { molaDinleyen?(.success(molalar)) } }
     var duyurular: [Duyuru] = [] { didSet { duyuruYayinla() } }
-    var sube = Sube(ad: "Kadıköy", konum: DemoKonum.subede)
+    /// Garson ve müdür ekranlarının şubesi; admin listesindeki kaydın kendisidir.
+    var sube: Sube {
+        get { subeKayitlari.first { $0.id == "demo-sube" }?.bilgi ?? Sube() }
+        set { if let i = subeKayitlari.firstIndex(where: { $0.id == "demo-sube" }) { subeKayitlari[i].bilgi = newValue } }
+    }
     /// Son vardiyanın kaydına yazılan değer (iç nil: alan yazılmadı).
     private(set) var yazilanKonum: Bool??
     /// Testte bir sonraki yazmayı düşürür.
@@ -25,10 +29,21 @@ final class DemoArkaUc: ArkaUc {
     var okumaBekletici: (() async -> Void)?
     var gecmisIstekleri = 0
     // Müdür ekranları (DemoMudur.swift)
-    var ekip: [EkipUyesi] { didSet { ekipDinleyen?(.success(Anlik(deger: ekip, onbellekten: demoOnbellekten))) } }
+    var ekip: [EkipUyesi] { didSet { ekipYayinla() } }
     /// Kapalılar dahil bütün vardiyalar.
     var ekipVardiyalari: [KisiKaydi] { didSet { vardiyalarDinleyen?(.success(Anlik(deger: demoAcikVardiyalar, onbellekten: demoOnbellekten))) } }
     var demoOnbellekten = false
+    // Admin ekranları (DemoAdmin.swift)
+    var subeKayitlari: [SubeKaydi] = [] { didSet { subeDinleyen?(.success(Anlik(deger: SubeKaydi.sirala(subeKayitlari), onbellekten: demoOnbellekten))) } }
+    /// `ekip` dışındaki herkes: müdürler, adminler, başka şubelerin personeli.
+    var digerKullanicilar: [Kullanici] = [] { didSet { ekipYayinla() } }
+    var yonetimYazimlari: [YonetimYazimi] = []
+    /// Testte seçilen yazmaları düşürür.
+    var yonetimYazmaHatasi: ((YonetimYazimi) -> VeriHatasi?)?
+    var subeDinleyen: (@MainActor (Result<Anlik<[SubeKaydi]>, VeriHatasi>) -> Void)?
+    var kullaniciDinleyen: (@MainActor (Result<Anlik<[Kullanici]>, VeriHatasi>) -> Void)?
+    var butunDuyuruDinleyen: (@MainActor (Result<Anlik<[Duyuru]>, VeriHatasi>) -> Void)?
+    var ekipSubesi = "demo-sube"
     var demoYonetimSitesi: String?
     /// Sahte WordPress: nil ise hesabı açar ve ekibe ekler.
     var wpYaniti: ((URL, [String: String]) async throws -> PersonelEkleme.Yanit)?
@@ -42,6 +57,17 @@ final class DemoArkaUc: ArkaUc {
     private var molaDinleyen: (@MainActor (Result<[Mola], VeriHatasi>) -> Void)?
     private var duyuruDinleyen: (uid: String, sube: String, degisti: @MainActor (Result<[Duyuru], VeriHatasi>) -> Void)?
 
+    /// `-demoOturum` ile açılışta giriş yapılmış profil.
+    private(set) var hazirProfil: Profil?
+
+    convenience init(hazirOturum ad: String?) {
+        self.init()
+        if let ad, case .gecerli(let p) = Self.kayit(ad) {
+            oturumAc(ad)
+            hazirProfil = p
+        }
+    }
+
     init(oturumUid: String? = nil, cagrilar: [Cagri]? = nil, simdi: Date = Date()) {
         self.oturumUid = oturumUid
         self.cagrilar = cagrilar ?? Self.ornekCagrilar(simdi)
@@ -50,6 +76,8 @@ final class DemoArkaUc: ArkaUc {
         duyurular = Self.ornekDuyurular(simdi)
         ekip = Self.ornekEkip(simdi)
         ekipVardiyalari = Self.ornekVardiyalar(simdi)
+        subeKayitlari = Self.ornekSubeler(simdi)
+        digerKullanicilar = Self.ornekDigerKullanicilar(simdi)
     }
 
     static func ornekCagrilar(_ t: Date) -> [Cagri] {
@@ -99,6 +127,11 @@ final class DemoArkaUc: ArkaUc {
         try? await Task.sleep(nanoseconds: 150_000_000)
         let ad = eposta.components(separatedBy: "@")[0]
         guard sifre == Self.sifre, Rol(rawValue: ad.components(separatedBy: ".")[0]) != nil else { throw GirisHatasi.kimlik }
+        oturumAc(ad)
+        return ad
+    }
+
+    private func oturumAc(_ ad: String) {
         if ad.hasSuffix(".kapali") { (vardiya, molalar) = (nil, []) }
         if ad.hasSuffix(".uzun") { vardiya?.baslangic = Date().addingTimeInterval(-17 * 3600) }
         if ad.hasSuffix(".mola") {
@@ -107,7 +140,6 @@ final class DemoArkaUc: ArkaUc {
             vardiya = Vardiya(id: "v1", baslangic: vardiya?.baslangic, molada: true, molaBaslangic: bas)
         }
         oturumUid = ad
-        return ad
     }
 
     func cikisYap() {
@@ -124,8 +156,12 @@ final class DemoArkaUc: ArkaUc {
 
     func kullaniciKaydi(uid: String) async throws -> KullaniciKaydi {
         if let s = kayitSonucu { return try s.get() }
+        return Self.kayit(uid)
+    }
+
+    private static func kayit(_ uid: String) -> KullaniciKaydi {
         guard let rol = Rol(rawValue: uid.components(separatedBy: ".")[0]) else { return .yok }
-        return .gecerli(Profil(uid: uid, rol: rol, subeId: "demo-sube", ad: rol == .mudur ? "Selin Demir" : "Ayşe Yılmaz", kullaniciAdi: uid))
+        return .gecerli(Profil(uid: uid, rol: rol, subeId: rol == .admin ? "" : "demo-sube", ad: rol == .mudur ? "Selin Demir" : rol == .admin ? "Deniz Arslan" : "Ayşe Yılmaz", kullaniciAdi: uid))
     }
 
     func cagrilariDinle(subeId: String, baslangic: Date, _ degisti: @escaping @MainActor (Result<CagriAnlik, VeriHatasi>) -> Void) -> DinlemeyiBitir {
@@ -161,6 +197,7 @@ final class DemoArkaUc: ArkaUc {
 
     private func duyuruYayinla() {
         gonderilenleriYayinla()
+        butunDuyurulariYayinla()
         guard let d = duyuruDinleyen else { return }
         d.degisti(.success(Duyuru.birlestir([duyurular], uid: d.uid, subeId: d.sube)))
     }
