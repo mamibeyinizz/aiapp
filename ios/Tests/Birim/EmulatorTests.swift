@@ -88,7 +88,7 @@ final class EmulatorTests: EmulatorTemeli {
             if case .success(.some) = s { return true }
             return false
         }
-        XCTAssertEqual(acik, .success(Vardiya(id: "v1", baslangic: bas)))
+        XCTAssertEqual(acik, .success(Vardiya(id: "v1", baslangic: bas, garsonUid: uid, garsonAd: "Ayşe")))
         let sube = await bekle("şube", { self.arka.subeyiDinle(subeId: "sube1", $0) }) { (_: Sube) in true }
         XCTAssertEqual(sube, Sube(ad: "Merkez", konumKontrolu: false))
     }
