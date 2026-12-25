@@ -5,11 +5,13 @@ struct Duyuru: Identifiable, Equatable {
     var id: String
     var subeId = ""
     var hedefSubeId = ""
+    var gonderenUid = ""
     var gonderenAd = ""
     var gonderenRol = "mudur"
     /// all_staff | all | branch | user
     var hedefTipi = "all"
     var hedefUid = ""
+    var hedefAd = ""
     var baslik = ""
     var metin = ""
     var olusturma: Date?
@@ -53,7 +55,9 @@ extension Duyuru {
         self.init(id: id)
         subeId = dolu("branchId") ?? ""
         hedefSubeId = dolu("targetBranchId") ?? subeId
+        gonderenUid = dolu("senderUid") ?? ""
         gonderenAd = dolu("senderName") ?? ""
+        hedefAd = dolu("targetUserName") ?? ""
         gonderenRol = dolu("senderRole") ?? "mudur"
         hedefTipi = dolu("targetType") ?? "all"
         hedefUid = dolu("targetUserUid") ?? dolu("targetUserId") ?? ""
@@ -61,5 +65,73 @@ extension Duyuru {
         metin = dolu("message") ?? ""
         olusturma = veri["createdAt"] as? Date
         okuyanlar = (veri["readUids"] as? [Any] ?? []).compactMap { $0 as? String }
+    }
+}
+
+/// Gönderilen duyuruyu kim okudu (Android `AnnouncementReads`).
+struct DuyuruOkunma: Equatable {
+    struct Kisi: Identifiable, Equatable {
+        var id: String
+        var ad: String
+    }
+
+    var okudu: [Kisi]
+    var okumadi: [Kisi]
+    var etiket: String { "\(okudu.count)/\(okudu.count + okumadi.count) okudu" }
+
+    /// Pasif ya da duyurudan sonra eklenen kişi yalnız okuduysa sayılır.
+    init(_ d: Duyuru, ekip: [EkipUyesi]) {
+        let kisiler: [Kisi]
+        if d.hedefTipi == "user", !d.hedefUid.isEmpty {
+            let ad = ekip.first { $0.id == d.hedefUid }?.gorunenAd ?? (d.hedefAd.isEmpty ? "Seçili personel" : d.hedefAd)
+            kisiler = [Kisi(id: d.hedefUid, ad: ad)]
+        } else {
+            kisiler = ekip.filter { u in
+                guard u.id != d.gonderenUid else { return false }
+                if d.okundu(u.id) { return true }
+                guard u.aktif else { return false }
+                guard let duyuru = d.olusturma, let uye = u.olusturma else { return true }
+                return uye <= duyuru
+            }.map { Kisi(id: $0.id, ad: $0.gorunenAd) }
+        }
+        let sirali = kisiler.sorted { Ekip.adSirasi($0.ad, $0.id, $1.ad, $1.id) }
+        okudu = sirali.filter { d.okundu($0.id) }
+        okumadi = sirali.filter { !d.okundu($0.id) }
+    }
+}
+
+/// Müdürün göndereceği duyuru. Yalnız kendi şubesi ya da ekibinden bir kişi hedeflenebilir.
+struct YeniDuyuru: Equatable {
+    static let baslikSiniri = 80
+    static let metinSiniri = 1000
+
+    var gonderen: Profil
+    var subeAd: String
+    /// nil: şubenin bütün personeli.
+    var hedef: EkipUyesi?
+    var baslik: String
+    var metin: String
+
+    static func hata(baslik: String, metin: String) -> String? {
+        if kirp(baslik).isEmpty || kirp(metin).isEmpty { return "Duyuru başlığı ve mesajı boş bırakılamaz." }
+        if kirp(baslik).count > baslikSiniri { return "Başlık en fazla \(baslikSiniri) karakter olabilir." }
+        return kirp(metin).count > metinSiniri ? "Mesaj en fazla \(metinSiniri) karakter olabilir." : nil
+    }
+
+    static func kirp(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// `createdAt` dışında belgenin bütün alanları.
+    var alanlar: [String: Any] {
+        [
+            "branchId": gonderen.subeId, "branchName": subeAd,
+            "senderUid": gonderen.uid, "senderName": gonderen.ad.isEmpty ? "Şube Müdürü" : gonderen.ad, "senderRole": Rol.mudur.rawValue,
+            "targetType": hedef == nil ? "branch" : "user", "targetBranchId": gonderen.subeId, "targetBranchName": subeAd,
+            "targetUserUid": hedef?.id ?? "", "targetUserId": hedef?.id ?? "", "targetUserName": hedef?.gorunenAd ?? "",
+            "title": Self.kirp(baslik), "message": Self.kirp(metin), "active": true, "readUids": [String](),
+        ]
+    }
+
+    var denetimMetni: String {
+        "Başlık: \(Self.kirp(baslik)) | Hedef: " + (hedef.map { "user (\($0.gorunenAd))" } ?? "branch (\(subeAd))")
     }
 }

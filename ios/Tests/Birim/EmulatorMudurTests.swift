@@ -148,6 +148,38 @@ final class EmulatorMudurTests: EmulatorTemeli {
         await reddedilir({ _ = try await self.arka.vardiyalariOku(subeId: "sube2", bas: gun.bas, son: gun.son) }, "başka şubenin vardiyaları")
     }
 
+    func testDuyuruGonderDuzenlePasiflestirYalnizKendisi() async throws {
+        let ben = Profil(uid: uid, rol: .mudur, subeId: "sube1", ad: "Selin", kullaniciAdi: "mudur1")
+        try await arka.duyuruGonder(YeniDuyuru(gonderen: ben, subeAd: "Merkez", hedef: nil, baslik: "Şube", metin: "m"))
+        try await arka.duyuruGonder(YeniDuyuru(gonderen: ben, subeAd: "Merkez", hedef: EkipUyesi(id: "g1", ad: "Ali"), baslik: "Kişi", metin: "m"))
+        var baskaSube = ben
+        baskaSube.subeId = "sube2"
+        await reddedilir({ try await self.arka.duyuruGonder(YeniDuyuru(gonderen: baskaSube, subeAd: "Diğer", hedef: nil, baslik: "b", metin: "m")) }, "başka şubeye duyuru")
+
+        func gonderilen(_ n: Int) async throws -> [Duyuru] {
+            let r = await bekle("gönderilenler", { self.arka.gonderilenleriDinle(uid: self.uid, $0) }) { (r: Result<Anlik<[Duyuru]>, VeriHatasi>) in
+                if case .success(let a) = r { return !a.onbellekten && a.deger.count == n }
+                return true
+            }
+            return try XCTUnwrap(r).get().deger
+        }
+        let iki = try await gonderilen(2)
+        XCTAssertEqual(Set(iki.map(\.baslik)), ["Şube", "Kişi"])
+        XCTAssertNotNil(iki[0].olusturma)
+        let kisi = try XCTUnwrap(iki.first { $0.hedefTipi == "user" })
+        XCTAssertEqual([kisi.hedefUid, kisi.hedefAd, kisi.gonderenRol], ["g1", "Ali", "mudur"])
+        try await arka.duyuruyuDuzenle(id: kisi.id, baslik: "Yeni", metin: "n")
+        let b = try await Emulator.oku("announcements/\(kisi.id)")
+        XCTAssertEqual(b["title"]?["stringValue"] as? String, "Yeni")
+        try await arka.duyuruyuPasiflestir(id: kisi.id)
+        let kalan = try await gonderilen(1)
+        XCTAssertEqual(kalan.map(\.baslik), ["Şube"])
+
+        try await Emulator.yaz("announcements/baska", ["branchId": "sube1", "senderUid": "admin", "senderRole": "admin", "targetType": "branch", "title": "t", "message": "m", "active": true])
+        await reddedilir({ try await self.arka.duyuruyuDuzenle(id: "baska", baslik: "x", metin: "y") }, "başkasının duyurusu")
+        await reddedilir({ try await self.arka.duyuruyuPasiflestir(id: "baska") }, "başkasının duyurusunu pasifleştirme")
+    }
+
     /// Şube kodu ve site adresi okunur; emülatör bağlantısı gerçek siteye istek ATAMAZ.
     func testGarsonEklemeOkumalariVeGercekSiteKilidi() async throws {
         try await Emulator.yaz("branches/sube1", ["ad": "Merkez", "isletmeKodu": "kafe-a"])

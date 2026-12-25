@@ -257,6 +257,33 @@ final class MudurModelTests: XCTestCase {
         XCTAssertNil(m.rapor)
     }
 
+    // MARK: Duyurular
+
+    func testDuyuruGonderDuzenlePasiflestir() async throws {
+        let arka = DemoArkaUc()
+        let m = GonderilenlerModel(arkaUc: arka, profil: mudur)
+        m.baslat()
+        XCTAssertEqual(m.duyurular.map(\.id), ["d1", "d2"], "yönetimin duyurusu gönderilenlerde yok")
+        let bos = await m.gonder(hedef: nil, baslik: "Başlık", metin: "  ")
+        XCTAssertNotNil(bos)
+        XCTAssertEqual(arka.yazmaSayisi, 0)
+        arka.yazmaHatasi = .ag
+        let ag = await m.gonder(hedef: nil, baslik: "Başlık", metin: "Mesaj")
+        XCTAssertEqual(ag, "Bağlantı hatası, tekrar deneyin")
+        arka.yazmaHatasi = nil
+        let oldu = await m.gonder(hedef: arka.ekip[1], baslik: "Başlık", metin: "Mesaj")
+        XCTAssertNil(oldu)
+        let yeni = try XCTUnwrap(m.duyurular.first)
+        XCTAssertEqual([yeni.hedefTipi, yeni.hedefUid, yeni.hedefAd, yeni.subeId, yeni.gonderenUid], ["user", "can", "Can Öztürk", "demo-sube", "mudur"])
+        XCTAssertEqual(DuyuruOkunma(yeni, ekip: arka.ekip).etiket, "0/1 okudu")
+        let duzenlendi = await m.duzenle(yeni, baslik: " Yeni başlık ", metin: "Mesaj")
+        XCTAssertNil(duzenlendi)
+        XCTAssertEqual(m.duyurular.first?.baslik, "Yeni başlık")
+        await m.pasiflestir(yeni)
+        XCTAssertEqual(m.duyurular.map(\.id), ["d1", "d2"])
+        XCTAssertEqual(m.bildirim, "Duyuru pasifleştirildi")
+    }
+
     private func sartiBekle(_ sart: () -> Bool) async {
         for _ in 0..<200 where !sart() { try? await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertTrue(sart())

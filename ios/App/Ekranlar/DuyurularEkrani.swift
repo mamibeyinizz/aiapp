@@ -3,13 +3,24 @@ import SwiftUI
 /// Personel duyuruları (Android `WaiterAnnouncementsScreen`): tek liste, Tümü/Okunmamış; karta dokununca açılır ve okundu sayılır.
 struct DuyurularEkrani: View {
     @ObservedObject var model: DuyurularModel
+
+    var body: some View {
+        DuyuruListesi(model: model, duyurular: model.duyurular, bosAciklama: "Yönetimden ve müdürden gelen duyurular burada görünür.").altSayfa("Duyurular")
+    }
+}
+
+struct DuyuruListesi: View {
+    @ObservedObject var model: DuyurularModel
+    var duyurular: [Duyuru]
+    var bosAciklama: String
     @State private var suzgec = 0
 
     var body: some View {
-        let liste = suzgec == 1 ? model.duyurular.filter { !$0.okundu(model.uid) } : model.duyurular
+        let okunmamis = duyurular.filter { !$0.okundu(model.uid) }
+        let liste = suzgec == 1 ? okunmamis : duyurular
         VStack(spacing: 0) {
             if let h = model.serit { HataSeridi(hata: h, tekrarDene: model.tekrarDene) }
-            SuzgecSatiri(secenekler: ["Tümü (\(model.duyurular.count))", "Okunmamış (\(model.okunmamis))"], secili: $suzgec, kimlik: "duyuru_suzgec")
+            SuzgecSatiri(secenekler: ["Tümü (\(duyurular.count))", "Okunmamış (\(okunmamis.count))"], secili: $suzgec, kimlik: "duyuru_suzgec")
             if !liste.isEmpty {
                 ScrollView {
                     LazyVStack(spacing: 10) {
@@ -25,7 +36,7 @@ struct DuyurularEkrani: View {
                 Group {
                     if model.yuklendi {
                         BosDurum(ikon: "megaphone.fill", baslik: suzgec == 1 ? "Okunmamış duyuru yok" : "Henüz duyuru yok",
-                                 aciklama: "Yönetimden ve müdürden gelen duyurular burada görünür.")
+                                 aciklama: bosAciklama)
                             .accessibilityIdentifier("duyuru_bos")
                     } else if model.serit == nil {
                         ProgressView().tint(Renk.altin).accessibilityLabel("Yükleniyor")
@@ -34,7 +45,6 @@ struct DuyurularEkrani: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .altSayfa("Duyurular")
     }
 }
 

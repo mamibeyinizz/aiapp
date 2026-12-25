@@ -36,6 +36,15 @@ protocol MudurUclari: AnyObject {
     /// Yalnız `users` belgesini siler; giriş hesabı (Auth) kalır, uygulama belgesiz hesabı içeri almaz.
     func personeliSil(uid: String) async throws
 
+    // Duyurular
+    /// Kişinin gönderdiği etkin duyurular, en yeni üstte.
+    func gonderilenleriDinle(uid: String, _ degisti: @escaping @MainActor (Result<Anlik<[Duyuru]>, VeriHatasi>) -> Void) -> DinlemeyiBitir
+    func duyuruGonder(_ d: YeniDuyuru) async throws
+    /// Yalnız başlık ve metin değişir; okuyanlar kalır.
+    func duyuruyuDuzenle(id: String, baslik: String, metin: String) async throws
+    /// Kimseye görünmez; kayıt silinmez.
+    func duyuruyuPasiflestir(id: String) async throws
+
     // Garson ekleme (WordPress)
     func oturumAnahtari() async -> String?
     func isletmeKodu(subeId: String) async throws -> String?

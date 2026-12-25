@@ -17,6 +17,7 @@ struct MudurAnaEkran: View {
     @StateObject private var gecmis: CagriGecmisiModel
     @StateObject private var ekip: EkipModel
     @StateObject private var duyurular: DuyurularModel
+    @StateObject private var gonderilenler: GonderilenlerModel
     @Environment(\.scenePhase) private var faz
 
     init(profil: Profil, arkaUc: ArkaUc, cihaz: Cihaz) {
@@ -26,6 +27,7 @@ struct MudurAnaEkran: View {
         _cagrilar = StateObject(wrappedValue: CagrilarModel(arkaUc: arkaUc, profil: profil, uyarici: cihaz.cagriUyaricisi()))
         _gecmis = StateObject(wrappedValue: CagriGecmisiModel(arkaUc: arkaUc, profil: profil))
         _ekip = StateObject(wrappedValue: EkipModel(arkaUc: arkaUc, profil: profil))
+        _gonderilenler = StateObject(wrappedValue: GonderilenlerModel(arkaUc: arkaUc, profil: profil))
         _duyurular = StateObject(wrappedValue: DuyurularModel(arkaUc: arkaUc, profil: profil))
     }
 
@@ -43,6 +45,7 @@ struct MudurAnaEkran: View {
             cagrilar.durdur()
             duyurular.durdur()
             ekip.durdur()
+            gonderilenler.durdur()
             uyarilar.hepsiniDurdur()
         }
         .onChange(of: faz) { yeni in
@@ -57,6 +60,7 @@ struct MudurAnaEkran: View {
         cagrilar.baslat()
         duyurular.baslat()
         ekip.baslat()
+        gonderilenler.baslat()
         cagrilar.sesiAyarla(acik: true)
     }
 
@@ -66,7 +70,7 @@ struct MudurAnaEkran: View {
 
     @ViewBuilder private func hedef(_ h: MudurHedefi) -> some View {
         switch h {
-        case .duyurular: DuyurularEkrani(model: duyurular)
+        case .duyurular: MudurDuyurulariEkrani(gelen: duyurular, giden: gonderilenler, ekip: ekip)
         case .ayarlar: AyarlarEkrani(uyarilar: uyarilar)
         case .rapor: GunRaporuEkrani(arkaUc: arkaUc, profil: profil)
         case .kisi(let u): KisiDetayiEkrani(uye: u, ekip: ekip)

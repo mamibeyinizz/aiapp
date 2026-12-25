@@ -96,6 +96,34 @@ extension DemoArkaUc {
         return ekipVardiyalari.map(\.vardiya).filter { $0.baslangic.map { $0 >= bas && $0 < son } ?? false }.sorted { $0.baslangic! < $1.baslangic! }
     }
 
+    func gonderilenleriDinle(uid: String, _ degisti: @escaping @MainActor (Result<Anlik<[Duyuru]>, VeriHatasi>) -> Void) -> DinlemeyiBitir {
+        gonderilenDinleyen = (uid, degisti)
+        gonderilenleriYayinla()
+        return { [weak self] in self?.gonderilenDinleyen = nil }
+    }
+
+    func gonderilenleriYayinla() {
+        guard let d = gonderilenDinleyen else { return }
+        d.degisti(.success(Anlik(deger: duyurular.filter { $0.gonderenUid == d.uid }, onbellekten: demoOnbellekten)))
+    }
+
+    func duyuruGonder(_ d: YeniDuyuru) async throws {
+        try await yazmaAdimi()
+        duyurular.insert(Duyuru(id: "d-yeni\(duyurular.count)", veri: d.alanlar.merging(["createdAt": Date()]) { a, _ in a }), at: 0)
+    }
+
+    func duyuruyuDuzenle(id: String, baslik: String, metin: String) async throws {
+        try await yazmaAdimi()
+        guard let i = duyurular.firstIndex(where: { $0.id == id }) else { throw VeriHatasi.bulunamadi }
+        duyurular[i].baslik = baslik
+        duyurular[i].metin = metin
+    }
+
+    func duyuruyuPasiflestir(id: String) async throws {
+        try await yazmaAdimi()
+        duyurular.removeAll { $0.id == id }
+    }
+
     func oturumAnahtari() async -> String? { "demo-anahtar" }
 
     func isletmeKodu(subeId: String) async throws -> String? {

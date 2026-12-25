@@ -176,3 +176,46 @@ final class PersonelEklemeTests: XCTestCase {
         await bekle([.failure(.internetYok)], P.baglantiYok, 1, [])
     }
 }
+
+/// Android `ManagerFeaturesTest` duyuru okunma örnekleri ve gönderilen belgenin alanları.
+final class MudurDuyuruTests: XCTestCase {
+    private let gonderim = Date(timeIntervalSince1970: 3_600_000)
+
+    private func uye(_ id: String, _ ad: String, aktif: Bool = true, once: Double? = 1) -> EkipUyesi {
+        EkipUyesi(id: id, ad: ad, aktif: aktif, olusturma: once.map { gonderim.addingTimeInterval(-$0 * 3600) })
+    }
+
+    func testOkunmaOraniVeListeler() {
+        let ekip = [uye("g1", "Ali"), uye("g2", "Can"), uye("g3", "Ece", aktif: false), uye("g4", "Ufuk", once: -1), uye("g5", "Deniz", once: -1), uye("g6", "Banu", aktif: false, once: nil)]
+        let o = DuyuruOkunma(Duyuru(id: "a", gonderenUid: "m1", hedefTipi: "branch", olusturma: gonderim, okuyanlar: ["g1", "g5", "g6"]), ekip: ekip)
+        XCTAssertEqual(o.etiket, "3/4 okudu")
+        XCTAssertEqual(o.okudu.map(\.ad), ["Ali", "Banu", "Deniz"])
+        XCTAssertEqual(o.okumadi.map(\.ad), ["Can"])
+    }
+
+    func testKisiyeOzelOkunma() {
+        var d = Duyuru(id: "a", gonderenUid: "m1", hedefTipi: "user", hedefUid: "g2", hedefAd: "Can")
+        XCTAssertEqual(DuyuruOkunma(d, ekip: [uye("g1", "Ali"), uye("g2", "Can")]).etiket, "0/1 okudu")
+        d.okuyanlar = ["g2"]
+        XCTAssertEqual(DuyuruOkunma(d, ekip: []), DuyuruOkunma(d, ekip: [uye("g2", "Can")]), "silinen kişinin adı duyurudan gelir")
+        XCTAssertEqual(DuyuruOkunma(d, ekip: []).etiket, "1/1 okudu")
+    }
+
+    func testBelgeAlanlariVeSinirlar() {
+        let mudur = Profil(uid: "m1", rol: .mudur, subeId: "s1", ad: "", kullaniciAdi: "selin")
+        let d = YeniDuyuru(gonderen: mudur, subeAd: "Merkez", hedef: nil, baslik: " Başlık ", metin: " Mesaj\n")
+        XCTAssertEqual(d.alanlar as NSDictionary, [
+            "branchId": "s1", "branchName": "Merkez", "senderUid": "m1", "senderName": "Şube Müdürü", "senderRole": "mudur", "targetType": "branch",
+            "targetBranchId": "s1", "targetBranchName": "Merkez", "targetUserUid": "", "targetUserId": "", "targetUserName": "",
+            "title": "Başlık", "message": "Mesaj", "active": true, "readUids": [String](),
+        ] as NSDictionary)
+        XCTAssertEqual(d.denetimMetni, "Başlık: Başlık | Hedef: branch (Merkez)")
+        let k = YeniDuyuru(gonderen: mudur, subeAd: "Merkez", hedef: uye("g1", "Ali"), baslik: "B", metin: "M")
+        XCTAssertEqual([k.alanlar["targetType"], k.alanlar["targetUserUid"], k.alanlar["targetUserId"], k.alanlar["targetUserName"]] as? [String], ["user", "g1", "g1", "Ali"])
+        XCTAssertEqual(k.denetimMetni, "Başlık: B | Hedef: user (Ali)")
+        XCTAssertNil(YeniDuyuru.hata(baslik: String(repeating: "a", count: 80), metin: String(repeating: "a", count: 1000)))
+        XCTAssertNotNil(YeniDuyuru.hata(baslik: String(repeating: "a", count: 81), metin: "m"))
+        XCTAssertNotNil(YeniDuyuru.hata(baslik: "b", metin: String(repeating: "a", count: 1001)))
+        XCTAssertEqual(YeniDuyuru.hata(baslik: " ", metin: "m"), "Duyuru başlığı ve mesajı boş bırakılamaz.")
+    }
+}

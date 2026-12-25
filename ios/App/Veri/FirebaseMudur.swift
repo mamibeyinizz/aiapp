@@ -113,6 +113,39 @@ extension FirebaseArkaUc {
             .whereField(alan, isGreaterThanOrEqualTo: Timestamp(date: bas)).whereField(alan, isLessThan: Timestamp(date: son)).order(by: alan)
     }
 
+    // MARK: Duyurular
+
+    func gonderilenleriDinle(uid: String, _ degisti: @escaping @MainActor (Result<Anlik<[Duyuru]>, VeriHatasi>) -> Void) -> DinlemeyiBitir {
+        let sorgu = db.collection("announcements").whereField("senderUid", isEqualTo: uid).whereField("active", isEqualTo: true)
+        return dinle(sorgu, degisti) { a in
+            Anlik(deger: a.documents.map { Duyuru(id: $0.documentID, veri: Self.duzVeri($0)) }
+                .sorted { ($0.olusturma ?? .distantPast) > ($1.olusturma ?? .distantPast) }, onbellekten: a.metadata.isFromCache)
+        }
+    }
+
+    func duyuruGonder(_ d: YeniDuyuru) async throws {
+        let toplu = db.batch()
+        toplu.setData(d.alanlar.merging(["createdAt": FieldValue.serverTimestamp()]) { a, _ in a }, forDocument: db.collection("announcements").document())
+        denetimYaz(toplu, d.gonderen, "Duyuru Gönderildi", d.denetimMetni)
+        try await yaz { try await toplu.commit() }
+    }
+
+    func duyuruyuDuzenle(id: String, baslik: String, metin: String) async throws {
+        try await yaz { try await self.db.collection("announcements").document(id).updateData(["title": baslik, "message": metin]) }
+    }
+
+    func duyuruyuPasiflestir(id: String) async throws {
+        try await yaz { try await self.db.collection("announcements").document(id).updateData(["active": false]) }
+    }
+
+    /// İşlemle aynı toplu yazmada: kayıtsız değişiklik olmaz.
+    private func denetimYaz(_ toplu: WriteBatch, _ p: Profil, _ islem: String, _ ayrinti: String) {
+        toplu.setData([
+            "branchId": p.subeId, "actorUid": p.uid, "actorName": p.ad.isEmpty ? (p.kullaniciAdi.isEmpty ? "Yönetici" : p.kullaniciAdi) : p.ad,
+            "action": islem, "details": ayrinti, "createdAt": FieldValue.serverTimestamp(),
+        ], forDocument: db.collection("audit_logs").document())
+    }
+
     // MARK: Garson ekleme
 
     func oturumAnahtari() async -> String? { try? await auth.currentUser?.getIDToken() }

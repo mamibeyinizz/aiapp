@@ -33,6 +33,7 @@ final class DemoArkaUc: ArkaUc {
     var demoYonetimSitesi: String?
     /// Sahte WordPress: nil ise hesabı açar ve ekibe ekler.
     var wpYaniti: ((URL, [String: String]) async throws -> PersonelEkleme.Yanit)?
+    var gonderilenDinleyen: (uid: String, degisti: @MainActor (Result<Anlik<[Duyuru]>, VeriHatasi>) -> Void)?
     var ekipDinleyen: (@MainActor (Result<Anlik<[EkipUyesi]>, VeriHatasi>) -> Void)?
     var vardiyalarDinleyen: (@MainActor (Result<Anlik<[Vardiya]>, VeriHatasi>) -> Void)?
     private(set) var cikisSayisi = 0
@@ -85,10 +86,10 @@ final class DemoArkaUc: ArkaUc {
     static func ornekDuyurular(_ t: Date) -> [Duyuru] {
         func once(_ dk: Double) -> Date { t.addingTimeInterval(-dk * 60) }
         return [
-            Duyuru(id: "d1", subeId: "demo-sube", gonderenAd: "Selin Demir", hedefTipi: "branch", baslik: "Akşam servisi",
+            Duyuru(id: "d1", subeId: "demo-sube", gonderenUid: "mudur", gonderenAd: "Selin Demir", hedefTipi: "branch", baslik: "Akşam servisi",
                    metin: "Bu akşam 40 kişilik grup rezervasyonu var. 19.00'da teras masaları birleştirilecek, servis düzeni mutfak panosunda. Teras ekibi 18.30'da hazır olsun; içecekler önce, yemekler toplu çıkacak. Hesap tek masadan alınacak, ayrı fiş kesilmeyecek. Çocuk sandalyesi depoda; iki tanesi şimdiden çıkarılsın.",
                    olusturma: once(35)),
-            Duyuru(id: "d2", subeId: "demo-sube", gonderenAd: "Selin Demir", hedefTipi: "user", hedefUid: "garson",
+            Duyuru(id: "d2", subeId: "demo-sube", gonderenUid: "mudur", gonderenAd: "Selin Demir", hedefTipi: "user", hedefUid: "garson", hedefAd: "Ayşe Yılmaz",
                    baslik: "Yarınki vardiya", metin: "Yarın 12.00'de başlayabilir misin?", olusturma: once(170)),
             Duyuru(id: "d3", subeId: "all", gonderenRol: "admin", hedefTipi: "all_staff", baslik: "Yeni menü yayında",
                    metin: "Kış menüsü bütün şubelerde açıldı.", olusturma: once(60 * 30), okuyanlar: ["garson", "mutfak"]),
@@ -160,6 +161,7 @@ final class DemoArkaUc: ArkaUc {
     }
 
     private func duyuruYayinla() {
+        gonderilenleriYayinla()
         guard let d = duyuruDinleyen else { return }
         d.degisti(.success(Duyuru.birlestir([duyurular], uid: d.uid, subeId: d.sube)))
     }

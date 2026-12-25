@@ -246,11 +246,16 @@ struct FormSayfasi<Icerik: View>: View {
     var surerken: String
     var kimlik: String
     var yikici = false
+    /// Onay penceresinden önceki yerel denetim; hata metni döner.
+    var denetim: () -> String? = { nil }
+    /// Doluysa işlemden önce sorulur.
+    var soru: (baslik: String, metin: String, evet: String)?
     /// Hata metni döner; nil: oldu.
     var islem: () async -> String?
     @ViewBuilder var icerik: Icerik
     @State private var hata: String?
     @State private var suruyor = false
+    @State private var soruluyor = false
     @Environment(\.dismiss) private var kapat
 
     var body: some View {
@@ -263,7 +268,7 @@ struct FormSayfasi<Icerik: View>: View {
                     Button("Vazgeç") { kapat() }
                         .buttonStyle(CerceveDugme(renk: Renk.metinIkincil, kenar: .clear))
                         .disabled(suruyor)
-                    Button(suruyor ? surerken : onay) { Task { await gonder() } }
+                    Button(suruyor ? surerken : onay, action: dokunuldu)
                         .buttonStyle(DolguDugme(zemin: yikici ? Renk.kirmizi : Renk.altin, metin: yikici ? Renk.metin : Renk.zemin))
                         .disabled(suruyor)
                         .accessibilityIdentifier(kimlik)
@@ -277,6 +282,16 @@ struct FormSayfasi<Icerik: View>: View {
         .interactiveDismissDisabled(suruyor)
         .preferredColorScheme(.dark)
         .environment(\.locale, Locale(identifier: "tr_TR"))
+        .alert(soru?.baslik ?? "", isPresented: $soruluyor) {
+            Button("Geri", role: .cancel) {}
+            Button(soru?.evet ?? "") { Task { await gonder() } }
+        } message: { Text(soru?.metin ?? "") }
+    }
+
+    private func dokunuldu() {
+        hata = denetim()
+        if hata != nil { return }
+        if soru != nil { soruluyor = true } else { Task { await gonder() } }
     }
 
     private func gonder() async {
