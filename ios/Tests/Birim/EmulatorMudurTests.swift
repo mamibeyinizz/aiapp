@@ -53,4 +53,102 @@ final class EmulatorMudurTests: EmulatorTemeli {
         XCTAssertEqual(ust.cagrilar.map(\.id), ["h1", "h2"], "üst sınır dahil değil")
         await reddedilir({ _ = try await self.arka.cagriGecmisi(subeId: "sube2", bas: bas, son: nil, devam: nil) }, "başka şubenin geçmişi")
     }
+
+    // MARK: Ekip
+
+    private func vardiya(_ id: String, _ sube: String, once saat: Double, _ ek: [String: Any] = [:]) async throws {
+        let bas = Date().addingTimeInterval(-saat * 3600)
+        let temel: [String: Any] = ["branchId": sube, "garsonUid": "g-\(sube)", "garsonAd": "Can", "baslangic": bas, "startAt": bas, "durum": "acik",
+                                    "bitis": NSNull(), "endAt": NSNull(), "molada": false, "molaBaslangic": NSNull()]
+        try await Emulator.yaz("shifts/\(id)", temel.merging(ek) { $1 })
+    }
+
+    func testEkipOkumaVeSilmeYalnizKendiSubesinde() async throws {
+        for (id, sube, rol) in [("g-sube1", "sube1", "garson"), ("m-diger", "sube1", "mudur"), ("g-sube2", "sube2", "garson")] {
+            try await Emulator.yaz("users/\(id)", ["ad": id, "kullaniciAdi": id, "rol": rol, "branchId": sube])
+        }
+        try await vardiya("s1", "sube1", once: 2)
+        try await vardiya("s2", "sube2", once: 2)
+        try await Emulator.yaz("shifts/s1/molalar/m1", ["baslangic": Date().addingTimeInterval(-600), "bitis": Date()])
+
+        func ekip(_ sube: String) async -> Result<[String], VeriHatasi>? {
+            await bekle("ekip \(sube)", { self.arka.ekibiDinle(subeId: sube, $0) }) { (r: Result<Anlik<[EkipUyesi]>, VeriHatasi>) in
+                if case .success(let a) = r { return !a.onbellekten }
+                return true
+            }?.map { $0.deger.map(\.id) }
+        }
+        let kendi = await ekip("sube1"), diger = await ekip("sube2")
+        XCTAssertEqual(kendi, .success(["g-sube1"]), "müdürler listede yok")
+        XCTAssertEqual(diger, .failure(.izin))
+        let acik = await bekle("açık vardiyalar", { self.arka.acikVardiyalariDinle(subeId: "sube1", $0) }) { (r: Result<Anlik<[Vardiya]>, VeriHatasi>) in
+            if case .success(let a) = r { return !a.onbellekten }
+            return true
+        }
+        XCTAssertEqual(try XCTUnwrap(acik).get().deger.map(\.id), ["s1"])
+        let vardiyalar = try await arka.kisininVardiyalari(uid: "g-sube1", subeId: "sube1")
+        XCTAssertEqual(vardiyalar.map(\.id), ["s1"])
+        let molalar = try await arka.molalariOku(["s1"])
+        XCTAssertEqual(molalar["s1"]?.map(\.id), ["m1"])
+        await reddedilir({ _ = try await self.arka.kisininVardiyalari(uid: "g-sube2", subeId: "sube2") }, "başka şubenin vardiyaları")
+        await reddedilir({ _ = try await self.arka.molalariOku(["s2"]) }, "başka şubenin molaları")
+
+        await reddedilir({ try await self.arka.personeliSil(uid: "g-sube2") }, "başka şubenin personelini silme")
+        await reddedilir({ try await self.arka.personeliSil(uid: "m-diger") }, "müdür hesabı silme")
+        try await arka.personeliSil(uid: "g-sube1")
+        let sonra = await ekip("sube1")
+        XCTAssertEqual(sonra, .success([]))
+    }
+
+    func testUnutulanVardiyaKapatma() async throws {
+        let molaBas = Date().addingTimeInterval(-4 * 3600)
+        try await vardiya("uzun", "sube1", once: 14, ["molada": true, "molaBaslangic": molaBas])
+        try await Emulator.yaz("shifts/uzun/molalar/acik", ["baslangic": molaBas, "startAt": molaBas, "bitis": NSNull(), "endAt": NSNull()])
+        try await Emulator.yaz("shifts/uzun/molalar/bitmis", ["baslangic": molaBas.addingTimeInterval(-7200), "bitis": molaBas.addingTimeInterval(-3600), "sure": "1 saat"])
+        try await vardiya("yeni", "sube1", once: 11.9)
+        try await vardiya("simdi", "sube1", once: 13)
+        try await vardiya("baska", "sube2", once: 14)
+        let bitis = Date().addingTimeInterval(-6 * 3600)
+        func kapat(_ id: String, _ b: Date?) async throws { try await arka.vardiyayiKapat(Vardiya(id: id), bitis: b, uid: uid, ad: "Selin") }
+
+        await reddedilir({ try await kapat("yeni", bitis) }, "12 saat dolmamış vardiya")
+        await reddedilir({ try await kapat("baska", bitis) }, "başka şubenin vardiyası")
+        await reddedilir({ try await kapat("uzun", Date().addingTimeInterval(3600)) }, "gelecekte bitiş")
+
+        // Bitiş açık molanın başlangıcından önce: mola kendi başlangıcında kapanır, kural kabul eder.
+        try await kapat("uzun", bitis)
+        let v = try await Emulator.oku("shifts/uzun")
+        XCTAssertEqual(v["durum"]?["stringValue"] as? String, "kapali")
+        XCTAssertEqual(v["molada"]?["booleanValue"] as? Bool, false)
+        XCTAssertEqual(v["duzeltildi"]?["booleanValue"] as? Bool, true)
+        XCTAssertEqual(v["kapatanUid"]?["stringValue"] as? String, uid)
+        XCTAssertNotNil(v["bitis"]?["timestampValue"])
+        XCTAssertEqual(v["bitis"]?["timestampValue"] as? String, v["endAt"]?["timestampValue"] as? String)
+        let m = try await Emulator.oku("shifts/uzun/molalar/acik")
+        XCTAssertEqual(m["bitis"]?["timestampValue"] as? String, m["baslangic"]?["timestampValue"] as? String)
+        let eski = try await Emulator.oku("shifts/uzun/molalar/bitmis")
+        XCTAssertEqual(eski["sure"]?["stringValue"] as? String, "1 saat", "bitmiş molaya dokunulmaz")
+
+        try await kapat("simdi", nil)
+        let s = try await Emulator.oku("shifts/simdi")
+        XCTAssertNotNil(s["bitis"]?["timestampValue"], "sunucu saatiyle kapanır")
+        await reddedilir({ try await kapat("simdi", bitis) }, "kapalı vardiya yeniden değiştirilemez")
+    }
+
+    /// Şube kodu ve site adresi okunur; emülatör bağlantısı gerçek siteye istek ATAMAZ.
+    func testGarsonEklemeOkumalariVeGercekSiteKilidi() async throws {
+        try await Emulator.yaz("branches/sube1", ["ad": "Merkez", "isletmeKodu": "kafe-a"])
+        try await Emulator.yaz("config/app", ["adminSiteUrl": "https://test.qrmenuofficial.com"])
+        let kod = try await arka.isletmeKodu(subeId: "sube1")
+        XCTAssertEqual(kod, "kafe-a")
+        let site = await arka.yonetimSitesi()
+        XCTAssertEqual(site, "https://test.qrmenuofficial.com")
+        let anahtar = await arka.oturumAnahtari()
+        XCTAssertFalse(anahtar?.isEmpty ?? true)
+        await reddedilir({ _ = try await self.arka.isletmeKodu(subeId: "sube2") }, "başka şubenin kaydı")
+        XCTAssertNil(arka.wpGonderici)
+        do {
+            _ = try await arka.wpGonder(YonetimSitesi.uc(nil, "create-user"), Data())
+            XCTFail("istek atıldı")
+        } catch { XCTAssertEqual(error as? PersonelEkleme.GonderimHatasi, .baglanamadi) }
+    }
 }

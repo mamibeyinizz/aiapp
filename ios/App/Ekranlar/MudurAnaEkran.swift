@@ -4,6 +4,7 @@ import SwiftUI
 enum MudurHedefi: Hashable {
     case duyurular
     case ayarlar
+    case kisi(EkipUyesi)
 }
 
 /// Android `ManagerMainScreen`: Çağrılar, Geçmiş, Ekip; duyuru zili ve ⋮ menüsü her sekmede.
@@ -11,6 +12,7 @@ struct MudurAnaEkran: View {
     private let uyarilar: Uyarilar
     @StateObject private var cagrilar: CagrilarModel
     @StateObject private var gecmis: CagriGecmisiModel
+    @StateObject private var ekip: EkipModel
     @StateObject private var duyurular: DuyurularModel
     @Environment(\.scenePhase) private var faz
 
@@ -18,6 +20,7 @@ struct MudurAnaEkran: View {
         uyarilar = cihaz.uyarilar
         _cagrilar = StateObject(wrappedValue: CagrilarModel(arkaUc: arkaUc, profil: profil, uyarici: cihaz.cagriUyaricisi()))
         _gecmis = StateObject(wrappedValue: CagriGecmisiModel(arkaUc: arkaUc, profil: profil))
+        _ekip = StateObject(wrappedValue: EkipModel(arkaUc: arkaUc, profil: profil))
         _duyurular = StateObject(wrappedValue: DuyurularModel(arkaUc: arkaUc, profil: profil))
     }
 
@@ -27,13 +30,14 @@ struct MudurAnaEkran: View {
                 .tabItem { Label("Çağrılar", systemImage: "bell.fill") }
             sayfa("Çağrı Geçmişi") { _ in CagriGecmisiEkrani(model: gecmis) }
                 .tabItem { Label("Geçmiş", systemImage: "clock.arrow.circlepath") }
-            sayfa("Ekip") { _ in YakindaEkrani(ikon: "person.2", faz: 3) }
+            sayfa("Ekip") { git in EkipEkrani(model: ekip) { git(.kisi($0)) } }
                 .tabItem { Label("Ekip", systemImage: "person.2.fill") }
         }
         .onAppear(perform: baslat)
         .onDisappear {
             cagrilar.durdur()
             duyurular.durdur()
+            ekip.durdur()
             uyarilar.hepsiniDurdur()
         }
         .onChange(of: faz) { yeni in
@@ -47,6 +51,7 @@ struct MudurAnaEkran: View {
     private func baslat() {
         cagrilar.baslat()
         duyurular.baslat()
+        ekip.baslat()
         cagrilar.sesiAyarla(acik: true)
     }
 
@@ -58,6 +63,7 @@ struct MudurAnaEkran: View {
         switch h {
         case .duyurular: DuyurularEkrani(model: duyurular)
         case .ayarlar: AyarlarEkrani(uyarilar: uyarilar)
+        case .kisi(let u): KisiDetayiEkrani(uye: u, ekip: ekip)
         }
     }
 }

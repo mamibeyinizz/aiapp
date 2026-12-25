@@ -187,6 +187,107 @@ private struct TarihAraligiSayfasi: View {
     }
 }
 
+/// Etiketli metin alanı; `gizli` ise göster/gizle düğmesi vardır.
+struct FormAlani: View {
+    var baslik: String
+    @Binding var metin: String
+    var kimlik: String
+    var ipucu: String?
+    var gizli = false
+    var satir = 1
+    var klavye = UIKeyboardType.default
+    /// Kullanıcı adı ve şifre: otomatik büyük harf ve düzeltme kapalı.
+    var ham = false
+    @State private var gorunur = false
+    @FocusState private var odakta: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(baslik).yazi(.bodyMedium, Renk.metinIkincil).accessibilityHidden(true)
+            HStack(spacing: 4) {
+                alan
+                    .yazi(.bodyLarge)
+                    .focused($odakta)
+                    .keyboardType(klavye)
+                    .textInputAutocapitalization(ham ? .never : .sentences)
+                    .autocorrectionDisabled(ham)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .accessibilityLabel(baslik)
+                    .accessibilityHint(ipucu ?? "")
+                    .accessibilityIdentifier(kimlik)
+                if gizli {
+                    Button { gorunur.toggle() } label: {
+                        Image(systemName: gorunur ? "eye.slash" : "eye").foregroundColor(Renk.metinIkincil).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(gorunur ? "Şifreyi gizle" : "Şifreyi göster")
+                }
+            }
+            .padding(.horizontal, 14)
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(odakta ? Renk.metin : Renk.metinIkincil))
+            if let ipucu { Text(ipucu).yazi(.bodySmall, Renk.metinIkincil).accessibilityHidden(true) }
+        }
+    }
+
+    @ViewBuilder private var alan: some View {
+        if gizli && !gorunur {
+            SecureField("", text: $metin, prompt: nil).textContentType(.oneTimeCode)  // iOS güçlü şifre önerisi alanı kaplamasın
+        } else if satir > 1 {
+            TextField("", text: $metin, prompt: nil, axis: .vertical).lineLimit(satir...8).padding(.vertical, 12)
+        } else {
+            TextField("", text: $metin, prompt: nil)
+        }
+    }
+}
+
+/// Alttan açılan form: başlık, içerik, hata, Vazgeç + onay düğmesi. Onay işi nil dönerse (oldu) sayfa kapanır.
+struct FormSayfasi<Icerik: View>: View {
+    var baslik: String
+    var onay: String
+    var surerken: String
+    var kimlik: String
+    var yikici = false
+    /// Hata metni döner; nil: oldu.
+    var islem: () async -> String?
+    @ViewBuilder var icerik: Icerik
+    @State private var hata: String?
+    @State private var suruyor = false
+    @Environment(\.dismiss) private var kapat
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(baslik).yazi(.titleMedium).accessibilityAddTraits(.isHeader)
+                icerik.disabled(suruyor)
+                if let hata { Text(hata).yazi(.bodyMedium, Renk.kirmiziMetin).accessibilityIdentifier("form_hatasi") }
+                HStack(spacing: 8) {
+                    Button("Vazgeç") { kapat() }
+                        .buttonStyle(CerceveDugme(renk: Renk.metinIkincil, kenar: .clear))
+                        .disabled(suruyor)
+                    Button(suruyor ? surerken : onay) { Task { await gonder() } }
+                        .buttonStyle(DolguDugme(zemin: yikici ? Renk.kirmizi : Renk.altin, metin: yikici ? Renk.metin : Renk.zemin))
+                        .disabled(suruyor)
+                        .accessibilityIdentifier(kimlik)
+                }
+            }
+            .padding(20)
+            .okunurGenislik()
+        }
+        .background(Renk.yuzey.ignoresSafeArea())
+        .presentationDetents([.large])
+        .interactiveDismissDisabled(suruyor)
+        .preferredColorScheme(.dark)
+        .environment(\.locale, Locale(identifier: "tr_TR"))
+    }
+
+    private func gonder() async {
+        guard !suruyor else { return }
+        suruyor = true
+        hata = await islem()
+        suruyor = false
+        if let hata { UIAccessibility.post(notification: .announcement, argument: hata) } else { kapat() }
+    }
+}
+
 /// Kısa süreli alt bildirim (Android Toast karşılığı).
 struct BildirimKatmani: ViewModifier {
     @Binding var metin: String?

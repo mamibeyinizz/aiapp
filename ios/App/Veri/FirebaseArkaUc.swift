@@ -5,9 +5,11 @@ import Foundation
 
 @MainActor
 final class FirebaseArkaUc: ArkaUc {
-    private let auth: Auth
+    let auth: Auth
     let db: Firestore
     private let sahteYapilandirma: Bool
+    /// Emülatörde ve sahte yapılandırmada nil: gerçek siteye istek atılamaz.
+    let wpGonderici: WpGonderici?
     private var authDinleyici: AuthStateDidChangeListenerHandle?
 
     /// `emulator`: yalnız testlerde; her zaman sahte yapılandırma kullanılır, canlı projeye bağlanamaz.
@@ -17,6 +19,7 @@ final class FirebaseArkaUc: ArkaUc {
         auth = Auth.auth()
         db = Firestore.firestore()
         sahteYapilandirma = sahte && !emulator
+        wpGonderici = sahte || emulator ? nil : WpGonderici()
         if emulator {
             auth.useEmulator(withHost: "localhost", port: 9099)
             let ayar = db.settings
@@ -134,7 +137,7 @@ final class FirebaseArkaUc: ArkaUc {
     }
 
     /// `cevir` nil dönerse o anlık görüntü atlanır. Firestore geri çağrıları ana kuyrukta gelir.
-    private func dinle<T>(_ sorgu: Query, _ degisti: @escaping @MainActor (Result<T, VeriHatasi>) -> Void,
+    func dinle<T>(_ sorgu: Query, _ degisti: @escaping @MainActor (Result<T, VeriHatasi>) -> Void,
                           cevir: @escaping (QuerySnapshot) -> T?) -> DinlemeyiBitir {
         let kayit = sorgu.addSnapshotListener(includeMetadataChanges: true) { anlik, hata in
             let sonuc: Result<T, VeriHatasi>

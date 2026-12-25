@@ -23,7 +23,18 @@ final class DemoArkaUc: ArkaUc {
     /// Testte tek seferlik okumaları düşürür / bekletir.
     var okumaHatasi: VeriHatasi?
     var okumaBekletici: (() async -> Void)?
-    private(set) var gecmisIstekleri = 0
+    var gecmisIstekleri = 0
+    // Müdür ekranları (DemoMudur.swift)
+    var ekip: [EkipUyesi] { didSet { ekipDinleyen?(.success(Anlik(deger: ekip, onbellekten: demoOnbellekten))) } }
+    /// Kapalılar dahil bütün vardiyalar.
+    var ekipVardiyalari: [KisiKaydi] { didSet { vardiyalarDinleyen?(.success(Anlik(deger: demoAcikVardiyalar, onbellekten: demoOnbellekten))) } }
+    var demoOnbellekten = false
+    var demoIsletmeKodu: String?
+    var demoYonetimSitesi: String?
+    /// Sahte WordPress: nil ise hesabı açar ve ekibe ekler.
+    var wpYaniti: ((URL, [String: String]) async throws -> PersonelEkleme.Yanit)?
+    var ekipDinleyen: (@MainActor (Result<Anlik<[EkipUyesi]>, VeriHatasi>) -> Void)?
+    var vardiyalarDinleyen: (@MainActor (Result<Anlik<[Vardiya]>, VeriHatasi>) -> Void)?
     private(set) var cikisSayisi = 0
     private var dinleyen: (@MainActor (Result<CagriAnlik, VeriHatasi>) -> Void)?
     private var dustu: (@MainActor () -> Void)?
@@ -37,6 +48,8 @@ final class DemoArkaUc: ArkaUc {
         vardiya = Vardiya(id: "v1", baslangic: simdi.addingTimeInterval(-(3 * 3600 + 12 * 60)))
         molalar = Self.ornekMolalar(simdi)
         duyurular = Self.ornekDuyurular(simdi)
+        ekip = Self.ornekEkip(simdi)
+        ekipVardiyalari = Self.ornekVardiyalar(simdi)
     }
 
     static func ornekCagrilar(_ t: Date) -> [Cagri] {
@@ -169,20 +182,7 @@ final class DemoArkaUc: ArkaUc {
         }
     }
 
-    // MARK: Müdür
-
-    func cagriGecmisi(subeId: String, bas: Date, son: Date?, devam: Any?) async throws -> GecmisSayfasi {
-        gecmisIstekleri += 1
-        try await okumaAdimi()
-        let hepsi = cagrilar.filter { c in
-            guard CagriDurumu.kapandi(c.durum), let an = c.olusturma else { return false }
-            return an >= bas && son.map { an < $0 } ?? true
-        }.sorted { $0.olusturma! > $1.olusturma! }
-        let ilk = devam as? Int ?? 0, sonraki = min(ilk + GecmisSayfasi.boyut, hepsi.count)
-        return GecmisSayfasi(cagrilar: Array(hepsi[ilk..<sonraki]), devam: sonraki - ilk < GecmisSayfasi.boyut ? nil : sonraki)
-    }
-
-    private func okumaAdimi() async throws {
+    func okumaAdimi() async throws {
         await okumaBekletici?()
         await Task.yield()
         if let h = okumaHatasi { throw h }
@@ -226,7 +226,7 @@ final class DemoArkaUc: ArkaUc {
         if !duyurular[i].okundu(uid) { duyurular[i].okuyanlar.append(uid) }
     }
 
-    private func yazmaAdimi() async throws {
+    func yazmaAdimi() async throws {
         yazmaSayisi += 1
         await Task.yield()
         if let h = yazmaHatasi { throw h }

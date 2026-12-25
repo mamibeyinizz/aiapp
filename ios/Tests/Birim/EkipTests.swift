@@ -1,0 +1,178 @@
+import XCTest
+@testable import QRServis
+
+/// Android `ManagerFeaturesTest` ile aynı örnekler.
+final class EkipTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    private let sa: TimeInterval = 3600
+
+    private func uye(_ id: String, _ ad: String, kullanici: String = "") -> EkipUyesi { EkipUyesi(id: id, ad: ad, kullaniciAdi: kullanici) }
+    private func acik(_ uid: String, bas: Date? = nil, mola: Date? = nil) -> Vardiya {
+        Vardiya(id: "v-\(uid)", baslangic: bas ?? t0, molada: mola != nil, molaBaslangic: mola, garsonUid: uid)
+    }
+
+    func testSira() {
+        let uyeler = [uye("u1", "Zeynep"), uye("u2", "ali"), uye("u3", "Çağrı"), uye("u4", "Ömer"), uye("u5", "Burak"), uye("u6", "", kullanici: "can")]
+        let v = Ekip.acikVardiyalar([acik("u1"), acik("u4", mola: t0), acik("u5")])
+        XCTAssertEqual(Ekip.sirala(uyeler, v).map(\.id), ["u5", "u1", "u4", "u2", "u6", "u3"])
+        XCTAssertEqual(Ekip.sirala([uye("b", "aynı"), uye("a", "Aynı")], [:]).map(\.id), ["a", "b"])
+        XCTAssertEqual(Ekip.acikVardiyalar([acik("u1", bas: t0), Vardiya(id: "yeni", baslangic: t0.addingTimeInterval(5), garsonUid: "u1")])["u1"]?.id, "yeni")
+    }
+
+    func testRozetVeErisimEtiketi() {
+        let simdi = t0.addingTimeInterval(3 * sa + 12 * 60)
+        XCTAssertEqual(Ekip.rozet(nil, simdi: simdi), "Vardiyada değil")
+        XCTAssertEqual(Ekip.rozet(acik("u"), simdi: simdi), "Vardiyada · 3 sa 12 dk")
+        XCTAssertEqual(Ekip.rozet(acik("u", mola: simdi.addingTimeInterval(-300)), simdi: simdi), "Molada · 5 dk")
+        XCTAssertEqual(Ekip.rozet(acik("u"), simdi: t0.addingTimeInterval(31 * sa)), "Vardiyada", "30 saatten uzun süre yazılmaz")
+        XCTAssertEqual(Ekip.rozet(acik("u"), simdi: t0.addingTimeInterval(-60)), "Vardiyada")
+        XCTAssertEqual(Ekip.rozet(acik("u", mola: t0), simdi: t0.addingTimeInterval(25 * sa)), "Molada")
+        var m = uye("u", "Mehmet")
+        XCTAssertEqual(Ekip.erisimEtiketi(m, acik("u"), simdi: simdi), "Mehmet, Garson, vardiyada, 3 sa 12 dk")
+        m.aktif = false
+        XCTAssertEqual(Ekip.erisimEtiketi(m, nil, simdi: simdi), "Mehmet, Garson, vardiyada değil, hesap pasif")
+        XCTAssertEqual(uye("u", "M", kullanici: "mehmet").hesapEtiketi, "@mehmet")
+        XCTAssertEqual(EkipUyesi(id: "u", kullaniciAdi: "mehmet", isletmeKodu: "kafe-a").hesapEtiketi, "mehmet @kafe-a")
+    }
+
+    func testBelgedenUye() {
+        XCTAssertNil(EkipUyesi(id: "m", veri: ["rol": "mudur"]))
+        XCTAssertEqual(EkipUyesi(id: "k", veri: ["rol": "komi", "ad": "Ece", "aktif": false])?.aktif, false)
+        XCTAssertEqual(EkipUyesi(id: "k", veri: ["rol": "bar"])?.aktif, true)
+        let v = Vardiya(id: "v", veri: ["durum": "kapali", "bitis": t0, "garsonUid": "g", "garsonAd": "Ali", "duzeltildi": true])
+        XCTAssertEqual(v, Vardiya(id: "v", bitis: t0, acik: false, garsonUid: "g", garsonAd: "Ali", duzeltildi: true))
+    }
+
+    func testUnutulmusVardiya() {
+        typealias U = UnutulmusVardiya
+        let v = acik("g")
+        XCTAssertFalse(U.kapatilabilir(v, simdi: t0.addingTimeInterval(12 * sa - 1)))
+        XCTAssertTrue(U.kapatilabilir(v, simdi: t0.addingTimeInterval(12 * sa)))
+        XCTAssertFalse(U.kapatilabilir(nil, simdi: t0))
+        var kapali = v
+        kapali.bitis = t0.addingTimeInterval(1)
+        XCTAssertFalse(U.kapatilabilir(kapali, simdi: t0.addingTimeInterval(20 * sa)))
+
+        let simdi = t0.addingTimeInterval(20 * sa)
+        XCTAssertEqual(U.onerilenBitis(v, simdi: simdi), t0.addingTimeInterval(8 * sa))
+        XCTAssertEqual(U.onerilenBitis(v, simdi: t0.addingTimeInterval(5 * sa)), t0.addingTimeInterval(5 * sa))
+        let gecMola = acik("g", mola: t0.addingTimeInterval(9 * sa)), erkenMola = acik("g", mola: t0.addingTimeInterval(4 * sa))
+        XCTAssertEqual(U.onerilenBitis(gecMola, simdi: simdi), t0.addingTimeInterval(9 * sa), "molanın başlangıcından önce önerilmez")
+        XCTAssertEqual(U.onerilenBitis(erkenMola, simdi: simdi), t0.addingTimeInterval(8 * sa))
+
+        XCTAssertNil(U.hata(v, bitis: t0.addingTimeInterval(1), simdi: simdi))
+        XCTAssertNil(U.hata(v, bitis: simdi, simdi: simdi))
+        XCTAssertEqual(U.hata(v, bitis: t0, simdi: simdi), "Bitiş, başlangıçtan sonra olmalı.")
+        XCTAssertEqual(U.hata(v, bitis: simdi.addingTimeInterval(1), simdi: simdi), "Bitiş şimdiden sonra olamaz.")
+        XCTAssertEqual(U.hata(erkenMola, bitis: t0.addingTimeInterval(4 * sa - 1), simdi: simdi), "Bitiş, açık molanın başlangıcından önce olamaz.")
+        XCTAssertNil(U.hata(erkenMola, bitis: t0.addingTimeInterval(4 * sa), simdi: simdi))
+
+        XCTAssertTrue(U.sunucuSaati(simdi, simdi: simdi))
+        XCTAssertTrue(U.sunucuSaati(simdi.addingTimeInterval(-119.999), simdi: simdi))
+        XCTAssertFalse(U.sunucuSaati(simdi.addingTimeInterval(-120), simdi: simdi))
+    }
+
+    private func kayit(_ id: String, _ dk: Double?, acik: Bool = false, molalar: [(Double, Double?)] = []) -> KisiKaydi {
+        KisiKaydi(vardiya: Vardiya(id: id, baslangic: t0, bitis: dk.map { t0.addingTimeInterval($0 * 60) }, acik: acik),
+                  molalar: molalar.enumerated().map { Mola(id: "\(id)-\($0.offset)", baslangic: t0.addingTimeInterval($0.element.0 * 60),
+                                                         bitis: $0.element.1.map { t0.addingTimeInterval($0 * 60) }) })
+    }
+
+    func testBrutMolaNet() {
+        let o = KisiOzeti([
+            kayit("a", 480, molalar: [(60, 90), (200, nil)]),  // açık kalmış mola düşülmez
+            kayit("b", 60),
+            kayit("suren", nil, acik: true, molalar: [(10, 40)]),  // Android bu 30 dakikayı da düşüyordu
+            kayit("uzun", 31 * 60),
+            kayit("ters", -5),
+        ])
+        XCTAssertEqual([o.brut, o.mola, o.net].map(KisiOzeti.toplam), ["9 sa", "30 dk", "8 sa 30 dk"])
+        XCTAssertEqual(o.haric, 3)
+        XCTAssertEqual([0, 59, 60].map(KisiOzeti.toplam), ["0 dk", "1 dk'dan kısa", "1 dk"])
+    }
+
+    func testKayitMetinleri() {
+        XCTAssertEqual(kayit("a", 72).toplamMetni, "1 saat 12 dakika")
+        XCTAssertEqual(kayit("a", nil, acik: true).toplamMetni, "Devam ediyor")
+        XCTAssertEqual(kayit("a", nil).toplamMetni, "Çıkış kaydı yok")
+        XCTAssertEqual(kayit("a", -1).toplamMetni, "Hatalı kayıt: zaman sırası bozuk")
+        XCTAssertEqual(kayit("a", 31 * 60).toplamMetni, "Hatalı kayıt: 30 saatten uzun")
+        XCTAssertEqual(KisiKaydi(vardiya: Vardiya(id: "a", bitis: t0, acik: false)).toplamMetni, "Giriş kaydı yok")
+        XCTAssertTrue(KisiKaydi.molaMetni(Mola(id: "m", baslangic: t0)).hasSuffix("→ Devam ediyor"))
+        XCTAssertTrue(KisiKaydi.molaMetni(Mola(id: "m", baslangic: t0, bitis: t0.addingTimeInterval(25 * sa))).hasSuffix("(Hatalı kayıt: 24 saatten uzun)"))
+    }
+}
+
+/// Android `AdminSiteTest`, `AdminSiteRetryTest`, `WpKullaniciSozlesmesiTest` ile aynı örnekler. Hiçbir test ağa çıkmaz.
+final class PersonelEklemeTests: XCTestCase {
+    private typealias P = PersonelEkleme
+
+    func testAdresYalnizKendiAlanimiz() {
+        for (ham, beklenen) in [
+            (" https://yonetim.qrmenuofficial.com/ ", "https://yonetim.qrmenuofficial.com"), ("https://qrmenuofficial.com", "https://qrmenuofficial.com"),
+            ("https://a.b.qrmenuofficial.com/", "https://a.b.qrmenuofficial.com"), ("http://yonetim.qrmenuofficial.com", nil), ("", nil), (nil, nil), ("https://", nil),
+            ("https://evilqrmenuofficial.com", nil), ("https://qrmenuofficial.com.evil.com", nil), ("https://yonetim.qrmenuofficial.com@evil.com", nil),
+            ("https://.qrmenuofficial.com", nil), ("https://yonetim.qrmenuofficial.com:8443", nil), ("   ", nil), ("https://qrmenuofficial.com?x=1", nil),
+        ] as [(String?, String?)] {
+            XCTAssertEqual(YonetimSitesi.temizle(ham), beklenen, ham ?? "nil")
+        }
+        XCTAssertEqual(YonetimSitesi.uc("http://x", "create-user").absoluteString, "https://yonetim.qrmenuofficial.com/wp-json/qrservis/v1/create-user")
+        XCTAssertEqual(YonetimSitesi.uc("https://x.qrmenuofficial.com/", "create-user").absoluteString, "https://x.qrmenuofficial.com/wp-json/qrservis/v1/create-user")
+    }
+
+    private func sonuc(_ istek: [String: String], _ kod: Int, _ govde: String) -> String? {
+        do { try P.degerlendir(istek: istek, .init(kod: kod, govde: Data(govde.utf8))); return nil } catch { return (error as? P.Hata)?.mesaj }
+    }
+
+    func testKodsuzSube() throws {
+        let i = try P.istek(ad: " Ali V ", kullaniciAdi: " Ali ", sifre: "sifre1", subeId: "b1", isletmeKodu: nil)
+        XCTAssertEqual(i, ["kullaniciAdi": "ali", "sifre": "sifre1", "rol": "garson", "ad": "Ali V", "branchId": "b1"])
+        XCTAssertNil(sonuc(i, 200, #"{"success":true}"#))
+        XCTAssertEqual(sonuc(i, 409, #"{"success":false,"msg":"Bu kullanıcı adı zaten kullanılıyor"}"#), "Bu kullanıcı adı zaten kullanılıyor")
+        XCTAssertEqual(sonuc(i, 500, #"{"success":false,"message":"Fatal error in wp-content"}"#), P.genel, "teknik metin gösterilmez")
+        XCTAssertEqual(sonuc(i, 404, #"{"code":"rest_no_route","message":"x"}"#), P.ulasilamiyor)
+        XCTAssertEqual(sonuc(i, 404, "<html>Not Found</html>"), P.ulasilamiyor)
+        XCTAssertEqual(sonuc(i, 404, #"{"code":"user_not_found"}"#), P.genel)
+        XCTAssertEqual(sonuc(i, 302, ""), P.ulasilamiyor)
+        XCTAssertEqual(sonuc(i, 200, "<html>"), P.genel)
+    }
+
+    func testKodluSube() throws {
+        let i = try P.istek(ad: "M", kullaniciAdi: "Mehmet", sifre: "sifre1", subeId: "b1", isletmeKodu: "kafe-a")
+        XCTAssertEqual(i, ["kodluKullaniciAdi": "mehmet", "isletmeKodu": "kafe-a", "eposta": "mehmet+kafe-a@qrservis.local",
+                           "sifre": "sifre1", "rol": "garson", "ad": "M", "branchId": "b1"])
+        XCTAssertNil(sonuc(i, 200, #"{"success":true,"isletmeKodu":"kafe-a","email":"mehmet+kafe-a@qrservis.local"}"#))
+        for g in [#"{"success":true}"#, #"{"success":true,"isletmeKodu":"kafe-a","email":"mehmet@qrservis.local"}"#,
+                  #"{"success":true,"isletmeKodu":"kafe-b","email":"mehmet+kafe-a@qrservis.local"}"#] {
+            XCTAssertEqual(sonuc(i, 200, g), P.onaysiz, g)
+        }
+        XCTAssertEqual(sonuc(i, 400, #"{"success":false,"msg":"Kullanıcı adı gerekli"}"#), P.guncelle)
+        XCTAssertEqual(sonuc(i, 409, #"{"success":false,"isletmeKodu":"kafe-a","msg":"Bu kullanıcı adı zaten kullanılıyor"}"#), "Bu kullanıcı adı zaten kullanılıyor")
+        XCTAssertThrowsError(try P.istek(ad: "M", kullaniciAdi: "a b", sifre: "sifre1", subeId: "b1", isletmeKodu: nil))
+    }
+
+    func testYenidenDeneme() async {
+        func calistir(_ y: [Result<(Int, String), P.GonderimHatasi>]) async -> (sonuc: String, istek: Int, bekleme: [Double]) {
+            var n = 0, bekleme: [Double] = []
+            do {
+                let r = try await P.gonder({
+                    n += 1
+                    let (kod, govde) = try y[min(n, y.count) - 1].get()
+                    return .init(kod: kod, govde: Data(govde.utf8))
+                }, bekle: { bekleme.append($0) })
+                return ("\(r.kod)", n, bekleme)
+            } catch { return ((error as? P.Hata)?.mesaj ?? "?", n, bekleme) }
+        }
+        func bekle(_ y: [Result<(Int, String), P.GonderimHatasi>], _ s: String, _ n: Int, _ b: [Double]) async {
+            let r = await calistir(y)
+            XCTAssertEqual(r.sonuc, s); XCTAssertEqual(r.istek, n, s); XCTAssertEqual(r.bekleme, b, s)
+        }
+        await bekle([.success((503, "<html>")), .success((502, "")), .success((200, "{}"))], "200", 3, [1, 2])
+        await bekle([.success((503, "Bad Gateway"))], P.mesgul, 3, [1, 2])
+        await bekle([.success((503, #" {"success":false}"#))], "503", 1, [])
+        await bekle([.success((504, "<html>"))], "504", 1, [])
+        await bekle([.failure(.baglanamadi), .success((200, "{}"))], "200", 2, [1])
+        await bekle([.failure(.yanitsiz)], P.yanitsiz, 1, [])
+        await bekle([.failure(.internetYok)], P.baglantiYok, 1, [])
+    }
+}

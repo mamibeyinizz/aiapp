@@ -1,13 +1,20 @@
 import Foundation
 
-/// `shifts` belgesinin personel ekranlarında gereken alanları.
-struct Vardiya: Equatable {
+/// `shifts` belgesi.
+struct Vardiya: Identifiable, Equatable {
     var id: String
     var baslangic: Date?
     var molada = false
     var molaBaslangic: Date?
     /// false: yazma sunucuya henüz ulaşmadı.
     var yazildi = true
+    var bitis: Date?
+    /// `durum == "acik"`
+    var acik = true
+    var garsonUid = ""
+    var garsonAd = ""
+    /// Müdür sonradan kapattı.
+    var duzeltildi = false
 }
 
 extension Vardiya {
@@ -16,7 +23,12 @@ extension Vardiya {
             id: id,
             baslangic: BelgeOku.zaman(veri, "baslangic", "startTimestamp", "startTime", "startAt", "createdAt"),
             molada: BelgeOku.mantiksal(veri["molada"]) ?? false,
-            molaBaslangic: BelgeOku.zaman(veri, "molaBaslangic", "breakStart")
+            molaBaslangic: BelgeOku.zaman(veri, "molaBaslangic", "breakStart"),
+            bitis: BelgeOku.zaman(veri, "bitis", "endTimestamp", "endTime", "endAt"),
+            acik: BelgeOku.metin(veri["durum"]) == "acik",
+            garsonUid: BelgeOku.metin(veri["garsonUid"]),
+            garsonAd: BelgeOku.metin(veri["garsonAd"]),
+            duzeltildi: BelgeOku.mantiksal(veri["duzeltildi"]) ?? false
         )
     }
 }

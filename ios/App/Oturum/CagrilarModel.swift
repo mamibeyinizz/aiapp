@@ -12,7 +12,7 @@ final class CagrilarModel: ObservableObject {
 
     private let arkaUc: ArkaUc
     private let profil: Profil
-    private let cevrimdisiGecikmesi: UInt64
+    private let seritDurumu: SeritDurumu
     private let saat: () -> Date
     private let uyarici: CagriUyarici?
     private let depo: UserDefaults
@@ -23,20 +23,19 @@ final class CagrilarModel: ObservableObject {
     private var sesBaslangici: Date?
     @Published private(set) var cagrilar: [Cagri] = []
     private var gecisler = CagriGecisleri()
-    private var hatalar: [String: VeriHatasi] = [:]
     private var bitir: [String: DinlemeyiBitir] = [:]
     private var pencere: Date?
     private var tik: Task<Void, Never>?
-    private var cevrimdisi: Task<Void, Never>?
 
     init(arkaUc: ArkaUc, profil: Profil, uyarici: CagriUyarici? = nil, cevrimdisiGecikmesi: TimeInterval = 5,
          depo: UserDefaults = .standard, saat: @escaping () -> Date = Date.init) {
         self.arkaUc = arkaUc
         self.profil = profil
         self.uyarici = uyarici
-        self.cevrimdisiGecikmesi = UInt64(cevrimdisiGecikmesi * 1_000_000_000)
+        seritDurumu = SeritDurumu(gecikme: cevrimdisiGecikmesi)
         self.depo = depo
         self.saat = saat
+        seritDurumu.degisti = { [weak self] in self?.serit = $0 }
         if profil.rol == .mudur { gizleme = depo.object(forKey: Self.gizlemeAnahtari) as? Date }
     }
 
@@ -59,7 +58,7 @@ final class CagrilarModel: ObservableObject {
         bitir.values.forEach { $0() }
         bitir = [:]
         tik?.cancel()
-        cevrimdisi?.cancel()
+        seritDurumu.durdur()
         sesiAyarla(acik: false)
     }
 
@@ -84,9 +83,7 @@ final class CagrilarModel: ObservableObject {
     }
 
     func tekrarDene() {
-        for ad in hatalar.keys { bitir.removeValue(forKey: ad)?() }
-        hatalar = [:]
-        serit = nil
+        for ad in seritDurumu.sifirla() { bitir.removeValue(forKey: ad)?() }
         baslat()
     }
 
@@ -98,37 +95,15 @@ final class CagrilarModel: ObservableObject {
             guard let self else { return }
             switch sonuc {
             case .success(let anlik):
-                hataBildir("cagrilar", nil)
-                baglantiyiIzle(anlik.onbellekten)
+                seritDurumu.geldi("cagrilar", onbellekten: anlik.onbellekten)
                 if let onay = gecisler.isle(anlik.cagrilar, simdi: saat()) { onayOlayi = onay }
                 if cagrilar != anlik.cagrilar { cagrilar = anlik.cagrilar }
                 if !yuklendi { yuklendi = true }
                 satirlariYenile()
                 uyariyiGuncelle()
-            case .failure(let h): hataBildir("cagrilar", h)
+            case .failure(let h): seritDurumu.hata("cagrilar", h)
             }
         }
-    }
-
-    /// Firestore çevrimdışıyken hata vermez, eski listeyi gösterir. Garson yeni çağrı gelmediğini sanmasın diye
-    /// sunucuyla eşitlenemeyen durum birkaç saniye sürerse "Bağlantı yok" şeridi çıkar.
-    private func baglantiyiIzle(_ onbellekten: Bool) {
-        if !onbellekten {
-            cevrimdisi?.cancel()
-            cevrimdisi = nil
-            hataBildir("baglanti", nil)
-        } else if cevrimdisi == nil {
-            cevrimdisi = Task { [weak self, cevrimdisiGecikmesi] in
-                try? await Task.sleep(nanoseconds: cevrimdisiGecikmesi)
-                if !Task.isCancelled { self?.hataBildir("baglanti", .ag) }
-            }
-        }
-    }
-
-    private func hataBildir(_ kaynak: String, _ hata: VeriHatasi?) {
-        hatalar[kaynak] = hata
-        let yeni = VeriHatasi.enOnemli(hatalar.values)
-        if serit != yeni { serit = yeni }
     }
 
     /// Satırlar yalnız değiştiyse yayınlanır. Saniyelik tik, yalnız ekranda 20 sn sonra düşecek kapanmış çağrı varken çalışır.

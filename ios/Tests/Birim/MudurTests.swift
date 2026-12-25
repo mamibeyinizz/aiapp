@@ -112,6 +112,133 @@ final class MudurModelTests: XCTestCase {
         XCTAssertEqual(m.cagrilar.count, 60)
         XCTAssertNil(m.hata)
     }
+
+    // MARK: Ekip
+
+    func testEkipListesiIkiDinleyiciyiBekler() async {
+        let arka = DemoArkaUc()
+        let m = EkipModel(arkaUc: arka, profil: mudur, cevrimdisiGecikmesi: 0.05)
+        m.baslat()
+        XCTAssertTrue(m.yuklendi)
+        XCTAssertEqual(m.uyeler.map(\.id), ["garson", "can", "burak", "mehmet", "zeynep"])
+        arka.vardiyalarDinleyen?(.failure(.diger))
+        XCTAssertEqual(m.serit, .diger)
+        XCTAssertEqual(m.uyeler.count, 5, "hata eldeki listeyi silmez")
+        m.tekrarDene()
+        XCTAssertNil(m.serit)
+
+        let m2 = EkipModel(arkaUc: arka, profil: mudur, cevrimdisiGecikmesi: 0.05)
+        arka.ekip = []
+        m2.baslat()
+        XCTAssertEqual(m2.uyeler, [])
+        XCTAssertTrue(m2.yuklendi)
+        arka.ekipDinleyen?(.success(Anlik(deger: [], onbellekten: true)))
+        await sartiBekle { m2.serit == .ag }
+        arka.ekipDinleyen?(.success(Anlik(deger: [])))
+        XCTAssertNil(m2.serit)
+    }
+
+    func testCevrimdisiBosOnbellekEkipYokDemekDegil() {
+        let arka = DemoArkaUc()
+        arka.demoOnbellekten = true
+        arka.ekipVardiyalari = []
+        let m = EkipModel(arkaUc: arka, profil: mudur)
+        m.baslat()
+        XCTAssertFalse(m.yuklendi, "vardiyalar sunucudan gelmeden kimse \"Vardiyada değil\" görünmez")
+        arka.vardiyalarDinleyen?(.success(Anlik(deger: [])))
+        XCTAssertTrue(m.yuklendi)
+        m.durdur()
+    }
+
+    func testUnutulanVardiyaKapanir() async throws {
+        let arka = DemoArkaUc()
+        let m = EkipModel(arkaUc: arka, profil: mudur)
+        m.baslat()
+        let erken = try XCTUnwrap(m.acikVardiyalar["garson"]), v = try XCTUnwrap(m.acikVardiyalar["can"])
+        let h1 = await m.vardiyayiKapat(erken, bitis: Date())
+        XCTAssertNotNil(h1, "12 saat dolmadan kapatılamaz")
+        let h2 = await m.vardiyayiKapat(v, bitis: v.baslangic!)
+        XCTAssertEqual(h2, "Bitiş, başlangıçtan sonra olmalı.")
+        XCTAssertEqual(arka.yazmaSayisi, 0)
+        arka.yazmaHatasi = .izin
+        let h3 = await m.vardiyayiKapat(v, bitis: v.baslangic!.addingTimeInterval(8 * 3600))
+        XCTAssertEqual(h3, "Erişim izniniz yok")
+        arka.yazmaHatasi = nil
+        let h4 = await m.vardiyayiKapat(v, bitis: v.baslangic!.addingTimeInterval(8 * 3600))
+        XCTAssertNil(h4)
+        XCTAssertNil(m.acikVardiyalar["can"])
+        XCTAssertEqual(m.bildirim, "Vardiya kapatıldı.")
+        let k = KisiModel(arkaUc: arka, uye: m.uyeler.first { $0.id == "can" }!, subeId: "demo-sube")
+        await k.sec(.ozel(v.baslangic!, v.baslangic!))
+        XCTAssertEqual(k.kayitlar.map(\.toplamMetni), ["8 saat"])
+        XCTAssertEqual(k.kayitlar.first?.vardiya.duzeltildi, true)
+        XCTAssertEqual(KisiOzeti.toplam(k.ozet.net), "8 sa")
+    }
+
+    func testKisiDetayiDonemVeHata() async {
+        let t = Date(), arka = DemoArkaUc(simdi: t)
+        let k = KisiModel(arkaUc: arka, uye: arka.ekip[0], subeId: "demo-sube", saat: { t })
+        arka.okumaHatasi = .ag
+        await k.yukle()
+        XCTAssertEqual(k.hata, .ag)
+        XCTAssertFalse(k.yuklendi)
+        arka.okumaHatasi = nil
+        await k.sec(.ozel(t.addingTimeInterval(-10 * 86_400), t))
+        XCTAssertEqual(k.kayitlar.map(\.id), ["v1", "vg1", "vg2"])
+        XCTAssertEqual([k.ozet.brut, k.ozet.mola, k.ozet.net].map(KisiOzeti.toplam), ["16 sa", "30 dk", "15 sa 30 dk"])
+        XCTAssertEqual(k.ozet.haric, 1)
+    }
+
+    func testPersonelSilme() async {
+        let arka = DemoArkaUc()
+        let m = EkipModel(arkaUc: arka, profil: mudur)
+        m.baslat()
+        let u = m.uyeler[0]
+        arka.yazmaHatasi = .ag
+        await m.sil(u)
+        XCTAssertEqual(m.bildirim, "Bağlantı hatası, tekrar deneyin")
+        XCTAssertEqual(m.uyeler.count, 5)
+        arka.yazmaHatasi = nil
+        await m.sil(u)
+        XCTAssertEqual(m.bildirim, "Personel silindi.")
+        XCTAssertFalse(m.uyeler.contains(u))
+    }
+
+    func testGarsonEklemeSahteSunucuyla() async {
+        let arka = DemoArkaUc()
+        let m = EkipModel(arkaUc: arka, profil: mudur, bekle: { _ in })
+        m.baslat()
+        func ekle(_ ad: String = "Deniz Er", _ k: String = "Deniz", _ s: String = "gizli-123") async -> String? { await m.garsonEkle(ad: ad, kullaniciAdi: k, sifre: s) }
+        var istekler: [(URL, [String: String])] = []
+        arka.wpYaniti = { istekler.append(($0, $1)); return .init(kod: 503, govde: Data()) }
+        let bos = await ekle(" "), kisa = await ekle("Deniz", "deniz", "12345")
+        XCTAssertEqual(bos, "Lütfen tüm alanları doldurunuz.")
+        XCTAssertEqual(kisa, "Şifre en az 6 karakter olmalı")
+        XCTAssertTrue(istekler.isEmpty)
+        let mesgul = await ekle()
+        XCTAssertEqual(mesgul, PersonelEkleme.mesgul)
+        XCTAssertEqual(istekler.count, 3)
+        XCTAssertEqual(istekler[0].0.absoluteString, "https://yonetim.qrmenuofficial.com/wp-json/qrservis/v1/create-user")
+        XCTAssertEqual(istekler[0].1, ["idToken": "demo-anahtar", "kullaniciAdi": "deniz", "sifre": "gizli-123", "rol": "garson", "ad": "Deniz Er", "branchId": "demo-sube"])
+
+        arka.okumaHatasi = .ag
+        let kodYok = await ekle()
+        XCTAssertEqual(kodYok, "Bağlantı hatası, tekrar deneyin")
+        XCTAssertEqual(istekler.count, 3, "şube kodu okunamadan istek gitmez")
+        arka.okumaHatasi = nil
+        arka.wpYaniti = nil
+        let oldu = await ekle()
+        XCTAssertNil(oldu)
+        XCTAssertEqual(m.bildirim, "Garson başarıyla oluşturuldu.")
+        XCTAssertTrue(m.uyeler.contains { $0.kullaniciAdi == "deniz" })
+        let ayni = await ekle()
+        XCTAssertEqual(ayni, "Bu kullanıcı adı zaten kullanılıyor")
+    }
+
+    private func sartiBekle(_ sart: () -> Bool) async {
+        for _ in 0..<200 where !sart() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(sart())
+    }
 }
 
 final class DonemTests: XCTestCase {
