@@ -11,7 +11,7 @@ Tarih: 2026-12-25 · Kaynak: `main` b5f5265 (Android 34.0); Faz 1–2 41677c8 (3
 
 ## 1. Özellik envanteri (ekran ekran, rol rol)
 
-Durum: ✅ yapıldı (Faz 1–2) · 🟡 kodu yazıldı, ilk macOS koşusu bekliyor (Faz 3) · F4–F5 planlanan faz.
+Durum: ✅ yapıldı (Faz 1–3) · 🟡 kodu yazıldı, ilk macOS koşusu bekliyor (Faz 4) · F5 planlanan faz.
 
 ### Ortak
 
@@ -38,23 +38,24 @@ Durum: ✅ yapıldı (Faz 1–2) · 🟡 kodu yazıldı, ilk macOS koşusu bekli
 
 | Ekran | Özellikler | Faz |
 |---|---|---|
-| Çağrılar | Garsonla aynı liste (vardiya şartı yok), "Onaylananları gizle", yeni yönetim duyurusu şeridi | 🟡 F3 |
-| Çağrı Geçmişi | 50'lik sayfalar; Bugün/Bu Hafta/Bu Ay/tarih aralığı | 🟡 F3 |
-| Ekip | Garson ekle (WordPress üzerinden), sil, vardiyada/molada rozeti, unutulan vardiyayı kapat (12 sa+), kişi detayı: brüt/mola/net süre | 🟡 F3 |
-| Gün Sonu Raporu | Tipe göre çağrı, ortalama/en uzun yanıt, personel onay/vardiya/mola | 🟡 F3 |
-| Duyurular | Şubeye/kişiye gönder, düzenle, pasifleştir, kim okudu | 🟡 F3 |
-| Şube Konumu | Harita, GPS'ten al, elle koordinat, yarıçap; konum izni yoksa harita ve elle giriş | 🟡 F3 |
-| Ekip, kişi detayı, rapor | `konumDogrulandi` tam olarak `false` ise "Konum doğrulanmadı" | 🟡 F3 |
+| Çağrılar | Garsonla aynı liste (vardiya şartı yok), "Onaylananları gizle", yeni yönetim duyurusu şeridi | ✅ |
+| Çağrı Geçmişi | 50'lik sayfalar; Bugün/Bu Hafta/Bu Ay/tarih aralığı | ✅ |
+| Ekip | Garson ekle (WordPress üzerinden), sil, vardiyada/molada rozeti, unutulan vardiyayı kapat (12 sa+), kişi detayı: brüt/mola/net süre | ✅ |
+| Gün Sonu Raporu | Tipe göre çağrı, ortalama/en uzun yanıt, personel onay/vardiya/mola | ✅ |
+| Duyurular | Şubeye/kişiye gönder, düzenle, pasifleştir, kim okudu | ✅ |
+| Şube Konumu | Harita, GPS'ten al, elle koordinat, yarıçap; konum izni yoksa harita ve elle giriş | ✅ |
+| Ekip, kişi detayı, rapor | `konumDogrulandi` tam olarak `false` ise "Konum doğrulanmadı" | ✅ |
 
 ### Admin
 
 | Ekran | Özellikler | Faz |
 |---|---|---|
-| Şubeler | Liste, ekle, düzenle, aktif/pasif, sil | F4 |
-| Şube detayı › Kullanıcılar | Ara, süz, toplu pasife al, müdür/garson ekle, düzenle, aktif/pasif, sil | F4 |
-| Şube detayı › Personel | Vardiya detayları ve toplamlar | F4 |
-| Şube detayı › Duyurular | Tüm şubeler / şube / kişi | F4 |
-| Şube detayı › Şube | Konum ve konum kontrolü, API anahtarı (gör, kopyala, yenile), Tehlikeli Bölge | F4 |
+| Şubeler | Liste, ekle, düzenle, aktif/pasif, sil; ad ve slug çakışma denetimi; "Konum girilmemiş" uyarısı | 🟡 F4 |
+| Duyurular (genel) | Bütün duyurular tek listede, gönder | 🟡 F4 |
+| Şube detayı › Kullanıcılar | Ara, süz, toplu pasife al, müdür/garson ekle, düzenle, aktif/pasif, sil | 🟡 F4 |
+| Şube detayı › Personel | Vardiya detayları ve toplamlar (salt okunur) | 🟡 F4 |
+| Şube detayı › Duyurular | Tüm şubeler / şube / kişi; gönder, düzenle, pasifleştir, sil, kim okudu | 🟡 F4 |
+| Şube detayı › Şube | Konum ve konum kontrolü, API anahtarı (gör, kopyala, yenile), Tehlikeli Bölge | 🟡 F4 |
 
 ### Mutfak / Bar / Komi
 
@@ -127,8 +128,8 @@ Alan yalnız vardiya **açılırken** yazılır (kurallar sonradan değiştirmey
 | **2** ✅ | Garson tamam: vardiya/mola, geçmiş, duyurular, ses ve titreşim (ön plan), ayarlar, hakkında; mutfak/bar/komi için Vardiyam | Konum kararı (§5) |
 | **2.5** | **Arka plan bildirimi**: `calls` oluşunca Cloud Function gönderimi, APNs anahtarı, token alanı, izin ekranı | **Blaze planı**, Apple hesabı (bireysel), kural değişikliği (iOS token alanı) |
 | **TestFlight** | İmzalı derleme (CI'da), gerçek iPhone'da garson denemesi | Apple hesabı, gerçek Firebase dosyası |
-| **3** 🟡 | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme/düzenleme/pasifleştirme, şube konumu; ekip, kişi detayı ve raporda `konumDogrulandi == false` için **"Konum doğrulanmadı"**. **İlk koşu kırmızı (`f7c72cf`, 2026-12-25): tek hata bir testin eski beklenen değeriydi, ekran akışları iPhone ve iPad'de geçti. Düzeltme ve tasarım maddeleri eklendi; koşu yeşil çıkmadan tamam sayılmaz** | Android'deki aynı gösterim (§2 notu) yapılmadı |
-| **4** | Admin: şubeler, kullanıcılar, personel, duyurular, API anahtarı | — |
+| **3** ✅ | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme/düzenleme/pasifleştirme, şube konumu; ekip, kişi detayı ve raporda `konumDogrulandi == false` için **"Konum doğrulanmadı"**. `0e46140` koşusu yeşil, görüntüler incelendi, 2026-12-25'te kapandı | Android'deki aynı gösterim (§2 notu) yapılmadı |
+| **4** 🟡 | Admin: şubeler, kullanıcılar, personel, duyurular, API anahtarı. Kod ve testler yazıldı, **macOS'ta henüz derlenmedi**; koşu yeşil çıkmadan tamam sayılmaz | — |
 | **5** | Mağaza: hesap silme, demo şube, gizlilik beyanı, ekran görüntüleri, inceleme | §4 kararları |
 
 Garsona dağıtım eşiği Faz 2.5'tir, Faz 2 değil.
@@ -184,6 +185,33 @@ Faz 3:
 
 `firestore.rules` ile Android arasında müdür izinlerinde çelişki bulunmadı. Yeni kural ya da indeks gerekmedi.
 
+Faz 4:
+
+- Her admin yazması denetim kaydıyla tek toplu yazmadadır. Android'de kullanıcı silme, aktif/pasif, toplu pasif, ad/rol değişikliği ve duyuru silme hiç kayıt bırakmıyor; şube işlemlerinde kayıt ayrı yazılıyor.
+- Toplu pasife alma 399 kullanıcı + 1 denetim kaydı = en çok 400 yazımlık parçalarla gider. Düşen parça diğerlerini durdurmaz; "399 kullanıcı pasife alındı, 1 kullanıcı alınamadı ve hâlâ aktif" denir.
+- Şube düzenlerken ad ve slug çakışması da denetlenir; denetim listeden değil sunucudan taze okunarak yapılır, okunamazsa kaydedilmez. İki admin aynı anda aynı slug'ı kaydederse kural bunu engellemez.
+- `createdAt` alanı olmayan şube de listelenir (Android sıralama yüzünden gizliyor).
+- Konum kontrolü açık ama koordinatı olmayan şube, kartında ve ayarında "Konum girilmemiş" yazar.
+- API anahtarı gizli başlar, ekrandan çıkınca ya da uygulama arka plana geçince yeniden gizlenir; kopyası yalnız bu cihazda ve 60 sn kalır. Yönetici anahtar ekrandayken kendisi ekran görüntüsü alırsa engellenemez.
+- Şube silme penceresi yalnız şube kaydının silindiğini söyler, kullanıcı varsa sayısını gösterir, şube adını yazdırır.
+- Personel sekmesi admin için salt okunurdur: vardiya kapatma ve silme düğmeleri yok.
+- Kullanıcı şifresi güncelleme penceresi yazılmadı (istenen kapsamda yok).
+- Mutfak/bar/komi eklenemez; var olanlar listelenir, adı düzenlenir, pasife alınır, silinir.
+- Pasife alma metni "giriş yapamaz" demez: bugün iki uygulama da pasif kullanıcının girişini engellemiyor, yalnız kurallar veriyi kapatıyor.
+- Müdür ve admin köklerinde başlık solda durur. iOS sığan başlığı ortalayıp sığmayanı sola alıyordu.
+
+**Faz 4'te bulunan Android hataları ve açıkları (düzeltilmedi):**
+
+1. **Şube `apiKey` alanını o şubenin bütün personeli okuyabilir.** `branches` okuma kuralı alan ayırmıyor; garsonun ve müdürün okuyabildiği emülatörde denendi. Çözüm kural ya da veri taşıma ister. Android kaynağındaki nota göre anahtar açık depolarda kullanılmıyor.
+2. Kurallar adminin kendisini ya da başka bir admini pasife almasını ve silmesini engellemez; koruma yalnız uygulamadadır.
+3. Toplu pasife almada ikinci parça düşerse sonuç yanlış bildiriliyor.
+4. Şube düzenlemede çakışma denetimi yok; "İ" harfi slug'da birleşik noktalı "i̇" bırakıyor.
+5. Şube silinince kullanıcılarına hiçbir ekrandan ulaşılamıyor.
+6. Şube listesi `address` alanını okumuyor.
+7. Onay metinleri pasif kullanıcının "artık giriş yapamayacağını" söylüyor; doğru değil.
+
+Yeni kural ya da indeks gerekmedi.
+
 ## 4. App Store engelleri
 
 Kaynak: App Review Guidelines (son güncelleme 16 Ekim 2026), 2026-12-23'te okundu.
@@ -236,11 +264,12 @@ Bekliyor:
 | `7bfe68f`, 1. | 18 dk 30 sn | Yeşil |
 | `7bfe68f`, 2. | 19 dk 27 sn | Yeşil |
 | `f7c72cf` (Faz 3) | 28 dk 17 sn | Kırmızı: `testVardiyaVeSubeDinleyicileri`, beklenen değerde yeni `garsonUid`/`garsonAd` yoktu |
+| `0e46140` (Faz 3) | 36 dk 52 sn | Yeşil; yavaş makine, derleme 8 dk 17 sn |
 
-- `f7c72cf` koşusundan sonra bu ay için yaklaşık 158 dk kaldı.
-- Faz 3 için önceki 22–25 dk tahmini tutmadı. `f7c72cf` günlüğünde `waitForExistence` beklemeleri iki cihazda 138 sn, komuttan ilk teste geçen süre iPhone'da 68, iPad'de 69 sn.
-- Yapılan iki kısaltma: zaten ekranda olan öğe beklenmiyor; testler hazır `.xctestrun` ile koşuyor (dosya yoksa ya da birden çoksa `ci/test.sh` hatayla durur).
-- Sonraki koşu **[Tahmin]** 25 dk 30 sn – 27 dk. 25 dakikanın altı bu iki değişiklikle büyük olasılıkla tutmaz. Ayda en çok 9 tam koşu.
+- `0e46140` koşusundan sonra bu ay için yaklaşık 121 dk kaldı **[Tahmin]**.
+- `0e46140` için verilen 25 dk 30 sn – 27 dk tahmini tutmadı: makine yavaştı (derleme 8 dk 17 sn). Süre tahminleri iki kez üst üste düşük çıktı.
+- Kısaltmalar: zaten ekranda olan öğe beklenmiyor; testler hazır `.xctestrun` ile koşuyor (dosya yoksa ya da birden çoksa `ci/test.sh` hatayla durur); konusu giriş olmayan demo testleri oturumu açık başlıyor (yalnız DEBUG derlemesi ve `-demoVeri` ile); admin akışı iPad'de yalnız ana ekranı görüntülüyor.
+- Faz 4 koşusu **[Tahmin]** normal makinede 31–36 dk, yavaş makinede 40–46 dk. Üst sınır (`max_build_duration`) 45'ten 60'a çıkarıldı. Bu ay en çok 2–3 tam koşu kalır.
 
 ### GitHub Actions (Faz 1–2 geçmişi)
 
