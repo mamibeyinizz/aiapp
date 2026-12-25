@@ -1,6 +1,6 @@
 # QR Servis iOS — Plan
 
-Tarih: 2026-12-23 · Kaynak: `main` 41677c8 (Android 33.0) taraması · Etiketler: **[Kesin]** kaynaktan doğrulandı, **[Muhtemel]** güçlü çıkarım, **[Tahmin]** doğrulanmadı.
+Tarih: 2026-12-25 · Kaynak: `main` b5f5265 (Android 34.0); Faz 1–2 41677c8 (33.0) taramasıyla yazıldı · Etiketler: **[Kesin]** kaynaktan doğrulandı, **[Muhtemel]** güçlü çıkarım, **[Tahmin]** doğrulanmadı.
 
 ## 0. Önce bilinmesi gerekenler
 
@@ -11,7 +11,7 @@ Tarih: 2026-12-23 · Kaynak: `main` 41677c8 (Android 33.0) taraması · Etiketle
 
 ## 1. Özellik envanteri (ekran ekran, rol rol)
 
-Durum: ✅ yapıldı (Faz 1–2) · F3–F5 planlanan faz.
+Durum: ✅ yapıldı (Faz 1–2) · 🟡 kodu yazıldı, ilk macOS koşusu bekliyor (Faz 3) · F4–F5 planlanan faz.
 
 ### Ortak
 
@@ -38,12 +38,13 @@ Durum: ✅ yapıldı (Faz 1–2) · F3–F5 planlanan faz.
 
 | Ekran | Özellikler | Faz |
 |---|---|---|
-| Çağrılar | Garsonla aynı liste (vardiya şartı yok), "Onaylananları gizle", yeni yönetim duyurusu şeridi | F3 |
-| Çağrı Geçmişi | 50'lik sayfalar; Bugün/Bu Hafta/Bu Ay/tarih aralığı | F3 |
-| Ekip | Garson ekle (WordPress üzerinden), sil, vardiyada/molada rozeti, unutulan vardiyayı kapat (12 sa+), kişi detayı: brüt/mola/net süre | F3 |
-| Gün Sonu Raporu | Tipe göre çağrı, ortalama/en uzun yanıt, personel onay/vardiya/mola | F3 |
-| Duyurular | Şubeye/kişiye gönder, düzenle, pasifleştir, kim okudu | F3 |
-| Şube Konumu | Harita, GPS'ten al, elle koordinat, yarıçap | F3 |
+| Çağrılar | Garsonla aynı liste (vardiya şartı yok), "Onaylananları gizle", yeni yönetim duyurusu şeridi | 🟡 F3 |
+| Çağrı Geçmişi | 50'lik sayfalar; Bugün/Bu Hafta/Bu Ay/tarih aralığı | 🟡 F3 |
+| Ekip | Garson ekle (WordPress üzerinden), sil, vardiyada/molada rozeti, unutulan vardiyayı kapat (12 sa+), kişi detayı: brüt/mola/net süre | 🟡 F3 |
+| Gün Sonu Raporu | Tipe göre çağrı, ortalama/en uzun yanıt, personel onay/vardiya/mola | 🟡 F3 |
+| Duyurular | Şubeye/kişiye gönder, düzenle, pasifleştir, kim okudu | 🟡 F3 |
+| Şube Konumu | Harita, GPS'ten al, elle koordinat, yarıçap; konum izni yoksa harita ve elle giriş | 🟡 F3 |
+| Ekip, kişi detayı, rapor | `konumDogrulandi` tam olarak `false` ise "Konum doğrulanmadı" | 🟡 F3 |
 
 ### Admin
 
@@ -126,7 +127,7 @@ Alan yalnız vardiya **açılırken** yazılır (kurallar sonradan değiştirmey
 | **2** ✅ | Garson tamam: vardiya/mola, geçmiş, duyurular, ses ve titreşim (ön plan), ayarlar, hakkında; mutfak/bar/komi için Vardiyam | Konum kararı (§5) |
 | **2.5** | **Arka plan bildirimi**: `calls` oluşunca Cloud Function gönderimi, APNs anahtarı, token alanı, izin ekranı | **Blaze planı**, Apple hesabı (bireysel), kural değişikliği (iOS token alanı) |
 | **TestFlight** | İmzalı derleme (CI'da), gerçek iPhone'da garson denemesi | Apple hesabı, gerçek Firebase dosyası |
-| **3** | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme, şube konumu; ekip/vardiya/rapor ekranlarında `konumDogrulandi == false` için **"Konum doğrulanmadı"** | Android'deki aynı gösterim (§2 notu) |
+| **3** 🟡 | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme/düzenleme/pasifleştirme, şube konumu; ekip, kişi detayı ve raporda `konumDogrulandi == false` için **"Konum doğrulanmadı"**. **Kod hazır (2026-12-25), ilk Codemagic koşusu bekliyor; koşu yeşil çıkmadan tamam sayılmaz** | Android'deki aynı gösterim (§2 notu) yapılmadı |
 | **4** | Admin: şubeler, kullanıcılar, personel, duyurular, API anahtarı | — |
 | **5** | Mağaza: hesap silme, demo şube, gizlilik beyanı, ekran görüntüleri, inceleme | §4 kararları |
 
@@ -155,6 +156,30 @@ Faz 2:
 - Pil optimizasyonu ve fiş uyarısı satırları yok (iOS'ta karşılığı yok / `ORDERS_ENABLED` kapalı). Titreşim satırı iPad'de gizli.
 - Geçmiş, Android'deki gibi yalnız son 24 saati gösterir.
 
+Faz 3:
+
+- **Düzenle ve Pasifleştir Android'in müdür ekranında yok.** `firestore.rules` gönderene `title`, `message`, `active` alanlarını açıyor; iOS buna göre yazıldı. Pasif duyuru hiçbir listede görünmez, geri açma ekranı yok. Düzenlemede okuyanlar sıfırlanmaz.
+- **Android duyuruyu gönderdikten sonra hedefin bildirim jetonu yoksa "bildirim gönderilemedi" diyor.** iOS yalnız "Duyuru gönderildi" der; bildirimi istemci yollamıyor.
+- **"Konum doğrulanmadı" yalnız iPhone/iPad'den açılan vardiyalarda çıkabilir**: Android 34.0 `konumDogrulandi` alanını yazmıyor da okumuyor da (§2 notu duruyor).
+- Kişi detayında kişinin bütün vardiyaları okunur, dönem cihazda süzülür: garsonUid + branchId + baslangic yeni bir bileşik indeks isterdi.
+- Unutulan vardiyayı kapatırken bitiş, başlangıç ile şimdi arasında serbestçe seçilir; Android yalnız ilk üç günü sunuyor.
+- Personelin aktif/pasif durumu yalnız gösterilir; Android'de müdür değiştirebiliyor, Faz 3 kapsamında istenmedi.
+- Garson eklerken: site yönlendirme yaparsa şifre ve oturum anahtarı ikinci adrese gönderilmez, hata verilir. Yanıt gelmeden zaman aşımı olursa istek yinelenmez, "hesap açılmış olabilir" denir. Android bağlantı aşamasındaki zaman aşımında yeniden deniyor.
+- Şube Konumu MapKit kullanır, adres araması yok; adres alanı yazılmaz. Konum açıklaması (Info.plist) müdürün kullanımını da anlatacak şekilde değişti: garson ve müdür aynı metni görür.
+- Duyuru ve şube konumu, denetim kaydıyla tek toplu yazmadadır; Android önce işi, sonra kaydı ayrı yazıyor.
+- Raporda personel Türkçe alfabeye göre sıralanır; Android "Ç"yi "Z"den sonraya koyuyor. Sayılar aynı (`GunRaporuTests`, Android `ManagerFeaturesTest` verisi).
+- Masa başlığı Android 34.0'daki kurala göre güncellendi ("Teras 2", önceden "Masa Teras 2").
+
+**Faz 3'te bulunan Android hataları (düzeltilmedi, iOS'a taşınmadı):**
+
+1. Çağrı Geçmişi: yükleme sürerken seçilen süzgeç yok sayılıyor; ekranda eski dönemin verisi kalıyor.
+2. Kişi detayı: toplama dahil edilmeyen (açık ya da hatalı) vardiyaların molası da netten düşülüyor; net süre olduğundan kısa çıkabiliyor.
+3. Gün Sonu Raporu: mola okuması başarısız olursa mola 0 sayılıyor, hata gösterilmiyor.
+4. Şube Konumu: haritadan ve GPS'ten kaydederken yarıçap sınırları (20–5000 m) denetlenmiyor; konum taşınınca eski `address` belgede kalıyor.
+5. Personel silme yalnız `users` belgesini siliyor, giriş hesabı kalıyor (iOS'ta da aynı: istemciden silinemez; §4 "Hesap silme").
+
+`firestore.rules` ile Android arasında müdür izinlerinde çelişki bulunmadı. Yeni kural ya da indeks gerekmedi.
+
 ## 4. App Store engelleri
 
 Kaynak: App Review Guidelines (son güncelleme 16 Ekim 2026), 2026-12-23'te okundu.
@@ -164,7 +189,7 @@ Kaynak: App Review Guidelines (son güncelleme 16 Ekim 2026), 2026-12-23'te okun
 | **Hesap silme** | 5.1.1(v): "If your app supports account creation, you must also offer account deletion within the app." Pasife alma yetmez; web sayfasına bağlantı olabilir; telefon/e-posta ile talep yeterli sayılmaz | Profilim > Hesabımı sil. Auth hesabı + `users` belgesi silinmeli → sunucu tarafı gerekir (`deleteStaffUser` hazır, bayrağı kapalı, deploy durumu doğrulanmadı). Alternatif: hesap **açmayı** iOS'tan çıkarmak; şartı büyük ölçüde düşürür **[Muhtemel]**, ama inceleyici yine isteyebilir |
 | **Demo hesap** | 2.1(a): giriş varsa demo hesap ve çalışan sunucu şart | Canlı projede ayrı "Apple İnceleme" şubesi; admin, müdür, garson hesapları; örnek çağrı ve sipariş. Şubede konum kontrolü kapalı olmalı: inceleyici izin verirse şube dışında sayılır ve vardiya açamaz. Uygulama içi demo modu yalnız Apple önceden onaylarsa olur |
 | **Zorunlu izin** | 5.1.2(i) konum ve bildirim şart koşulamaz | Konumsuz vardiya yolu Faz 2'de yapıldı; bildirim reddedilince uygulama çalışmaya devam eder (Faz 2.5) |
-| **Gizlilik beyanı** | App Store Connect'te etiket + uygulama ve mağazada politika bağlantısı (5.1.1(i)) | Beyan: ad, kullanıcı kimliği, kullanıcı içeriği (onay, vardiya, duyuru), FCM gelince cihaz kimliği. Hepsi kimliğe bağlı, amaç "App Functionality", izleme yok. Garsonun konumu yalnız cihazda karşılaştırıldığı için "toplanan veri" değil. `PrivacyInfo.xcprivacy` eklendi. Politika sayfası iOS'u ve hesap silmeyi anlatmalı |
+| **Gizlilik beyanı** | App Store Connect'te etiket + uygulama ve mağazada politika bağlantısı (5.1.1(i)) | Beyan: ad, kullanıcı kimliği, kullanıcı içeriği (onay, vardiya, duyuru), FCM gelince cihaz kimliği. Hepsi kimliğe bağlı, amaç "App Functionality", izleme yok. Garsonun konumu yalnız cihazda karşılaştırıldığı için "toplanan veri" değil. **Faz 3 ile değişti:** müdür bulunduğu yeri şube konumu olarak kaydedebilir; koordinat işletmenin adresi olarak sunucuya yazılır, mağaza formunda "Precise Location" beyanı gerekip gerekmediği Faz 5'te netleştirilmeli **[Muhtemel gerekir]**. `PrivacyInfo.xcprivacy` eklendi. Politika sayfası iOS'u ve hesap silmeyi anlatmalı |
 | **Dağıtım türü** | aşağıda | **Öneri: Unlisted** |
 | **Tek uygulama** | 4.3(a): aynı uygulamanın birden çok Bundle ID'si yasak | Müşteri başına ayrı uygulama çıkarma; tek uygulama, şube girişle ayrılır |
 | **Ödeme** | 3.1.3(c): kurumlara doğrudan satılan hizmet uygulama dışında satılabilir | Uygulamada fiyat, satın alma, "abone ol" metni olmasın |
@@ -197,6 +222,20 @@ Bekliyor:
 2. **Hesap silme yolu** (§4): Faz 5'ten önce karar.
 
 ## 6. macOS dakika maliyeti
+
+### Codemagic (şu an kullanılan)
+
+Ücretsiz bütçe **ayda 250 dk, M2 makine**. Koşu yalnız elle başlatılır; push, PR ya da etiket hiçbir şey tetiklemez.
+
+| Koşu | Süre | Sonuç |
+|---|---|---|
+| `7bfe68f`, 1. | 18 dk 30 sn | Yeşil |
+| `7bfe68f`, 2. | 19 dk 27 sn | Yeşil |
+
+- 2026-12-25'te bu ay için yaklaşık 186 dk kaldı.
+- Faz 3 koşusu **[Tahmin]** 22–25 dk: iPhone'da müdür akışı ve büyük yazı, iPad'de müdür akışı, emülatörde müdür testleri eklendi. Ayda en çok 10 tam koşu.
+
+### GitHub Actions (Faz 1–2 geçmişi)
 
 [Kesin] Depo özel. Fiyat: macOS 0,062 USD/dk, Linux 0,006 USD/dk (yaklaşık 10 kat). Her iş yukarı yuvarlanır. Aylık dahil kullanım: Free 12 USD, Pro 18 USD; Android iş akışlarıyla ortak.
 
