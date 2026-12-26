@@ -211,10 +211,13 @@ class EkranTesti: XCTestCase {
     }
 
     /// Öğe ekrana gelene kadar sayfayı kaydırır. Alttan sürüklenir: ekranın ortasındaki harita kaydırmayı yutar.
+    /// Klavye açıksa onun üstünden başlanır: tuşun üstünden sürüklemek sayfayı kaydırmaz, alana harf yazabilir.
     func gorunene(_ e: XCUIElement) {
         for _ in 0..<4 where !(e.exists && e.isHittable) {
-            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.85))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.45)))
+            let klavye = app.keyboards.firstMatch, boy = app.frame.height
+            let alt = klavye.exists && klavye.frame.minY > boy * 0.3 ? min(0.85, klavye.frame.minY / boy - 0.04) : 0.85
+            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: alt))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: max(0.1, alt - 0.4))))
         }
     }
 
