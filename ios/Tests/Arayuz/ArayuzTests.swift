@@ -704,6 +704,43 @@ final class DemoEkranTests: EkranTesti {
         bekle(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Silinmiş şube'")).firstMatch)
     }
 
+    /// Hesabımı Sil: açık vardiya engeli, yanlış şifre, başarılı silme. Tek oturumda; iPad'de koşmaz.
+    func test15_HesabimiSil() {
+        acikOturum("garson")
+        bekle(oge("shift_card_open"))
+        let satir = app.buttons["delete_account_button"]
+        sekme("Profilim", satir)
+        gorunene(satir)
+        dokun(satir) { self.oge("silme_engeli").exists }
+        etiketBekle("silme_engeli", "Önce vardiyanızı bitirin.")
+        XCTAssertFalse(oge("delete_account_password").exists, "vardiya açıkken silme formu")
+        goruntu("63-hesap-sil-vardiya-acik", durgun: true)
+
+        sekme("Vardiyam", app.buttons["end_shift_button_tab"])
+        dokun(app.buttons["end_shift_button_tab"]) { self.app.alerts["Vardiyayı Bitir"].exists }
+        dokun(app.alerts.buttons["Vardiyayı Bitir"]) { !self.app.alerts["Vardiyayı Bitir"].exists }
+        bekle(oge("vardiya_kapali"))
+
+        // Sayfa sekmede açık kalır; vardiya bitince engelin yerine form gelir. `durgun`: yazmadan önce geçiş biter.
+        sekme("Profilim", oge("delete_account_password"))
+        XCTAssertFalse(oge("silme_engeli").exists)
+        goruntu("64-hesap-sil-onay", durgun: true)
+        yaz("delete_account_password", "yanlis\n")
+        let sil = app.buttons["delete_account_confirm"]
+        gorunene(sil)
+        dokun(sil) { self.oge("delete_account_error").exists }
+        etiketBekle("delete_account_error", "Şifre hatalı. Hiçbir şey silinmedi.")
+        goruntu("65-hesap-sil-yanlis-sifre", durgun: true)
+
+        // Uygulama yanlış şifreyi temizler: alan boştur, `yaz` yeterli (gizli alanın değeri noktalardır, `doldur` okuyamaz).
+        yaz("delete_account_password", sifre + "\n")
+        gorunene(sil)
+        dokun(sil) { self.app.buttons["login_button"].exists }
+        bekle(app.buttons["login_button"])
+        etiketBekle("login_info_text", "Hesabınız silindi.")
+        goruntu("66-hesap-silindi", durgun: true)
+    }
+
     /// Süzgeç çiplerinin kimliği sırayla verilir ve sıra boş rollere göre kayar; sayısıyla aranır.
     private func kullaniciCipi(_ metin: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'user_filter_' AND label CONTAINS %@", metin)).firstMatch

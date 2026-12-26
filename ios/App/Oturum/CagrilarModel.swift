@@ -16,7 +16,7 @@ final class CagrilarModel: ObservableObject {
     private let saat: () -> Date
     private let uyarici: CagriUyarici?
     private let depo: UserDefaults
-    private static let gizlemeAnahtari = "cagri.gizleme"
+    static let gizlemeAnahtari = "cagri.gizleme"
     /// Müdürün "Onaylananları gizle" anı; Android gibi yalnız bu cihazda tutulur.
     private var gizleme: Date?
     /// Çağrı sesi bu andan sonra oluşan çağrılar için çalar; nil: ses kapalı.

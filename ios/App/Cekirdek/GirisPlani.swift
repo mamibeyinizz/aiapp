@@ -51,6 +51,8 @@ enum GirisPlani {
 /// Auth hatasının uygulamadaki karşılığı; metinler Android `ErrorUtils.kt` ile aynı.
 enum GirisHatasi: Error, Equatable {
     case kimlik, ag, cokDeneme, gecersizGirdi, devreDisi, diger
+    /// Jeton eskimiş ya da iptal edilmiş: işlem için yeniden giriş gerekir.
+    case oturumGecersiz
     /// Sahte (deneme) Firebase yapılandırmasıyla derlenmiş uygulama; canlı sisteme bağlanamaz.
     case yapilandirmaYok
 
@@ -61,6 +63,7 @@ enum GirisHatasi: Error, Equatable {
         case .cokDeneme: return "Çok fazla deneme yapıldı, lütfen biraz bekleyin"
         case .gecersizGirdi: return "Giriş bilgileri geçersiz"
         case .devreDisi: return "Kullanıcı hesabı devre dışı bırakılmış"
+        case .oturumGecersiz: return "Oturumunuzun süresi doldu. Yeniden giriş yapın."
         case .yapilandirmaYok: return "Bu deneme sürümü canlı sisteme bağlı değil (Firebase yapılandırması eklenmemiş)."
         }
     }
@@ -73,6 +76,7 @@ enum GirisHatasi: Error, Equatable {
         case 17010: self = .cokDeneme
         case 17008: self = .gecersizGirdi
         case 17005: self = .devreDisi
+        case 17014, 17017, 17021: self = .oturumGecersiz  // requiresRecentLogin, invalidUserToken, userTokenExpired
         default: self = .diger
         }
     }

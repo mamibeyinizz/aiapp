@@ -76,6 +76,13 @@ struct GirisEkrani: View {
 
             girisDugmesi.padding(.top, 22)
 
+            if let bilgi = oturum.girisBilgisi {
+                Text(bilgi).yazi(.bodyMedium, Renk.metin).multilineTextAlignment(.center)
+                    .padding(.top, 10)
+                    .accessibilityIdentifier("login_info_text")
+                    .task(id: bilgi) { UIAccessibility.post(notification: .announcement, argument: bilgi) }
+            }
+
             if let hata = oturum.girisHatasi {
                 Text(hata).yazi(.bodyMedium, Renk.kirmiziMetin).multilineTextAlignment(.center)
                     .padding(.top, 10)

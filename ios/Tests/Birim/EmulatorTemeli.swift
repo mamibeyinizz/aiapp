@@ -14,11 +14,11 @@ class EmulatorTemeli: XCTestCase {
         try await Self.baglantiyiBekle()
     }
 
-    private static var bagli = false
+    static var bagli = false
 
     /// SDK ilk bağlantıyı 10 sn'de kuramazsa okuma `.ag` döner. Sunucudan gelen herhangi bir yanıt (oturumsuz okumada `.izin`)
     /// bağlantının kurulduğunu gösterir; testler ancak ondan sonra başlar.
-    private static func baglantiyiBekle() async throws {
+    static func baglantiyiBekle() async throws {
         guard !bagli else { return }
         let son = Date().addingTimeInterval(90)
         while !bagli {

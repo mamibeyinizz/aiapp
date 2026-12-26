@@ -6,7 +6,8 @@ import Foundation
 @MainActor
 final class FirebaseArkaUc: ArkaUc {
     let auth: Auth
-    let db: Firestore
+    /// Yalnız `yerelVeriyiSil` değiştirir.
+    private(set) var db: Firestore
     private let sahteYapilandirma: Bool
     /// Emülatörde ve sahte yapılandırmada nil: gerçek siteye istek atılamaz.
     let wpGonderici: WpGonderici?
@@ -14,12 +15,16 @@ final class FirebaseArkaUc: ArkaUc {
 
     /// `emulator`: yalnız testlerde; her zaman sahte yapılandırma kullanılır, canlı projeye bağlanamaz.
     init(emulator: Bool = false) {
+        #if !DEBUG
+        precondition(!emulator, "emülatör yalnız Debug derlemesinde")
+        #endif
         let (secenekler, sahte) = Self.yapilandirma(yalnizSahte: emulator)
         if FirebaseApp.app() == nil { FirebaseApp.configure(options: secenekler) }
         auth = Auth.auth()
         db = Firestore.firestore()
         sahteYapilandirma = sahte && !emulator
         wpGonderici = sahte || emulator ? nil : WpGonderici()
+        #if DEBUG
         if emulator {
             auth.useEmulator(withHost: "localhost", port: 9099)
             let ayar = db.settings
@@ -28,15 +33,19 @@ final class FirebaseArkaUc: ArkaUc {
             ayar.cacheSettings = MemoryCacheSettings()
             db.settings = ayar
         }
+        #endif
     }
 
-    /// Gerçek `GoogleService-Info.plist` eklenmişse o, yoksa depodaki sahte dosya.
+    /// Gerçek `GoogleService-Info.plist` eklenmişse o. Yoksa Debug'da depodaki sahte dosya; Release derlemesi zaten durur
+    /// (denetim/magaza.sh), yine de çıkmış bir paket sahte projeye bağlanmak yerine açılışta durur.
     private static func yapilandirma(yalnizSahte: Bool) -> (FirebaseOptions, sahte: Bool) {
         if !yalnizSahte, let yol = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist"),
            let s = FirebaseOptions(contentsOfFile: yol) { return (s, false) }
-        guard let yol = Bundle.main.path(forResource: "GoogleService-Info-Sahte", ofType: "plist"),
-              let s = FirebaseOptions(contentsOfFile: yol) else { fatalError("Firebase yapılandırma dosyası pakette yok") }
-        return (s, true)
+        #if DEBUG
+        if let yol = Bundle.main.path(forResource: "GoogleService-Info-Sahte", ofType: "plist"),
+           let s = FirebaseOptions(contentsOfFile: yol) { return (s, true) }
+        #endif
+        fatalError("GoogleService-Info.plist pakette yok ya da okunamadı")
     }
 
     // MARK: Oturum
@@ -67,6 +76,64 @@ final class FirebaseArkaUc: ArkaUc {
             let belge = try await db.collection("users").document(uid).getDocument()
             return KullaniciKaydi(uid: uid, veri: belge.data())
         } catch { throw Self.hata(error) }
+    }
+
+    // MARK: Hesabımı Sil
+
+    func acikVardiyaVar(uid: String) async throws -> Bool {
+        try await yaz {
+            try await !self.db.collection("shifts")
+                .whereField("garsonUid", isEqualTo: uid).whereField("durum", isEqualTo: "acik").getDocuments(source: .server).isEmpty
+        }
+    }
+
+    func sifreyiDogrula(_ sifre: String) async throws {
+        guard let k = auth.currentUser, let eposta = k.email else { throw GirisHatasi.oturumGecersiz }
+        do {
+            try await k.reauthenticate(with: EmailAuthProvider.credential(withEmail: eposta, password: sifre))
+        } catch {
+            throw GirisHatasi(authKodu: (error as NSError).code)
+        }
+    }
+
+    func kullaniciBelgesiniSil(uid: String) async throws {
+        try await yaz { try await Self.islemleSil(self.db.collection("users").document(uid), self.db) }
+    }
+
+    /// `delete()` çevrimdışıyken kuyruğa girip bağlantı gelince silerdi; işlem (transaction) çevrimdışıyken hata verir.
+    /// Olmayan belgede kural `resource`u okuyamayıp reddeder; bu yüzden önce okunur.
+    private nonisolated static func islemleSil(_ belge: DocumentReference, _ db: Firestore) async throws {
+        try await withCheckedThrowingContinuation { (d: CheckedContinuation<Void, Error>) in
+            db.runTransaction({ islem, hata in
+                do {
+                    if try islem.getDocument(belge).exists { islem.deleteDocument(belge) }
+                } catch let h as NSError {
+                    hata?.pointee = h
+                }
+                return nil
+            }, completion: { _, hata in
+                if let hata { d.resume(throwing: hata) } else { d.resume() }
+            })
+        }
+    }
+
+    func girisHesabiniSil(uid: String) async throws {
+        guard let k = auth.currentUser, k.uid == uid else { throw GirisHatasi.oturumGecersiz }
+        do {
+            try await k.delete()
+        } catch {
+            let kod = (error as NSError).code
+            guard kod == AuthErrorCode.userNotFound.rawValue else { throw GirisHatasi(authKodu: kod) }
+            cikisYap()  // önceki denemenin yanıtı kaybolmuş; hesap zaten silinmiş
+        }
+    }
+
+    /// Yeni örnek aynı adımda yerine konur: kapatılmış örneği kullanan çağrı uygulamayı çökertir.
+    func yerelVeriyiSil() {
+        let eski = db, ayar = eski.settings
+        eski.terminate { _ in eski.clearPersistence(completion: nil) }
+        db = Firestore.firestore()
+        db.settings = ayar
     }
 
     // MARK: Dinleyiciler

@@ -51,6 +51,13 @@ final class DemoArkaUc: ArkaUc {
     var ekipDinleyen: (@MainActor (Result<Anlik<[EkipUyesi]>, VeriHatasi>) -> Void)?
     var vardiyalarDinleyen: (@MainActor (Result<Anlik<[Vardiya]>, VeriHatasi>) -> Void)?
     private(set) var cikisSayisi = 0
+    // Hesabımı Sil
+    enum SilmeAdimi: Equatable { case vardiya, sifre, belge, hesap, yerel }
+    private(set) var silmeAdimlari: [SilmeAdimi] = []
+    private(set) var silinenBelgeler: Set<String> = []
+    private(set) var silinenHesaplar: Set<String> = []
+    /// Testte seçilen adımı düşürür.
+    var silmeHatasi: ((SilmeAdimi) -> Error?)?
     private var dinleyen: (@MainActor (Result<CagriAnlik, VeriHatasi>) -> Void)?
     private var dustu: (@MainActor () -> Void)?
     private var vardiyaDinleyen: (@MainActor (Result<Vardiya?, VeriHatasi>) -> Void)?
@@ -126,7 +133,7 @@ final class DemoArkaUc: ArkaUc {
     func girisYap(eposta: String, sifre: String) async throws -> String {
         try? await Task.sleep(nanoseconds: 150_000_000)
         let ad = eposta.components(separatedBy: "@")[0]
-        guard sifre == Self.sifre, Rol(rawValue: ad.components(separatedBy: ".")[0]) != nil else { throw GirisHatasi.kimlik }
+        guard sifre == Self.sifre, Rol(rawValue: ad.components(separatedBy: ".")[0]) != nil, !silinenHesaplar.contains(ad) else { throw GirisHatasi.kimlik }
         oturumAc(ad)
         return ad
     }
@@ -156,8 +163,47 @@ final class DemoArkaUc: ArkaUc {
 
     func kullaniciKaydi(uid: String) async throws -> KullaniciKaydi {
         if let s = kayitSonucu { return try s.get() }
+        if silinenBelgeler.contains(uid) { return .yok }
         return Self.kayit(uid)
     }
+
+    private func silmeAdimi(_ a: SilmeAdimi) async throws {
+        silmeAdimlari.append(a)
+        await Task.yield()
+        if let h = silmeHatasi?(a) { throw h }
+    }
+
+    func acikVardiyaVar(uid: String) async throws -> Bool {
+        try await silmeAdimi(.vardiya)
+        return vardiya != nil
+    }
+
+    func sifreyiDogrula(_ sifre: String) async throws {
+        try await silmeAdimi(.sifre)
+        if sifre != Self.sifre { throw GirisHatasi.kimlik }
+    }
+
+    /// Sunucudaki gibi: profili kalmayan kişinin bütün dinleyicileri izin hatası alır.
+    func kullaniciBelgesiniSil(uid: String) async throws {
+        try await silmeAdimi(.belge)
+        silinenBelgeler.insert(uid)
+        dinleyen?(.failure(.izin))
+        vardiyaDinleyen?(.failure(.izin))
+        molaDinleyen?(.failure(.izin))
+        duyuruDinleyen?.degisti(.failure(.izin))
+        ekipDinleyen?(.failure(.izin))
+        vardiyalarDinleyen?(.failure(.izin))
+    }
+
+    /// SDK gibi silince oturumu da düşürür.
+    func girisHesabiniSil(uid: String) async throws {
+        try await silmeAdimi(.hesap)
+        guard oturumUid == uid else { throw GirisHatasi.oturumGecersiz }
+        silinenHesaplar.insert(uid)
+        oturumuDusur()
+    }
+
+    func yerelVeriyiSil() { silmeAdimlari.append(.yerel) }
 
     private static func kayit(_ uid: String) -> KullaniciKaydi {
         guard let rol = Rol(rawValue: uid.components(separatedBy: ".")[0]) else { return .yok }

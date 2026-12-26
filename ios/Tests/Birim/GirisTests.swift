@@ -109,6 +109,7 @@ final class GirisPlaniTests: XCTestCase {
         XCTAssertEqual(GirisHatasi(authKodu: 17020), .ag)
         XCTAssertEqual(GirisHatasi(authKodu: 17010), .cokDeneme)
         XCTAssertEqual(GirisHatasi(authKodu: 17005), .devreDisi)
+        for kod in [17014, 17017, 17021] { XCTAssertEqual(GirisHatasi(authKodu: kod), .oturumGecersiz) }
         XCTAssertEqual(GirisHatasi(authKodu: 99999), .diger)
     }
 }

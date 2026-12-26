@@ -35,6 +35,18 @@ protocol ArkaUc: MudurUclari, AdminUclari {
     func oturumDususunuDinle(_ dustu: @escaping @MainActor () -> Void)
     func kullaniciKaydi(uid: String) async throws -> KullaniciKaydi
 
+    // Hesabımı Sil: adımlar bu sırayla çağrılır (OturumModel.hesabiSil). Hiçbiri çevrimdışı kuyruğa girmez.
+    /// Yanıt sunucudan gelir; çevrimdışıyken `.ag`, hesap pasifse (vardiya okuyamaz) `.izin`.
+    func acikVardiyaVar(uid: String) async throws -> Bool
+    /// Oturumdaki hesabın şifresini Firebase'e yeniden doğrulatır.
+    func sifreyiDogrula(_ sifre: String) async throws
+    /// `users/{uid}`; belge zaten yoksa da başarılıdır.
+    func kullaniciBelgesiniSil(uid: String) async throws
+    /// Giriş hesabı; zaten silinmişse de başarılıdır. Oturum kapanmışsa ya da eskimişse `.oturumGecersiz`.
+    func girisHesabiniSil(uid: String) async throws
+    /// Cihazdaki veri önbelleği.
+    func yerelVeriyiSil()
+
     func cagrilariDinle(subeId: String, baslangic: Date, _ degisti: @escaping @MainActor (Result<CagriAnlik, VeriHatasi>) -> Void) -> DinlemeyiBitir
     /// `.success(nil)`: açık vardiya yok (sunucudan doğrulanmış).
     func acikVardiyayiDinle(uid: String, _ degisti: @escaping @MainActor (Result<Vardiya?, VeriHatasi>) -> Void) -> DinlemeyiBitir

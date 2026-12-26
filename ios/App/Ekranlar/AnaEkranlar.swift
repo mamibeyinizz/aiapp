@@ -193,6 +193,11 @@ struct ProfilEkrani: View {
                         MenuSatiri(ikon: "rectangle.portrait.and.arrow.right", baslik: "Çıkış Yap", aciklama: "Hesaptan güvenli çıkış yapın", renk: Renk.kirmiziMetin)
                     }
                     .accessibilityIdentifier("logout_button")
+                    Divider().overlay(Renk.kenar)
+                    NavigationLink { PersonelHesapSilme(vardiya: vardiya) } label: {
+                        MenuSatiri(ikon: "trash.fill", baslik: HesapSilmeEkrani.baslik, aciklama: "Giriş hesabınız kalıcı olarak silinir", renk: Renk.kirmiziMetin)
+                    }
+                    .accessibilityIdentifier("delete_account_button")
                 }
                 .kart()
             }

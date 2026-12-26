@@ -6,6 +6,7 @@ enum MudurHedefi: Hashable {
     case ayarlar
     case rapor
     case konum
+    case hesapSilme
     case kisi(EkipUyesi)
 }
 
@@ -77,6 +78,7 @@ struct MudurAnaEkran: View {
         case .ayarlar: AyarlarEkrani(uyarilar: uyarilar)
         case .rapor: GunRaporuEkrani(arkaUc: arkaUc, profil: profil)
         case .konum: SubeKonumuEkrani(arkaUc: arkaUc, konum: konum, profil: profil)
+        case .hesapSilme: HesapSilmeEkrani(vardiyaAcik: false)
         case .kisi(let u): KisiDetayiEkrani(uye: u, ekip: ekip)
         }
     }
@@ -106,6 +108,7 @@ private struct MudurSayfasi<Icerik: View, Hedef: View>: View {
                             Button { yol.append(.rapor) } label: { Label("Gün Sonu Raporu", systemImage: "chart.bar.doc.horizontal") }
                             Button { yol.append(.ayarlar) } label: { Label("Ayarlar", systemImage: "speaker.wave.2") }
                             Button { yol.append(.konum) } label: { Label("Şube Konumu", systemImage: "mappin.and.ellipse") }
+                            Button(role: .destructive) { yol.append(.hesapSilme) } label: { Label(HesapSilmeEkrani.baslik, systemImage: "trash") }
                         }
                     }
                 }

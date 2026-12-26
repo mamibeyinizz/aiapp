@@ -66,6 +66,7 @@ struct KokEkran: View {
         Group {
             switch oturum.durum {
             case .cikis: GirisEkrani()
+            case .silmeYarim: SilmeYarimEkrani()
             case .acik(let p):
                 AnaEkran(profil: p, arkaUc: oturum.arkaUc, cihaz: cihaz)
                     .id("\(p.uid)|\(p.rol.rawValue)|\(p.subeId)")  // hesap/rol/şube değişince dinleyiciler baştan kurulur
