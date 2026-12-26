@@ -11,7 +11,7 @@ Tarih: 2026-12-25 · Kaynak: `main` b5f5265 (Android 34.0); Faz 1–2 41677c8 (3
 
 ## 1. Özellik envanteri (ekran ekran, rol rol)
 
-Durum: ✅ yapıldı (Faz 1–3) · 🟡 kodu yazıldı, ilk macOS koşusu bekliyor (Faz 4) · F5 planlanan faz.
+Durum: ✅ yapıldı (Faz 1–3) · 🟡 kodu yazıldı, yeşil macOS koşusu bekliyor (Faz 4) · F5 planlanan faz.
 
 ### Ortak
 
@@ -129,7 +129,7 @@ Alan yalnız vardiya **açılırken** yazılır (kurallar sonradan değiştirmey
 | **2.5** | **Arka plan bildirimi**: `calls` oluşunca Cloud Function gönderimi, APNs anahtarı, token alanı, izin ekranı | **Blaze planı**, Apple hesabı (bireysel), kural değişikliği (iOS token alanı) |
 | **TestFlight** | İmzalı derleme (CI'da), gerçek iPhone'da garson denemesi | Apple hesabı, gerçek Firebase dosyası |
 | **3** ✅ | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme/düzenleme/pasifleştirme, şube konumu; ekip, kişi detayı ve raporda `konumDogrulandi == false` için **"Konum doğrulanmadı"**. `0e46140` koşusu yeşil, görüntüler incelendi, 2026-12-25'te kapandı | Android'deki aynı gösterim (§2 notu) yapılmadı |
-| **4** 🟡 | Admin: şubeler, kullanıcılar, personel, duyurular, API anahtarı. Kod ve testler yazıldı, **macOS'ta henüz derlenmedi**; koşu yeşil çıkmadan tamam sayılmaz | — |
+| **4** 🟡 | Admin: şubeler, kullanıcılar, personel, duyurular, API anahtarı. İlk koşu kırmızı (`41921f8`): iPhone'da 182 test geçti, 4 arayüz testi başlık denetiminde durdu; iPad 3/3. Uygulama değil test düzeltildi. **Admin akışının ilk ekrandan sonrası iPhone'da henüz hiç koşmadı**; koşu yeşil çıkmadan tamam sayılmaz | — |
 | **5** | Mağaza: hesap silme, demo şube, gizlilik beyanı, ekran görüntüleri, inceleme | §4 kararları |
 
 Garsona dağıtım eşiği Faz 2.5'tir, Faz 2 değil.
@@ -198,7 +198,9 @@ Faz 4:
 - Kullanıcı şifresi güncelleme penceresi yazılmadı (istenen kapsamda yok).
 - Mutfak/bar/komi eklenemez; var olanlar listelenir, adı düzenlenir, pasife alınır, silinir.
 - Pasife alma metni "giriş yapamaz" demez: bugün iki uygulama da pasif kullanıcının girişini engellemiyor, yalnız kurallar veriyi kapatıyor.
-- Müdür ve admin köklerinde başlık solda durur. iOS sığan başlığı ortalayıp sığmayanı sola alıyordu.
+- Müdür ve admin köklerinde başlık solda durur. iOS sığan başlığı ortalayıp sığmayanı sola alıyordu. Başlık çubukta etkileşimsiz bir yazı olduğu için arayüz testinde `isHittable` false döner; testler bu iki rolde çerçeveyi denetler (`baslikSolda`).
+
+**Final telefon testine not (VoiceOver):** gerçek iPhone'da müdürün üç sekmesinde ve admin kökünde (a) parmakla başlığın üstüne basınca, (b) sağa kaydırarak gezerken, (c) rotorda "Başlıklar" seçiliyken başlık bir kez ve "başlık" olarak okunmalı. [Muhtemel] Okunur: yazı erişilebilirlik ağacında ve `isHeader` işaretli. (a) kesin değil: testte dokunma noktası başlığa düşmüyor.
 
 **Faz 4'te bulunan Android hataları ve açıkları (düzeltilmedi):**
 
@@ -265,11 +267,12 @@ Bekliyor:
 | `7bfe68f`, 2. | 19 dk 27 sn | Yeşil |
 | `f7c72cf` (Faz 3) | 28 dk 17 sn | Kırmızı: `testVardiyaVeSubeDinleyicileri`, beklenen değerde yeni `garsonUid`/`garsonAd` yoktu |
 | `0e46140` (Faz 3) | 36 dk 52 sn | Yeşil; yavaş makine, derleme 8 dk 17 sn |
+| `41921f8` (Faz 4) | bildirilmedi | Kırmızı: iPhone 182 geçti, 4 kırık (test4, 5, 10, 11; hepsi başlıkta `isHittable`); iPad 3/3 |
 
-- `0e46140` koşusundan sonra bu ay için yaklaşık 121 dk kaldı **[Tahmin]**.
+- `0e46140` koşusundan sonra bu ay için yaklaşık 121 dk kaldı **[Tahmin]**; `41921f8` koşusunun süresi bundan düşülmedi.
 - `0e46140` için verilen 25 dk 30 sn – 27 dk tahmini tutmadı: makine yavaştı (derleme 8 dk 17 sn). Süre tahminleri iki kez üst üste düşük çıktı.
 - Kısaltmalar: zaten ekranda olan öğe beklenmiyor; testler hazır `.xctestrun` ile koşuyor (dosya yoksa ya da birden çoksa `ci/test.sh` hatayla durur); konusu giriş olmayan demo testleri oturumu açık başlıyor (yalnız DEBUG derlemesi ve `-demoVeri` ile); admin akışı iPad'de yalnız ana ekranı görüntülüyor.
-- Faz 4 koşusu **[Tahmin]** normal makinede 31–36 dk, yavaş makinede 40–46 dk. Üst sınır (`max_build_duration`) 45'ten 60'a çıkarıldı. Bu ay en çok 2–3 tam koşu kalır.
+- Faz 4 koşusu **[Tahmin]** normal makinede 31–36 dk, yavaş makinede 40–46 dk. Üst sınır (`max_build_duration`) 45'ten 60'a çıkarıldı. `41921f8`den sonra bu ay en çok 1–2 tam koşu kalır.
 
 ### GitHub Actions (Faz 1–2 geçmişi)
 
