@@ -472,9 +472,11 @@ private struct SolBaslik: ViewModifier {
             .lineLimit(1)
             .fixedSize()
             .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("sol_baslik")
     }
 
-    /// Ortadaki sistem başlığının yerini tutar; yoksa başlık iki kez görünürdü.
+    /// Ortadaki sistem başlığının yerini tutar; yoksa başlık iki kez görünürdü. `accessibilityHidden`e rağmen iOS bu 1×1 öğeye
+    /// çubuğun başlığını etiket olarak veriyor: başlığı adıyla arayan test bunu bulur, `sol_baslik` ile aranmalı.
     private var bosluk: some View { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
 }
 

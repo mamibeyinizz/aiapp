@@ -6,6 +6,7 @@ import XCTest
 class EkranTesti: XCTestCase {
     var app: XCUIApplication!
     private var baslikHatalari: [String] = []
+    private var dokumYazildi = false
 
     override func setUp() { continueAfterFailure = false }
 
@@ -143,22 +144,25 @@ class EkranTesti: XCTestCase {
         erisilir(app.navigationBars[ad].staticTexts[ad], file: file, line: line)
     }
 
-    /// Müdür ve admin köklerinin başlığı (`solBaslik`) çubukta etkileşimsiz bir yazıdır; ekranda olsa da `isHittable` false döner.
-    /// Bunun yerine çerçevesi denetlenir: boş değil, pencerenin içinde ve solda. Diğer ekranlar `baslikGorunur` kullanır.
-    /// Hata akışı durdurmaz, sonraki görüntüler yine çekilir; testin sonunda `baslikSonucu()` çağrılmalıdır.
-    func baslikSolda(_ ad: String, _ sure: TimeInterval = 25) {
+    /// Müdür ve admin köklerinin başlığı (`solBaslik`): kimliği ve adıyla aranır, çerçevesi pencerenin içinde ve solda olmalıdır.
+    /// Gezinme çubuğunda adla aranmaz: iOS o adı ortadaki 1×1 yer tutucuya da veriyor. Kimlik tek başına da yetmez: öbür sekmelerin
+    /// başlığı ağaçta kalabilir. Hata akışı durdurmaz, sonraki görüntüler yine çekilir; testin sonunda `baslikSonucu()` çağrılmalıdır.
+    /// `dokum`: çubuğun erişilebilirlik ağacı başarıda da günlüğe yazılır; hatada kendiliğinden, testte bir kez yazılır.
+    func baslikSolda(_ ad: String, _ sure: TimeInterval = 8, dokum: Bool = false) {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        let e = app.navigationBars[ad].staticTexts[ad].firstMatch, son = Date().addingTimeInterval(sure)
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'sol_baslik' AND label == %@", ad)).firstMatch
+        let son = Date().addingTimeInterval(sure)
         var hata: String
         repeat {
-            hata = "çubukta yok"
+            hata = "bulunamadı"
             if !parolaPenceresiniKapat(), e.exists {
                 let c = e.frame, pencere = app.windows.firstMatch.frame
-                if c.width <= 0 || c.height <= 0 || !pencere.contains(c) {
+                if c.width <= 1 || c.height <= 1 || !pencere.contains(c) {
                     hata = "ekranda değil: \(c), pencere \(pencere)"
                 } else if c.minX >= 60 {
                     hata = "solda değil: \(c)"
                 } else {
+                    if dokum { cubukDokumu(ad) }
                     return
                 }
             }
@@ -166,6 +170,13 @@ class EkranTesti: XCTestCase {
         } while Date() < son
         baslikHatalari.append("\(ad) başlığı \(hata)")
         print("BAŞLIK HATASI: \(ad) başlığı \(hata)")  // test daha önce başka yerde kırılırsa da günlükte kalsın
+        cubukDokumu(ad)
+    }
+
+    private func cubukDokumu(_ ad: String) {
+        guard !dokumYazildi else { return }
+        dokumYazildi = true
+        print("ÇUBUK DÖKÜMÜ (\(ad)):\n\(app.navigationBars.firstMatch.debugDescription)\nÇUBUK DÖKÜMÜ SONU")
     }
 
     /// Toplanan başlık hatalarını tek seferde bildirir.
@@ -173,12 +184,30 @@ class EkranTesti: XCTestCase {
         if !baslikHatalari.isEmpty { XCTFail(baslikHatalari.joined(separator: "\n"), file: file, line: line) }
     }
 
-    /// Alana odaklanıp yazar. Metnin sonundaki satır sonu tek satırlık alanda klavyeyi kapatır.
+    /// Boş alana odaklanıp yazar; dolu alanda `doldur` kullanılır. Metnin sonundaki satır sonu tek satırlık alanda klavyeyi kapatır.
     func yaz(_ kimlik: String, _ metin: String) {
         let e = bekle(oge(kimlik))
         gorunene(e)
         dokun(e) { self.app.keyboards.firstMatch.exists && self.odakta(e) }
         e.typeText(metin)
+    }
+
+    /// Tek satırlık dolu alanı temizleyip `metin`i baştan yazar, değerini denetler, klavyeyi kapatır.
+    /// Dolu alana dokununca iOS metnin tamamını seçebiliyor ya da imleci araya koyabiliyor; ikisinde de sonuç aynıdır:
+    /// imleç sona alınır, silme tuşu seçimi ya da harfleri tek tek siler (fazlası boş alanda etkisizdir).
+    func doldur(_ kimlik: String, _ metin: String, file: StaticString = #filePath, line: UInt = #line) {
+        let e = bekle(oge(kimlik), file: file, line: line)
+        func deger() -> String { e.value as? String ?? "" }
+        gorunene(e)
+        dokun(e) { self.app.keyboards.firstMatch.exists && self.odakta(e) }
+        for _ in 0..<3 where deger() != metin {
+            e.coordinate(withNormalizedOffset: .init(dx: 0.97, dy: 0.5)).tap()
+            e.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: deger().count + 2))
+            e.typeText(metin)
+            for _ in 0..<10 where deger() != metin { Thread.sleep(forTimeInterval: 0.2) }
+        }
+        XCTAssertEqual(deger(), metin, "\(kimlik) alanının değeri", file: file, line: line)
+        e.typeText("\n")
     }
 
     /// Öğe ekrana gelene kadar sayfayı kaydırır. Alttan sürüklenir: ekranın ortasındaki harita kaydırmayı yutar.
@@ -416,7 +445,7 @@ final class DemoEkranTests: EkranTesti {
         erisilir(oge("clear_approved_button"))
         bekle(app.buttons["approve_button_c1"])
         bekle(oge("management_announcement_banner"))
-        baslikSolda("Çağrılar")
+        baslikSolda("Çağrılar", dokum: true)
         XCTAssertFalse(app.buttons["start_shift_button"].exists, "müdürde vardiya şartı yok")
         goruntu("35-mudur-cagrilar")
 
@@ -543,13 +572,15 @@ final class DemoEkranTests: EkranTesti {
         baslikSonucu()
     }
 
-    /// Admin'in bütün ekranları tek akışta. iPad'de yalnız ana ekran görüntülenir (ci/test.sh).
+    // Admin ekranları dört bağımsız test: biri kırılınca öbürleri görüntülerini yine verir. iPad'de yalnız test11 koşar (ci/test.sh).
+
+    /// Ana ekran ve şube ekleme; iPad'de yalnız ana ekran görüntülenir.
     func test11_AdminAkisi() {
         acikOturum("admin")
         etiketBekle("branch_card_demo-sube", "@kadikoy · 6 kullanıcı")
         etiketBekle("branch_card_moda", "Konum girilmemiş")
         etiketBekle("branch_card_pendik", "Pasif")
-        baslikSolda("Şubeler")
+        baslikSolda("Şubeler", dokum: true)
         goruntu("49-admin-subeler", durgun: true)
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
 
@@ -559,15 +590,26 @@ final class DemoEkranTests: EkranTesti {
         dokun(app.buttons["branch_submit"]) { self.oge("form_hatasi").exists }
         etiketBekle("form_hatasi", "Bu slug (kadikoy)")
         goruntu("50-admin-sube-cakisma", durgun: true)
-        yaz("branch_slug_input", "2\n")
+        doldur("branch_slug_input", "kadikoy2")
         dokun(app.buttons["branch_submit"]) { !self.oge("branch_name_input").exists }
         // Adla değil slug'la aranır: ad alanında klavyenin otomatik düzeltmesi açık, "Levent"i değiştirebilir.
         let levent = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'branch_card_' AND label CONTAINS '@kadikoy2 ' AND label CONTAINS 'Konum girilmemiş'")).firstMatch
         bekle(levent)
+        baslikSonucu()
+    }
 
-        // Kullanıcılar: arama, toplu pasif, süzgeç, tek tek aktif, düzenleme ve ekleme pencereleri.
+    /// Admin'i Kadıköy şubesinin sayfasında başlatır (Kullanıcılar bölümü açık).
+    private func adminSubede() {
+        acikOturum("admin")
         dokun(oge("branch_card_demo-sube")) { self.oge("user_garson").exists }
+        bekle(oge("user_garson"))
+    }
+
+    /// Kullanıcılar: arama, toplu pasif, süzgeç, tek tek aktif, düzenleme ve ekleme pencereleri.
+    /// Şubede 6 kullanıcı var, Mehmet baştan pasif: 5'i seçilir, sonra 6'sı pasif olur, biri aktif edilince 5 kalır.
+    func test12_AdminKullanicilar() {
+        adminSubede()
         goruntu("51-admin-kullanicilar", durgun: true)
         yaz("user_search", "ayse\n")
         XCTAssertTrue(oge("user_can").waitForNonExistence(timeout: 5))
@@ -594,8 +636,12 @@ final class DemoEkranTests: EkranTesti {
         bekle(oge("form_hatasi"))
         goruntu("54-admin-kullanici-ekle", durgun: true)
         dokun(app.buttons["Vazgeç"]) { !self.oge("user_name_input").exists }
+        XCTAssertFalse(oge("user_name_input").exists)
+    }
 
-        // Personel: müdürün bileşenleri, salt okunur.
+    /// Personel (müdürün bileşenleri, salt okunur) ve duyurular.
+    func test13_AdminPersonelVeDuyurular() {
+        adminSubede()
         dokun(app.buttons["Personel"]) { self.oge("team_member_can").exists }
         XCTAssertFalse(app.buttons["close_shift_can"].exists)
         XCTAssertFalse(app.buttons["delete_member_can"].exists)
@@ -606,16 +652,23 @@ final class DemoEkranTests: EkranTesti {
         geri(oge("team_member_garson"))
 
         dokun(app.buttons["Duyurular"]) { self.oge("announcement_reads_d1").exists }
-        etiketBekle("announcement_reads_d1", "okudu")
+        // Müdürün duyurusu: kitlesi şubenin müdür dışındaki 5 kişisi, pasif olan Mehmet sayılmaz.
+        etiketBekle("announcement_reads_d1", "/4 okudu")
         goruntu("56-admin-duyurular", durgun: true)
         dokun(app.buttons["new_announcement_button"]) { self.oge("announcement_title_input").exists }
         dokun(app.buttons["Kişi"]) { self.oge("target_garson").exists }
         dokun(oge("target_garson")) { self.oge("target_garson").isSelected }
         XCTAssertTrue(oge("target_garson").isSelected)
         goruntu("57-admin-yeni-duyuru", durgun: true)
+        gorunene(app.buttons["Vazgeç"])  // listede 5 aktif kişi var; düğme pencerenin altında kalabilir
         dokun(app.buttons["Vazgeç"]) { !self.oge("announcement_title_input").exists }
+        XCTAssertFalse(oge("announcement_title_input").exists)
+    }
 
-        // Şube ayarları. Görüntü anahtar gizliyken çekilir; gösterilse bile etikete girmez.
+    /// Şube ayarları, silme, konumsuz şube ve silinen şubenin duyurusu.
+    func test14_AdminSubeAyarlari() {
+        adminSubede()
+        // Görüntü anahtar gizliyken çekilir; gösterilse bile etikete girmez.
         dokun(app.buttons["Şube"]) { self.oge("branch_slug").exists }
         gorunene(app.buttons["toggle_api_key"])
         etiketBekle("api_key", "API anahtarı gizli")
@@ -634,7 +687,7 @@ final class DemoEkranTests: EkranTesti {
         dokun(app.buttons["delete_branch_confirm"]) { self.oge("form_hatasi").exists }
         bekle(oge("form_hatasi"))
         goruntu("60-admin-sube-sil-onay", durgun: true)
-        yaz("delete_branch_name", "ıköy\n")
+        doldur("delete_branch_name", "Kadıköy")
         dokun(app.buttons["delete_branch_confirm"]) { !self.oge("delete_branch_name").exists }
         bekle(oge("branch_card_moda"))
         XCTAssertTrue(oge("branch_card_demo-sube").waitForNonExistence(timeout: 10))
@@ -653,7 +706,6 @@ final class DemoEkranTests: EkranTesti {
         XCTAssertTrue(oge("branch_slug").waitForNonExistence(timeout: 10))
         menu("Duyurular", oge("announcement_reads_d1"))
         bekle(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Silinmiş şube'")).firstMatch)
-        baslikSonucu()
     }
 
     /// Süzgeç çiplerinin kimliği sırayla verilir ve sıra boş rollere göre kayar; sayısıyla aranır.

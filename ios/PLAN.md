@@ -129,7 +129,7 @@ Alan yalnız vardiya **açılırken** yazılır (kurallar sonradan değiştirmey
 | **2.5** | **Arka plan bildirimi**: `calls` oluşunca Cloud Function gönderimi, APNs anahtarı, token alanı, izin ekranı | **Blaze planı**, Apple hesabı (bireysel), kural değişikliği (iOS token alanı) |
 | **TestFlight** | İmzalı derleme (CI'da), gerçek iPhone'da garson denemesi | Apple hesabı, gerçek Firebase dosyası |
 | **3** ✅ | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme/düzenleme/pasifleştirme, şube konumu; ekip, kişi detayı ve raporda `konumDogrulandi == false` için **"Konum doğrulanmadı"**. `0e46140` koşusu yeşil, görüntüler incelendi, 2026-12-25'te kapandı | Android'deki aynı gösterim (§2 notu) yapılmadı |
-| **4** 🟡 | Admin: şubeler, kullanıcılar, personel, duyurular, API anahtarı. İlk koşu kırmızı (`41921f8`): iPhone'da 182 test geçti, 4 arayüz testi başlık denetiminde durdu; iPad 3/3. Uygulama değil test düzeltildi. **Admin akışının ilk ekrandan sonrası iPhone'da henüz hiç koşmadı**; koşu yeşil çıkmadan tamam sayılmaz | — |
+| **4** 🟡 | Admin: şubeler, kullanıcılar, personel, duyurular, API anahtarı. İki koşu da kırmızı (`41921f8`, `5c84343`): her birinde iPhone'da 182 test geçti, 4 arayüz testi kırıldı; iPad 3/3 (nedenler §6). İkisinde de hata testteydi. **Kullanıcılar, personel, duyurular ve şube ayarları adımları iPhone'da henüz hiç koşmadı**; koşu yeşil çıkmadan tamam sayılmaz | — |
 | **5** | Mağaza: hesap silme, demo şube, gizlilik beyanı, ekran görüntüleri, inceleme | §4 kararları |
 
 Garsona dağıtım eşiği Faz 2.5'tir, Faz 2 değil.
@@ -198,9 +198,9 @@ Faz 4:
 - Kullanıcı şifresi güncelleme penceresi yazılmadı (istenen kapsamda yok).
 - Mutfak/bar/komi eklenemez; var olanlar listelenir, adı düzenlenir, pasife alınır, silinir.
 - Pasife alma metni "giriş yapamaz" demez: bugün iki uygulama da pasif kullanıcının girişini engellemiyor, yalnız kurallar veriyi kapatıyor.
-- Müdür ve admin köklerinde başlık solda durur. iOS sığan başlığı ortalayıp sığmayanı sola alıyordu. Başlık çubukta etkileşimsiz bir yazı olduğu için arayüz testinde `isHittable` false döner; testler bu iki rolde çerçeveyi denetler (`baslikSolda`).
+- Müdür ve admin köklerinde başlık solda durur. iOS sığan başlığı ortalayıp sığmayanı sola alıyordu. Ortadaki sistem başlığının yerini 1×1 görünmez bir öğe tutar; `accessibilityHidden` olduğu halde iOS ona çubuğun başlığını etiket olarak veriyor. Testler başlığı bu yüzden adla değil `sol_baslik` kimliği + adla arar.
 
-**Final telefon testine not (VoiceOver):** gerçek iPhone'da müdürün üç sekmesinde ve admin kökünde (a) parmakla başlığın üstüne basınca, (b) sağa kaydırarak gezerken, (c) rotorda "Başlıklar" seçiliyken başlık bir kez ve "başlık" olarak okunmalı. [Muhtemel] Okunur: yazı erişilebilirlik ağacında ve `isHeader` işaretli. (a) kesin değil: testte dokunma noktası başlığa düşmüyor.
+**VoiceOver (açık soru):** `5c84343` koşusunda çubukta başlığın adıyla bulunan tek öğe 1×1 yer tutucuydu; soldaki yazının erişilebilirlik ağacında olduğu **doğrulanmadı**. test10 ve test11 çubuğun ağacını günlüğe yazar ("ÇUBUK DÖKÜMÜ", ham hali `sonuc/iphone.log`): `sol_baslik` orada mı, yer tutucu da başlık adıyla ayrı öğe mi? İkisi de varsa VoiceOver başlığı iki kez okuyabilir **[Tahmin]**. Final telefon testinde müdürün üç sekmesinde ve admin kökünde (a) üstüne basınca, (b) kaydırarak gezerken, (c) rotorda "Başlıklar" seçiliyken başlık bir kez ve "başlık" olarak okunmalı.
 
 **Faz 4'te bulunan Android hataları ve açıkları (düzeltilmedi):**
 
@@ -268,11 +268,12 @@ Bekliyor:
 | `f7c72cf` (Faz 3) | 28 dk 17 sn | Kırmızı: `testVardiyaVeSubeDinleyicileri`, beklenen değerde yeni `garsonUid`/`garsonAd` yoktu |
 | `0e46140` (Faz 3) | 36 dk 52 sn | Yeşil; yavaş makine, derleme 8 dk 17 sn |
 | `41921f8` (Faz 4) | bildirilmedi | Kırmızı: iPhone 182 geçti, 4 kırık (test4, 5, 10, 11; hepsi başlıkta `isHittable`); iPad 3/3 |
+| `5c84343` (Faz 4) | 21 dk 41 sn | Kırmızı: iPhone 182 geçti, 4 kırık (test4, 5, 10, 11); iPad 3/3. (1) Başlık denetimi soldaki yazı yerine 1×1 yer tutucuyu buldu; `41921f8`in nedeni de büyük olasılıkla buydu. (2) test11: dolu slug alanına dokununca metnin tamamı seçildi, "2" ekleneceğine üstüne yazıldı ve şube "@2" oldu |
 
-- `0e46140` koşusundan sonra bu ay için yaklaşık 121 dk kaldı **[Tahmin]**; `41921f8` koşusunun süresi bundan düşülmedi.
+- `0e46140`dan sonra bu ay için yaklaşık 121 dk kalmıştı **[Tahmin]**; `5c84343` düşülünce yaklaşık 99 dk. `41921f8`in süresi bildirilmediği için bundan düşülmedi.
 - `0e46140` için verilen 25 dk 30 sn – 27 dk tahmini tutmadı: makine yavaştı (derleme 8 dk 17 sn). Süre tahminleri iki kez üst üste düşük çıktı.
 - Kısaltmalar: zaten ekranda olan öğe beklenmiyor; testler hazır `.xctestrun` ile koşuyor (dosya yoksa ya da birden çoksa `ci/test.sh` hatayla durur); konusu giriş olmayan demo testleri oturumu açık başlıyor (yalnız DEBUG derlemesi ve `-demoVeri` ile); admin akışı iPad'de yalnız ana ekranı görüntülüyor.
-- Faz 4 koşusu **[Tahmin]** normal makinede 31–36 dk, yavaş makinede 40–46 dk. Üst sınır (`max_build_duration`) 45'ten 60'a çıkarıldı. `41921f8`den sonra bu ay en çok 1–2 tam koşu kalır.
+- Sonraki koşu **[Tahmin]** normal makinede 24–28 dk, yavaş makinede 35–42 dk: başlık hatalarının boşa beklediği süre kalkar, test11'in hiç koşmamış adımları üç yeni testte (test12–14) eklenir. Üst sınır (`max_build_duration`) 60 dk.
 
 ### GitHub Actions (Faz 1–2 geçmişi)
 
