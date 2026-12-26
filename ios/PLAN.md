@@ -1,17 +1,17 @@
 # QR Servis iOS — Plan
 
-Tarih: 2026-12-25 · Kaynak: `main` b5f5265 (Android 34.0); Faz 1–2 41677c8 (33.0) taramasıyla yazıldı · Etiketler: **[Kesin]** kaynaktan doğrulandı, **[Muhtemel]** güçlü çıkarım, **[Tahmin]** doğrulanmadı.
+Tarih: 2026-12-26 · Kaynak: `main` b5f5265 (Android 34.0); Faz 1–2 41677c8 (33.0) taramasıyla yazıldı · Etiketler: **[Kesin]** kaynaktan doğrulandı, **[Muhtemel]** güçlü çıkarım, **[Tahmin]** doğrulanmadı.
 
 ## 0. Önce bilinmesi gerekenler
 
 1. **[Kesin] Bugünkü sunucuyla iPhone, ekran kilitliyken çağrıyı haber veremez.** Android çağrıyı sunucudan bildirimle değil, telefonda sürekli çalışan bir dinleyici servisle yakalıyor. iOS buna izin vermez. Çağrı oluşunca bildirim gönderen bir sunucu parçası yok (`docs/FCM_PLAN.md`: çağrı bildirimi "UYGULANMADI"). Garson telefonu cebine koyduğu an uygulama susar. Bu çözülmeden (Faz 2.5) iOS sürümü garsona dağıtılmamalı. Uygulama bunu garsona açıkça yazar: "Uygulama kapalıyken çağrı bildirimi gelmez."
 2. **[Kesin] Vardiya için konum zorunluluğu Apple kuralına aykırı.** 5.1.2(i): uygulama, içeriğe erişmek için konum servisini açmayı şart koşamaz. Android'de garson konum vermezse vardiya açamıyor, vardiya açamazsa çağrı göremiyor. iOS'ta karar verildi (§5, karar 4): izin reddedilirse vardiya yine açılır.
-3. **[Muhtemel] Hesap silme şartı bizi bağlıyor.** 5.1.1(v): uygulama hesap oluşturmayı destekliyorsa silmeyi de sunmalı. Müdür/admin uygulamadan personel hesabı açıyor. Mevcut "sil" yalnız `users` belgesini siliyor, giriş hesabı kalıyor.
+3. **[Muhtemel] Hesap silme şartı bizi bağlıyor.** 5.1.1(v): uygulama hesap oluşturmayı destekliyorsa silmeyi de sunmalı. Müdür/admin uygulamadan personel hesabı açıyor. Faz 5'te kişinin kendi hesabını silmesi yazıldı (§4); **canlıda çalışması için `firestore.rules` yayına alınmalı**. Müdürün/adminin personel "sil"i hâlâ yalnız `users` belgesini siliyor, giriş hesabı kalıyor.
 4. **[Kesin] Apple Developer hesabı olmadan iPhone'a hiçbir şey kurulamaz.** Yıllık 99 USD. Mac gerekmez, ama hesap gerekir. Karar: bireysel hesap (§5, karar 3).
 
 ## 1. Özellik envanteri (ekran ekran, rol rol)
 
-Durum: ✅ yapıldı (Faz 1–3) · 🟡 kodu yazıldı, yeşil macOS koşusu bekliyor (Faz 4) · F5 planlanan faz.
+Durum: ✅ yapıldı (Faz 1–3) · 🟡 kodu yazıldı, yeşil macOS koşusu bekliyor (Faz 4–5).
 
 ### Ortak
 
@@ -23,6 +23,7 @@ Durum: ✅ yapıldı (Faz 1–3) · 🟡 kodu yazıldı, yeşil macOS koşusu be
 | Duyurular | Zil + okunmamış sayısı, Tümü/Okunmamış, açınca okundu | ✅ |
 | Ayarlar | Çağrı tipine göre ses (Zil, Çan, Ding, Klasik Bildirim, Alarm, Sessiz), ses düzeyi, titreşim, sessiz modda çal, test düğmesi | ✅ |
 | Hakkında | Sürüm, gizlilik politikası, açık kaynak lisansları | ✅ |
+| Hesabımı Sil | Garson, mutfak, bar, komi: Profilim; müdür: ⋮ menüsü; admin'de yok. Açık vardiya engeli, silinen/kalan bilgiler, şifreyle onay, yarım kalan silmeyi sürdürme | 🟡 F5 |
 
 ### Garson
 
@@ -129,8 +130,8 @@ Alan yalnız vardiya **açılırken** yazılır (kurallar sonradan değiştirmey
 | **2.5** | **Arka plan bildirimi**: `calls` oluşunca Cloud Function gönderimi, APNs anahtarı, token alanı, izin ekranı | **Blaze planı**, Apple hesabı (bireysel), kural değişikliği (iOS token alanı) |
 | **TestFlight** | İmzalı derleme (CI'da), gerçek iPhone'da garson denemesi | Apple hesabı, gerçek Firebase dosyası |
 | **3** ✅ | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme/düzenleme/pasifleştirme, şube konumu; ekip, kişi detayı ve raporda `konumDogrulandi == false` için **"Konum doğrulanmadı"**. `0e46140` koşusu yeşil, görüntüler incelendi, 2026-12-25'te kapandı | Android'deki aynı gösterim (§2 notu) yapılmadı |
-| **4** 🟡 | Admin: şubeler, kullanıcılar, personel, duyurular, şube ayarları. Üç koşu da kırmızı (nedenler §6). `bae8c5c`de şube ayarları dışındaki bütün admin testleri geçti, 49–58 ve 62 görüntüleri incelendi. **Şube silme, konumsuz şube ve "Silinmiş şube" adımları henüz hiç koşmadı**; koşu yeşil çıkmadan tamam sayılmaz | — |
-| **5** | Mağaza: hesap silme, demo şube, gizlilik beyanı, ekran görüntüleri, inceleme | §4 kararları |
+| **4** 🟡 | Admin: şubeler, kullanıcılar, personel, duyurular, şube ayarları. Üç koşu da kırmızı (nedenler §6). `bae8c5c`de şube ayarları dışındaki bütün admin testleri geçti, 49–58 ve 62 görüntüleri incelendi. **Şube silme, konumsuz şube ve "Silinmiş şube" adımları henüz hiç koşmadı.** `121b811` onaylandı, 9. koşu atlandı: kalan adımlar Faz 5 ile aynı koşuda denenecek (1 Ocak); yeşil çıkmadan tamam sayılmaz | — |
+| **5** 🟡 | Mağaza, Apple hesabı gerektirmeyen kısım: Hesabımı Sil, kural değişikliği, sürüm 1.0.0 (1), Release denetimi, gizlilik bildirimi, `MAGAZA.md`. **Kalan (Apple hesabı ister):** imza, gerçek Firebase dosyası, TestFlight, iPad 13 inç görüntüsü, demo şube, gönderim | Kuralın yayına alınması, Apple hesabı |
 
 Garsona dağıtım eşiği Faz 2.5'tir, Faz 2 değil.
 
@@ -214,16 +215,26 @@ Faz 4:
 
 Yeni kural ya da indeks gerekmedi.
 
+Faz 5:
+
+- **Hesabımı Sil, Android'de yok.** Sıra: şifreyle yeniden doğrulama → `users/{uid}` → giriş hesabı → yerel önbellek → giriş ekranı. Belge silinip giriş hesabı silinemezse ana ekran kapanır, "Silme tamamlanmadı / Yeniden dene" gelir; uygulama kapansa ya da kişi çıkıp yeniden girse de silme buradan sürer. Belge silme işlem (transaction) içindedir: çevrimdışıyken kuyruğa girmez, hata verir.
+- **Kural değişti:** `users` silme koşuluna "kendi belgesi ve rolü admin değil" eklendi. **Admin kuralda engellenmez:** var olan `isAdmin()` izni durduğu için admin kendi belgesini teknik olarak hâlâ silebilir. Bunu yalnız uygulama önler (düğme yok, `hesabiSil` admin'i reddeder).
+- **Açık vardiya engeli de yalnız uygulamadadır;** kural vardiyaya bakmaz. Pasif hesapta ya da belgesi zaten silinmiş hesapta vardiya okunamaz, silme yine de sürer.
+- Geçmiş vardiya, mola, çağrı ve duyuru kayıtları kişinin adıyla kalır. Dayanağı gizlilik politikasında yazmalı (`MAGAZA.md` §3).
+- Ses ayarları silinmez: kişinin değil telefonun ayarıdır.
+- `firestore.rules.f1-taslak` güncellenmedi (izin verilen dosyalar dışında). Kendi başlığına göre ana dosyayla eş gitmeli; F1 yayına alınırken bu satır oraya da taşınmazsa Hesabımı Sil durur.
+- **Release derlemesi:** `project.yml` › `postGenCommand`, `Info-Magaza.plist` dosyasını yerel ağ izni olmadan üretir; sahte Firebase dosyası pakete girmez; `denetim/magaza.sh` gerçek dosya yoksa, proje `demo-` ise ya da kimlik tutmuyorsa derlemeyi durdurur. Demo modu ve emülatör adresi yalnız DEBUG'da derlenir. CI yalnız Debug derlediği için **Release derlemesi henüz hiç denenmedi**.
+
 ## 4. App Store engelleri
 
 Kaynak: App Review Guidelines (son güncelleme 16 Ekim 2026), 2026-12-23'te okundu.
 
 | Engel | Kural | Yapılacak |
 |---|---|---|
-| **Hesap silme** | 5.1.1(v): "If your app supports account creation, you must also offer account deletion within the app." Pasife alma yetmez; web sayfasına bağlantı olabilir; telefon/e-posta ile talep yeterli sayılmaz | Profilim > Hesabımı sil. Auth hesabı + `users` belgesi silinmeli → sunucu tarafı gerekir (`deleteStaffUser` hazır, bayrağı kapalı, deploy durumu doğrulanmadı). Alternatif: hesap **açmayı** iOS'tan çıkarmak; şartı büyük ölçüde düşürür **[Muhtemel]**, ama inceleyici yine isteyebilir |
-| **Demo hesap** | 2.1(a): giriş varsa demo hesap ve çalışan sunucu şart | Canlı projede ayrı "Apple İnceleme" şubesi; admin, müdür, garson hesapları; örnek çağrı ve sipariş. Şubede konum kontrolü kapalı olmalı: inceleyici izin verirse şube dışında sayılır ve vardiya açamaz. Uygulama içi demo modu yalnız Apple önceden onaylarsa olur |
+| **Hesap silme** 🟡 | 5.1.1(v): "If your app supports account creation, you must also offer account deletion within the app." Pasife alma yetmez | **Yapıldı (Faz 5), sunucusuz:** kişi kendi belgesini ve giriş hesabını istemciden siler; Cloud Function ve Blaze gerekmez. Ön koşul: `firestore.rules` yayına alınmalı |
+| **Demo hesap** | 2.1(a): giriş varsa demo hesap ve çalışan sunucu şart | Canlı projede ayrı "Apple İnceleme" şubesi; müdür ve garson hesapları, silme denemesi için bir garson daha; örnek çağrı (24 saatte listeden düşer). Adımlar `MAGAZA.md` §5. Şubede konum kontrolü kapalı olmalı: inceleyici izin verirse şube dışında sayılır ve vardiya açamaz. Uygulama içi demo modu yalnız Apple önceden onaylarsa olur |
 | **Zorunlu izin** | 5.1.2(i) konum ve bildirim şart koşulamaz | Konumsuz vardiya yolu Faz 2'de yapıldı; bildirim reddedilince uygulama çalışmaya devam eder (Faz 2.5) |
-| **Gizlilik beyanı** | App Store Connect'te etiket + uygulama ve mağazada politika bağlantısı (5.1.1(i)) | Beyan: ad, kullanıcı kimliği, kullanıcı içeriği (onay, vardiya, duyuru), FCM gelince cihaz kimliği. Hepsi kimliğe bağlı, amaç "App Functionality", izleme yok. Garsonun konumu yalnız cihazda karşılaştırıldığı için "toplanan veri" değil. **Faz 3 ile değişti:** müdür bulunduğu yeri şube konumu olarak kaydedebilir; koordinat işletmenin adresi olarak sunucuya yazılır, mağaza formunda "Precise Location" beyanı gerekip gerekmediği Faz 5'te netleştirilmeli **[Muhtemel gerekir]**. `PrivacyInfo.xcprivacy` eklendi. Politika sayfası iOS'u ve hesap silmeyi anlatmalı |
+| **Gizlilik beyanı** | App Store Connect'te etiket + uygulama ve mağazada politika bağlantısı (5.1.1(i)) | **Beyan: ad, kullanıcı kimliği, diğer kullanıcı içeriği, tam konum, diğer veri (vardiya/mola).** Hepsi kimliğe bağlı, amaç "App Functionality", izleme yok. Tam konum **[Kesin] gerekir**: müdürün kaydettiği koordinat kimliğiyle sunucuya yazılır; garsonun konumu cihazda kaldığı için sayılmaz. Kaynak ve gerekçe `MAGAZA.md` §3. FCM gelince cihaz kimliği eklenir. Politika sayfası iOS'u, hesap silmeyi ve kalan kayıtları anlatmalı |
 | **Dağıtım türü** | aşağıda | **Öneri: Unlisted** |
 | **Tek uygulama** | 4.3(a): aynı uygulamanın birden çok Bundle ID'si yasak | Müşteri başına ayrı uygulama çıkarma; tek uygulama, şube girişle ayrılır |
 | **Ödeme** | 3.1.3(c): kurumlara doğrudan satılan hizmet uygulama dışında satılabilir | Uygulamada fiyat, satın alma, "abone ol" metni olmasın |
@@ -253,7 +264,8 @@ Verildi (2026-12-24):
 Bekliyor:
 
 1. **Blaze planı ne zaman açılır?** Faz 2.5'in tek sert ön koşulu; o zamana kadar iOS sürümü yalnız ekranı açık telefonda işe yarar.
-2. **Hesap silme yolu** (§4): Faz 5'ten önce karar.
+2. ~~Hesap silme yolu~~: verildi (2026-12-26), istemciden silme; §3 Faz 5.
+3. **iPad 13 inç mağaza görüntüsü** mü, yalnız iPhone yayını mı (`MAGAZA.md` §8).
 
 ## 6. macOS dakika maliyeti
 
@@ -274,7 +286,7 @@ Bekliyor:
 - `0e46140`dan sonra bu ay için yaklaşık 121 dk kalmıştı **[Tahmin]**; `5c84343` ve `bae8c5c` düşülünce yaklaşık 65 dk. `41921f8`in süresi bildirilmediği için bundan düşülmedi.
 - `0e46140` için verilen 25 dk 30 sn – 27 dk tahmini tutmadı: makine yavaştı (derleme 8 dk 17 sn). Süre tahminleri iki kez üst üste düşük çıktı.
 - Kısaltmalar: zaten ekranda olan öğe beklenmiyor; testler hazır `.xctestrun` ile koşuyor (dosya yoksa ya da birden çoksa `ci/test.sh` hatayla durur); konusu giriş olmayan demo testleri oturumu açık başlıyor (yalnız DEBUG derlemesi ve `-demoVeri` ile); admin akışı iPad'de yalnız ana ekranı görüntülüyor.
-- Sonraki koşu **[Tahmin]** 34–37 dk: son koşuya test14'ün kalan adımları eklenir. Üst sınır (`max_build_duration`) 60 dk.
+- 9. koşu atlandı. Sonraki koşu (1 Ocak, bütçe yenilenince) **[Tahmin]** 36–40 dk: son koşuya test14'ün kalan adımları, test15, 14 birim ve 4 emülatör testi eklenir. Yavaş makinede 45 dk görülebilir. Üst sınır (`max_build_duration`) 60 dk.
 
 ### GitHub Actions (Faz 1–2 geçmişi)
 
