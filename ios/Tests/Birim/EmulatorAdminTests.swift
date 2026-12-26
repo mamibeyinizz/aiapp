@@ -33,7 +33,6 @@ final class EmulatorAdminTests: EmulatorTemeli {
     func testOkumalarAdmineAcikMudureKapali() async throws {
         let subeler = await sonuc("şubeler") { self.arka.subeleriDinle($0) }
         XCTAssertEqual(try XCTUnwrap(subeler).get().map(\.id).sorted(), ["sube1", "tarihsiz"], "createdAt'i olmayan şube de gelir")
-        XCTAssertEqual(try XCTUnwrap(subeler).get().first { $0.id == "sube1" }?.anahtar.deger, "sahte-anahtar")
         let kisiler = await sonuc("kullanıcılar") { self.arka.kullanicilariDinle($0) }
         XCTAssertEqual(try XCTUnwrap(kisiler).get().count, 5)
         let duyurular = await sonuc("duyurular") { self.arka.butunDuyurulariDinle($0) }
@@ -53,17 +52,17 @@ final class EmulatorAdminTests: EmulatorTemeli {
         let ekle = YonetimYazimi.subeEkle(ad: "Yeni", slug: "yeni", yapan: admin)
         try await arka.yonetimYaz(ekle)
         var b = try await Emulator.oku("branches/\(ekle.subeId)")
-        XCTAssertEqual((b["apiKey"]?["stringValue"] as? String)?.count, 32)
+        let anahtar = try XCTUnwrap(b["apiKey"]?["stringValue"] as? String)
+        XCTAssertEqual(anahtar.count, 32)
         XCTAssertNotNil(b["createdAt"]?["timestampValue"], "sunucu saati")
         XCTAssertEqual(b["aktif"]?["booleanValue"] as? Bool, true)
 
         for y in [YonetimYazimi.subeDuzenle(merkez, ad: "Merkez 2", slug: "merkez-2", yapan: admin), .subeAktif(merkez, false, yapan: admin),
-                  .konumKontrolu(merkez, false, yapan: admin), .anahtarYenile(merkez, yapan: admin)] { try await arka.yonetimYaz(y) }
+                  .konumKontrolu(merkez, false, yapan: admin)] { try await arka.yonetimYaz(y) }
         b = try await Emulator.oku("branches/sube1")
         XCTAssertEqual([b["ad"], b["slug"]].map { $0?["stringValue"] as? String }, ["Merkez 2", "merkez-2"])
         XCTAssertEqual([b["aktif"], b["locationCheckEnabled"]].map { $0?["booleanValue"] as? Bool }, [false, false])
-        let anahtar = try XCTUnwrap(b["apiKey"]?["stringValue"] as? String)
-        XCTAssertNotEqual(anahtar, "sahte-anahtar")
+        XCTAssertEqual(b["apiKey"]?["stringValue"] as? String, "sahte-anahtar", "düzenleme mevcut anahtara dokunmaz")
         try await arka.subeKonumunuKaydet(Koordinat(enlem: 41, boylam: 29), yaricap: 200, adresiSil: true, kaydeden: admin.subesinde("sube1"))
 
         try await arka.yonetimYaz(.subeSil(merkez, kullanici: 4, yapan: admin))
@@ -73,9 +72,9 @@ final class EmulatorAdminTests: EmulatorTemeli {
 
         let kayitlar = try await Emulator.liste("audit_logs")
         XCTAssertEqual(Set(kayitlar.compactMap { $0["action"]?["stringValue"] as? String }),
-                       ["Şube Oluşturuldu", "Şube Bilgisi Güncellendi", "Şube Durumu Değiştirildi", "GPS Kısıtı Güncellendi", "API Anahtarı Yenilendi", "Şube Konumu Güncellendi", "Şube Silindi"])
+                       ["Şube Oluşturuldu", "Şube Bilgisi Güncellendi", "Şube Durumu Değiştirildi", "GPS Kısıtı Güncellendi", "Şube Konumu Güncellendi", "Şube Silindi"])
         XCTAssertTrue(kayitlar.allSatisfy { $0["actorUid"]?["stringValue"] as? String == admin.uid })
-        XCTAssertFalse("\(kayitlar)".contains(anahtar), "anahtar denetim kaydına girmez")
+        XCTAssertFalse("\(kayitlar)".contains(anahtar), "üretilen anahtar denetim kaydına girmez")
     }
 
     func testKullaniciYazimlari() async throws {
@@ -119,6 +118,21 @@ final class EmulatorAdminTests: EmulatorTemeli {
         XCTAssertEqual(try XCTUnwrap(kalan).get().map(\.baslik), ["Kişiye"])
     }
 
+    private func anahtarYazimi(_ yapan: Profil) -> YonetimYazimi {
+        YonetimYazimi(yapan: yapan, subeId: "sube1", baslik: "x", ayrinti: "x", islemler: [.guncelle("branches/sube1", ["apiKey": GizliAnahtar.uret()])])
+    }
+
+    /// Aynı biçimdeki izinli yazma geçer: apiKey'i reddeden denetim kaydı değil, şube kuralıdır.
+    func testMudurApiKeyYazamaz() async throws {
+        arka.cikisYap()
+        _ = try await gir("mudur1")
+        try await arka.yonetimYaz(.konumKontrolu(merkez, false, yapan: mudur))
+        await reddedilir({ try await self.arka.yonetimYaz(self.anahtarYazimi(self.mudur)) }, "apiKey")
+        let b = try await Emulator.oku("branches/sube1")
+        XCTAssertEqual(b["locationCheckEnabled"]?["booleanValue"] as? Bool, false)
+        XCTAssertEqual(b["apiKey"]?["stringValue"] as? String, "sahte-anahtar")
+    }
+
     func testMudurAdminYazmalariniYapamaz() async throws {
         arka.cikisYap()
         _ = try await gir("mudur1")
@@ -129,7 +143,7 @@ final class EmulatorAdminTests: EmulatorTemeli {
         try await Emulator.yaz("users/dis", ["ad": "Dış", "rol": "garson", "branchId": "sube2", "aktif": true])
         let dis = Kullanici(id: "dis", rol: .garson, subeId: "sube1")
         for (ad, y) in [("şube ekleme", YonetimYazimi.subeEkle(ad: "X", slug: "x", yapan: yapan)), ("şube düzenleme", .subeDuzenle(merkez, ad: "X", slug: "x", yapan: yapan)),
-                        ("şube pasif", .subeAktif(merkez, false, yapan: yapan)), ("anahtar", .anahtarYenile(merkez, yapan: yapan)), ("şube silme", .subeSil(merkez, kullanici: 0, yapan: yapan)),
+                        ("şube pasif", .subeAktif(merkez, false, yapan: yapan)), ("anahtar", anahtarYazimi(yapan)), ("şube silme", .subeSil(merkez, kullanici: 0, yapan: yapan)),
                         ("kullanıcı pasif", try XCTUnwrap(.kullaniciAktif(dis, false, yapan: yapan))), ("rol", try XCTUnwrap(.kullaniciDuzenle(garson(1), ad: "x", rol: .mudur, yapan: yapan))),
                         ("duyuru silme", .duyuruSil(herkese, yapan: yapan))] {
             await reddedilir({ try await self.arka.yonetimYaz(y) }, ad)

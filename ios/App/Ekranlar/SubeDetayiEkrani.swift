@@ -20,7 +20,8 @@ struct SubeDetayiEkrani: View {
     }
 
     var body: some View {
-        Group {
+        // `Group` değil: değiştiricileri dallara dağıtabilir; şube silinip dal değişince açık silme penceresi yeniden kurulmasın.
+        ZStack {
             if let s = model.sube(subeId) {
                 VStack(spacing: 0) {
                     Picker("Bölüm", selection: $bolum) {

@@ -54,7 +54,8 @@ final class AdminModelTests: XCTestCase {
         let yeni = try XCTUnwrap(m.subeler.first)
         XCTAssertEqual([yeni.ad, yeni.slug], ["Yeni", "yeni"])
         XCTAssertTrue(yeni.konumEksik, "yeni şube uyarıyla gelir")
-        XCTAssertEqual(yeni.anahtar.deger.count, 32)
+        guard case .ekle(_, let alanlar)? = arka.yonetimYazimlari.first?.islemler.first else { return XCTFail("şube yazılmadı") }
+        XCTAssertEqual((alanlar["apiKey"] as? GizliAnahtar)?.deger.count, 32, "Android için yazılmaya devam eder")
         let duzenlendi = await m.subeDuzenle(moda, ad: "Moda 2", slug: "moda")
         XCTAssertNil(duzenlendi)
         XCTAssertEqual(m.sube("moda")?.ad, "Moda 2")
@@ -63,9 +64,7 @@ final class AdminModelTests: XCTestCase {
 
     func testSubeAyarlariVeSilme() async throws {
         let (arka, m) = kur()
-        let s = try XCTUnwrap(m.sube("demo-sube")), eski = s.anahtar
-        await m.anahtarYenile(s)
-        XCTAssertNotEqual(m.sube("demo-sube")?.anahtar, eski)
+        let s = try XCTUnwrap(m.sube("demo-sube"))
         await m.konumKontrolu(s, false)
         XCTAssertEqual(m.sube("demo-sube")?.bilgi.konumKontrolu, false)
         arka.yazmaHatasi = .izin

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Şube detayının "Şube" bölümü: bilgi, konum, API anahtarı, durum, Tehlikeli Bölge.
+/// Şube detayının "Şube" bölümü: bilgi, konum, durum, Tehlikeli Bölge.
 struct SubeAyarlari: View {
     @ObservedObject var model: AdminModel
     var sube: SubeKaydi
@@ -8,9 +8,6 @@ struct SubeAyarlari: View {
     var sil: () -> Void
     @State private var duzenleniyor = false
     @State private var pasifSoruluyor = false
-    @State private var yenilemeSoruluyor = false
-    @State private var anahtarGorunur = false
-    @Environment(\.scenePhase) private var faz
 
     private var mesgul: Bool { model.islemde.contains(sube.id) }
 
@@ -19,7 +16,6 @@ struct SubeAyarlari: View {
             VStack(spacing: 14) {
                 bilgi
                 konum
-                anahtar
                 durum
                 tehlikeli
             }
@@ -31,18 +27,6 @@ struct SubeAyarlari: View {
             Button("Vazgeç", role: .cancel) {}
             Button("Pasife Al", role: .destructive) { Task { await model.subeAktif(sube, false) } }
         } message: { Text("\(sube.ad) pasif olarak işaretlenir. Personelin uygulaması kapanmaz; gerekirse kullanıcıları ayrıca pasife alın. QR menü çağrılarının durması site sürümüne bağlıdır.") }
-        .alert("API Anahtarını Yenile?", isPresented: $yenilemeSoruluyor) {
-            Button("Vazgeç", role: .cancel) {}
-            Button("Yenile", role: .destructive) {
-                anahtarGorunur = false
-                Task { await model.anahtarYenile(sube) }
-            }
-        } message: {
-            Text("Eski anahtar şube kaydından silinir ve geri getirilemez. Bu anahtarı kullanan QR menü ve sunucu entegrasyonlarını yeni anahtarla güncellemeniz gerekir.")
-        }
-        // Uygulama değiştiricideki küçük resme anahtar girmesin.
-        .onChange(of: faz) { if $0 != .active { anahtarGorunur = false } }
-        .onDisappear { anahtarGorunur = false }
     }
 
     private func bolum<I: View>(_ baslik: String, _ renk: Color = Renk.altinAcik, kenar: Color = Renk.kenar, @ViewBuilder _ icerik: () -> I) -> some View {
@@ -92,44 +76,6 @@ struct SubeAyarlari: View {
         }
     }
 
-    private var anahtar: some View {
-        bolum("API Anahtarı") {
-            Text("QR menü entegrasyonu ve sunucu iletişimi için kullanılan gizli güvenlik anahtarı.").yazi(.bodySmall, Renk.metinIkincil)
-            if sube.anahtar.bos {
-                Text("Bu şubede API anahtarı yok.").yazi(.bodyMedium, Renk.kehribar)
-            } else {
-                // Erişilebilirlik etiketi hiçbir durumda anahtarı içermez.
-                Text(anahtarGorunur ? sube.anahtar.deger : String(repeating: "•", count: 16)).yazi(.bodyLarge)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(anahtarGorunur ? "API anahtarı ekranda, okunmaz; Kopyala düğmesini kullanın" : "API anahtarı gizli")
-                    .accessibilityIdentifier("api_key")
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { anahtarDugmeleri }
-                    VStack(alignment: .leading, spacing: 8) { anahtarDugmeleri }
-                }
-            }
-            Button("Yenile") { yenilemeSoruluyor = true }
-                .buttonStyle(CerceveDugme())
-                .disabled(mesgul)
-                .accessibilityLabel("API anahtarını yenile")
-                .accessibilityIdentifier("renew_api_key")
-        }
-    }
-
-    @ViewBuilder private var anahtarDugmeleri: some View {
-        Button(anahtarGorunur ? "Gizle" : "Göster") { anahtarGorunur.toggle() }
-            .buttonStyle(CerceveDugme(renk: Renk.metin, kenar: Renk.kenar))
-            .accessibilityLabel(anahtarGorunur ? "API anahtarını gizle" : "API anahtarını göster")
-            .accessibilityIdentifier("toggle_api_key")
-        Button("Kopyala") {
-            Pano.gizliKopyala(sube.anahtar.deger)
-            model.bildirim = "API anahtarı kopyalandı; \(Int(Pano.gizliSuresi)) saniye sonra panodan silinir."
-        }
-        .buttonStyle(CerceveDugme(renk: Renk.metin, kenar: Renk.kenar))
-        .accessibilityLabel("API anahtarını kopyala")
-        .accessibilityIdentifier("copy_api_key")
-    }
-
     private var durum: some View {
         bolum("Şube Durumu") {
             anahtarSatiri(sube.aktif ? "Şube aktif" : "Şube pasif", sube.aktif, "branch_active") { y in
@@ -176,7 +122,7 @@ struct SubeSilSayfasi: View {
                 return hata
             } icerik: {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Yalnız şube kaydı ve API anahtarı silinir. Kullanıcılar, çağrılar, vardiyalar ve duyurular veritabanında kalır; kullanıcılar giriş yapmaya devam edebilir. Geri alınamaz.").yazi(.bodyMedium)
+                    Text("Yalnız şube kaydı silinir. Kullanıcılar, çağrılar, vardiyalar ve duyurular veritabanında kalır; kullanıcılar giriş yapmaya devam edebilir. Geri alınamaz.").yazi(.bodyMedium)
                     Text("Onaylamak için şube adını yazın: \(sube.ad)").yazi(.bodyMedium, Renk.kirmiziMetin)
                     FormAlani(baslik: "Şube adı", metin: $yazilan, kimlik: "delete_branch_name", ham: true)
                 }

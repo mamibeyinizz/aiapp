@@ -668,16 +668,12 @@ final class DemoEkranTests: EkranTesti {
     /// Şube ayarları, silme, konumsuz şube ve silinen şubenin duyurusu.
     func test14_AdminSubeAyarlari() {
         adminSubede()
-        // Görüntü anahtar gizliyken çekilir; gösterilse bile etikete girmez.
         dokun(app.buttons["Şube"]) { self.oge("branch_slug").exists }
-        gorunene(app.buttons["toggle_api_key"])
-        etiketBekle("api_key", "API anahtarı gizli")
+        bekle(oge("branch_slug"))
         goruntu("58-admin-sube-ayarlari", durgun: true)
-        dokun(app.buttons["toggle_api_key"]) { self.etiketli("api_key", "ekranda").exists }
-        etiketBekle("api_key", "ekranda")
+        XCTAssertFalse(oge("api_key").exists, "API anahtarı bölümü iOS'ta yok")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'SAHTE'")).firstMatch.exists, "anahtar erişilebilirlik ağacında")
-        XCTAssertFalse((oge("api_key").value as? String ?? "").contains("SAHTE"))
-        dokun(app.buttons["toggle_api_key"]) { self.etiketli("api_key", "gizli").exists }
+        XCTAssertFalse(app.debugDescription.contains("SAHTE"), "anahtar öğelerin değerinde")
         gorunene(app.buttons["delete_branch"])
         dokun(app.buttons["delete_branch"]) { self.app.buttons["delete_branch_continue"].exists }
         bekle(app.staticTexts["Şubede 6 kullanıcı var"])

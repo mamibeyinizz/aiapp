@@ -1,17 +1,14 @@
 #if DEBUG
 import Foundation
 
-/// Sahte sunucunun admin ekranları kısmı. API anahtarları uydurmadır.
+/// Sahte sunucunun admin ekranları kısmı.
 extension DemoArkaUc {
     static func ornekSubeler(_ t: Date) -> [SubeKaydi] {
         [
-            SubeKaydi(id: "demo-sube", bilgi: Sube(ad: "Kadıköy", konum: DemoKonum.subede), slug: "kadikoy", olusturma: t.addingTimeInterval(-100 * 86_400),
-                      anahtar: GizliAnahtar(deger: "DEMO0000SAHTE0000ANAHTAR00000001")),
+            SubeKaydi(id: "demo-sube", bilgi: Sube(ad: "Kadıköy", konum: DemoKonum.subede), slug: "kadikoy", olusturma: t.addingTimeInterval(-100 * 86_400)),
             // Yeni açılmış şube: kontrol açık, koordinat yok.
-            SubeKaydi(id: "moda", bilgi: Sube(ad: "Moda"), slug: "moda", olusturma: t.addingTimeInterval(-2 * 86_400),
-                      anahtar: GizliAnahtar(deger: "DEMO0000SAHTE0000ANAHTAR00000002")),
-            SubeKaydi(id: "pendik", bilgi: Sube(ad: "Pendik", konumKontrolu: false), slug: "pendik", aktif: false, olusturma: t.addingTimeInterval(-300 * 86_400),
-                      anahtar: GizliAnahtar(deger: "DEMO0000SAHTE0000ANAHTAR00000003")),
+            SubeKaydi(id: "moda", bilgi: Sube(ad: "Moda"), slug: "moda", olusturma: t.addingTimeInterval(-2 * 86_400)),
+            SubeKaydi(id: "pendik", bilgi: Sube(ad: "Pendik", konumKontrolu: false), slug: "pendik", aktif: false, olusturma: t.addingTimeInterval(-300 * 86_400)),
         ]
     }
 
@@ -92,7 +89,6 @@ extension DemoArkaUc {
         if let v = a["slug"] as? String { s.slug = v }
         if let v = a["aktif"] as? Bool { s.aktif = v }
         if let v = a["locationCheckEnabled"] as? Bool { s.bilgi.konumKontrolu = v }
-        if let v = a["apiKey"] as? GizliAnahtar { s.anahtar = v }
     }
 
     private func guncelle(_ yol: String, _ a: [String: Any]) throws {

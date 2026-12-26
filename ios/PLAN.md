@@ -55,7 +55,7 @@ Durum: ✅ yapıldı (Faz 1–3) · 🟡 kodu yazıldı, yeşil macOS koşusu be
 | Şube detayı › Kullanıcılar | Ara, süz, toplu pasife al, müdür/garson ekle, düzenle, aktif/pasif, sil | 🟡 F4 |
 | Şube detayı › Personel | Vardiya detayları ve toplamlar (salt okunur) | 🟡 F4 |
 | Şube detayı › Duyurular | Tüm şubeler / şube / kişi; gönder, düzenle, pasifleştir, sil, kim okudu | 🟡 F4 |
-| Şube detayı › Şube | Konum ve konum kontrolü, API anahtarı (gör, kopyala, yenile), Tehlikeli Bölge | 🟡 F4 |
+| Şube detayı › Şube | Konum ve konum kontrolü, Tehlikeli Bölge (API anahtarı bölümü bilerek yok) | 🟡 F4 |
 
 ### Mutfak / Bar / Komi
 
@@ -129,7 +129,7 @@ Alan yalnız vardiya **açılırken** yazılır (kurallar sonradan değiştirmey
 | **2.5** | **Arka plan bildirimi**: `calls` oluşunca Cloud Function gönderimi, APNs anahtarı, token alanı, izin ekranı | **Blaze planı**, Apple hesabı (bireysel), kural değişikliği (iOS token alanı) |
 | **TestFlight** | İmzalı derleme (CI'da), gerçek iPhone'da garson denemesi | Apple hesabı, gerçek Firebase dosyası |
 | **3** ✅ | Müdür: çağrılar, geçmiş, ekip, gün sonu raporu, duyuru gönderme/düzenleme/pasifleştirme, şube konumu; ekip, kişi detayı ve raporda `konumDogrulandi == false` için **"Konum doğrulanmadı"**. `0e46140` koşusu yeşil, görüntüler incelendi, 2026-12-25'te kapandı | Android'deki aynı gösterim (§2 notu) yapılmadı |
-| **4** 🟡 | Admin: şubeler, kullanıcılar, personel, duyurular, API anahtarı. İki koşu da kırmızı (`41921f8`, `5c84343`): her birinde iPhone'da 182 test geçti, 4 arayüz testi kırıldı; iPad 3/3 (nedenler §6). İkisinde de hata testteydi. **Kullanıcılar, personel, duyurular ve şube ayarları adımları iPhone'da henüz hiç koşmadı**; koşu yeşil çıkmadan tamam sayılmaz | — |
+| **4** 🟡 | Admin: şubeler, kullanıcılar, personel, duyurular, şube ayarları. Üç koşu da kırmızı (nedenler §6). `bae8c5c`de şube ayarları dışındaki bütün admin testleri geçti, 49–58 ve 62 görüntüleri incelendi. **Şube silme, konumsuz şube ve "Silinmiş şube" adımları henüz hiç koşmadı**; koşu yeşil çıkmadan tamam sayılmaz | — |
 | **5** | Mağaza: hesap silme, demo şube, gizlilik beyanı, ekran görüntüleri, inceleme | §4 kararları |
 
 Garsona dağıtım eşiği Faz 2.5'tir, Faz 2 değil.
@@ -192,7 +192,7 @@ Faz 4:
 - Şube düzenlerken ad ve slug çakışması da denetlenir; denetim listeden değil sunucudan taze okunarak yapılır, okunamazsa kaydedilmez. İki admin aynı anda aynı slug'ı kaydederse kural bunu engellemez.
 - `createdAt` alanı olmayan şube de listelenir (Android sıralama yüzünden gizliyor).
 - Konum kontrolü açık ama koordinatı olmayan şube, kartında ve ayarında "Konum girilmemiş" yazar.
-- API anahtarı gizli başlar, ekrandan çıkınca ya da uygulama arka plana geçince yeniden gizlenir; kopyası yalnız bu cihazda ve 60 sn kalır. Yönetici anahtar ekrandayken kendisi ekran görüntüsü alırsa engellenemez.
+- **API anahtarı ekranı yok (karar, 2026-12-26).** Android'deki gösterme, kopyalama ve yenileme iOS'tan kaldırıldı: anahtarı kullanan sunucu ya da WordPress kodu bulunamadı, `bae8c5c` koşusunda da ekrandaki anahtarın erişilebilirlik ağacına sızdığı görüldü. iOS `apiKey` alanını modeline almaz; yalnız yeni şube eklerken 32 karakterlik değeri yazar, çünkü Android bu alanı gösteriyor.
 - Şube silme penceresi yalnız şube kaydının silindiğini söyler, kullanıcı varsa sayısını gösterir, şube adını yazdırır.
 - Personel sekmesi admin için salt okunurdur: vardiya kapatma ve silme düğmeleri yok.
 - Kullanıcı şifresi güncelleme penceresi yazılmadı (istenen kapsamda yok).
@@ -200,7 +200,7 @@ Faz 4:
 - Pasife alma metni "giriş yapamaz" demez: bugün iki uygulama da pasif kullanıcının girişini engellemiyor, yalnız kurallar veriyi kapatıyor.
 - Müdür ve admin köklerinde başlık solda durur. iOS sığan başlığı ortalayıp sığmayanı sola alıyordu. Ortadaki sistem başlığının yerini 1×1 görünmez bir öğe tutar; `accessibilityHidden` olduğu halde iOS ona çubuğun başlığını etiket olarak veriyor. Testler başlığı bu yüzden adla değil `sol_baslik` kimliği + adla arar.
 
-**VoiceOver (açık soru):** `5c84343` koşusunda çubukta başlığın adıyla bulunan tek öğe 1×1 yer tutucuydu; soldaki yazının erişilebilirlik ağacında olduğu **doğrulanmadı**. test10 ve test11 çubuğun ağacını günlüğe yazar ("ÇUBUK DÖKÜMÜ", ham hali `sonuc/iphone.log`): `sol_baslik` orada mı, yer tutucu da başlık adıyla ayrı öğe mi? İkisi de varsa VoiceOver başlığı iki kez okuyabilir **[Tahmin]**. Final telefon testinde müdürün üç sekmesinde ve admin kökünde (a) üstüne basınca, (b) kaydırarak gezerken, (c) rotorda "Başlıklar" seçiliyken başlık bir kez ve "başlık" olarak okunmalı.
+**Final telefon testine not (VoiceOver): başlık iki kez okunuyor mu?** `bae8c5c` dökümünde `sol_baslik` ağaçta, etiketi doğru; ama 1×1 yer tutucu da aynı etiketle ayrı bir StaticText. Şimdilik dokunulmadı. Gerçek iPhone'da müdürün üç sekmesinde ve admin kökünde (a) üstüne basınca, (b) kaydırarak gezerken, (c) rotorda "Başlıklar" seçiliyken başlık bir kez ve "başlık" olarak okunmalı.
 
 **Faz 4'te bulunan Android hataları ve açıkları (düzeltilmedi):**
 
@@ -269,11 +269,12 @@ Bekliyor:
 | `0e46140` (Faz 3) | 36 dk 52 sn | Yeşil; yavaş makine, derleme 8 dk 17 sn |
 | `41921f8` (Faz 4) | bildirilmedi | Kırmızı: iPhone 182 geçti, 4 kırık (test4, 5, 10, 11; hepsi başlıkta `isHittable`); iPad 3/3 |
 | `5c84343` (Faz 4) | 21 dk 41 sn | Kırmızı: iPhone 182 geçti, 4 kırık (test4, 5, 10, 11); iPad 3/3. (1) Başlık denetimi soldaki yazı yerine 1×1 yer tutucuyu buldu; `41921f8`in nedeni de büyük olasılıkla buydu. (2) test11: dolu slug alanına dokununca metnin tamamı seçildi, "2" ekleneceğine üstüne yazıldı ve şube "@2" oldu |
+| `bae8c5c` (Faz 4) | 34 dk 5 sn | Kırmızı: iPhone 188 geçti, 1 kırık (test14); iPad 3/3. "Göster"e basınca API anahtarı erişilebilirlik ağacında göründü: test doğru, uygulama hatalıydı. Özellik kaldırıldı |
 
-- `0e46140`dan sonra bu ay için yaklaşık 121 dk kalmıştı **[Tahmin]**; `5c84343` düşülünce yaklaşık 99 dk. `41921f8`in süresi bildirilmediği için bundan düşülmedi.
+- `0e46140`dan sonra bu ay için yaklaşık 121 dk kalmıştı **[Tahmin]**; `5c84343` ve `bae8c5c` düşülünce yaklaşık 65 dk. `41921f8`in süresi bildirilmediği için bundan düşülmedi.
 - `0e46140` için verilen 25 dk 30 sn – 27 dk tahmini tutmadı: makine yavaştı (derleme 8 dk 17 sn). Süre tahminleri iki kez üst üste düşük çıktı.
 - Kısaltmalar: zaten ekranda olan öğe beklenmiyor; testler hazır `.xctestrun` ile koşuyor (dosya yoksa ya da birden çoksa `ci/test.sh` hatayla durur); konusu giriş olmayan demo testleri oturumu açık başlıyor (yalnız DEBUG derlemesi ve `-demoVeri` ile); admin akışı iPad'de yalnız ana ekranı görüntülüyor.
-- Sonraki koşu **[Tahmin]** normal makinede 24–28 dk, yavaş makinede 35–42 dk: başlık hatalarının boşa beklediği süre kalkar, test11'in hiç koşmamış adımları üç yeni testte (test12–14) eklenir. Üst sınır (`max_build_duration`) 60 dk.
+- Sonraki koşu **[Tahmin]** 34–37 dk: son koşuya test14'ün kalan adımları eklenir. Üst sınır (`max_build_duration`) 60 dk.
 
 ### GitHub Actions (Faz 1–2 geçmişi)
 

@@ -106,10 +106,6 @@ final class AdminModel: ObservableObject {
         await bildir(s.id, .konumKontrolu(s, acik, yapan: profil), acik ? "Konum kontrolü açıldı" : "Konum kontrolü kapatıldı", "Konum doğrulama ayarı güncellenemedi.")
     }
 
-    func anahtarYenile(_ s: SubeKaydi) async {
-        await bildir(s.id, .anahtarYenile(s, yapan: profil), "API anahtarı yenilendi.", "API anahtarı yenilenemedi.")
-    }
-
     func subeSil(_ s: SubeKaydi, yazilanAd: String) async -> String? {
         guard SubeFormu.ayniAd(yazilanAd, s.ad) else { return "Yazdığınız ad şube adıyla aynı değil." }
         return await yap(s.id, .subeSil(s, kullanici: kullanicilar(s.id).count, yapan: profil), "\(s.ad) şubesi silindi.", "Silme başarısız.")

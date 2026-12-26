@@ -1,7 +1,7 @@
 import Foundation
 
 /// Bir admin işleminin bütün yazmaları. Denetim kaydıyla birlikte TEK toplu yazmada gider: kayıtsız değişiklik ya da değişikliksiz kayıt olmaz.
-/// API anahtarı yalnız `alanlar` içinde `GizliAnahtar` olarak taşınır; denetim metnine hiç girmez.
+/// Yeni şubenin API anahtarı yalnız `alanlar` içinde `GizliAnahtar` olarak taşınır; denetim metnine hiç girmez.
 struct YonetimYazimi {
     enum Islem {
         case ekle(String, [String: Any])
@@ -50,10 +50,6 @@ extension YonetimYazimi {
 
     static func konumKontrolu(_ s: SubeKaydi, _ acik: Bool, yapan: Profil) -> YonetimYazimi {
         .init(yapan, s, "GPS Kısıtı Güncellendi", acik ? "GPS kısıtı açıldı" : "GPS kısıtı kapatıldı", ["locationCheckEnabled": acik])
-    }
-
-    static func anahtarYenile(_ s: SubeKaydi, yapan: Profil) -> YonetimYazimi {
-        .init(yapan, s, "API Anahtarı Yenilendi", "API anahtarı yönetici tarafından yenilendi.", ["apiKey": GizliAnahtar.uret()])
     }
 
     /// Yalnız şube belgesi: kullanıcılar, çağrılar, vardiyalar ve duyurular kalır.

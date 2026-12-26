@@ -20,18 +20,22 @@ final class YonetimTests: XCTestCase {
 
     // MARK: Anahtar
 
-    func testAnahtarHicbirYazdirmaBicimindeGorunmez() {
-        let s = SubeKaydi(id: "s1", bilgi: Sube(ad: "Merkez"), anahtar: GizliAnahtar(deger: "COK-GIZLI"))
+    func testUretilenAnahtarHicbirYazdirmaBicimindeGorunmez() throws {
+        let y = YonetimYazimi.subeEkle(ad: "Yeni", slug: "yeni", yapan: admin)
+        let anahtar = try XCTUnwrap(alanlar(y)?.alanlar["apiKey"] as? GizliAnahtar)
+        XCTAssertEqual(anahtar.deger.count, 32)
+        var dokum = ""
+        dump(y, to: &dokum)
+        for m in ["\(y)", String(reflecting: y), dokum, "\(anahtar)", String(describing: Optional(anahtar)), y.baslik, y.ayrinti] {
+            XCTAssertFalse(m.contains(anahtar.deger))
+        }
+    }
+
+    func testBelgedekiAnahtarOkunmaz() {
+        let s = SubeKaydi(id: "s1", veri: ["ad": "Merkez", "apiKey": "COK-GIZLI"])
         var dokum = ""
         dump(s, to: &dokum)
-        let y = YonetimYazimi.anahtarYenile(s, yapan: admin)
-        for m in ["\(s)", String(reflecting: s), dokum, "\(s.anahtar)", String(describing: Optional(s.anahtar)), s.kartAltYazisi(personel: 1), s.konumEtiketi] {
-            XCTAssertFalse(m.contains("COK-GIZLI"), m)
-        }
-        let yeni = (alanlar(y)?.alanlar["apiKey"] as? GizliAnahtar)?.deger ?? ""
-        XCTAssertEqual(yeni.count, 32)
-        XCTAssertFalse("\(y)".contains(yeni))
-        XCTAssertEqual([y.baslik, y.ayrinti], ["API Anahtarı Yenilendi", "API anahtarı yönetici tarafından yenilendi."])
+        XCTAssertFalse(dokum.contains("COK-GIZLI"))
     }
 
     func testAnahtarUretimi() {
@@ -45,7 +49,7 @@ final class YonetimTests: XCTestCase {
 
     func testBelgedenSube() {
         let s = SubeKaydi(id: "s1", veri: ["ad": "Merkez", "slug": "merkez", "apiKey": "k", "lat": 41.0, "lng": 29.0, "address": "Moda Cd.", "createdAt": t0])
-        XCTAssertEqual([s.bilgi.ad, s.slug, s.anahtar.deger, s.bilgi.adres], ["Merkez", "merkez", "k", "Moda Cd."])
+        XCTAssertEqual([s.bilgi.ad, s.slug, s.bilgi.adres], ["Merkez", "merkez", "Moda Cd."])
         XCTAssertTrue(s.aktif, "alan yoksa aktif")
         XCTAssertFalse(s.konumEksik)
         let yeni = SubeKaydi(id: "s2", veri: ["ad": "Yeni", "locationCheckEnabled": true, "aktif": false])

@@ -1,10 +1,9 @@
 import Foundation
 
-/// Şubenin API anahtarı. Yazdırılınca, günlüğe düşünce ya da yansıtılınca değeri görünmez; değere yalnız `deger` ile ulaşılır.
+/// Yeni şubeye yazılan API anahtarı (Android gösteriyor; iOS okumaz). Yazdırılınca, günlüğe düşünce ya da yansıtılınca değeri görünmez.
 struct GizliAnahtar: Equatable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     let deger: String
 
-    var bos: Bool { deger.isEmpty }
     var description: String { "GizliAnahtar(gizli)" }
     var debugDescription: String { description }
     var customMirror: Mirror { Mirror(self, children: []) }
@@ -21,14 +20,13 @@ struct GizliAnahtar: Equatable, CustomStringConvertible, CustomDebugStringConver
     }
 }
 
-/// Admin'in gördüğü şube. Anahtar yalnız burada okunur; personel ve müdür ekranlarının `Sube`'sinde yoktur.
+/// Admin'in gördüğü şube. Belgedeki `apiKey` bilerek okunmaz.
 struct SubeKaydi: Identifiable, Equatable {
     var id: String
     var bilgi = Sube()
     var slug = ""
     var aktif = true
     var olusturma: Date?
-    var anahtar = GizliAnahtar(deger: "")
 
     var ad: String { bilgi.ad.isEmpty ? "Adsız şube" : bilgi.ad }
     /// Kontrol açık ama koordinat yok: vardiyalar doğrulanmadan açılır (yeni şubenin ilk hali).
@@ -49,7 +47,7 @@ struct SubeKaydi: Identifiable, Equatable {
 extension SubeKaydi {
     init(id: String, veri: [String: Any]) {
         self.init(id: id, bilgi: Sube(veri: veri), slug: BelgeOku.metin(veri["slug"]), aktif: BelgeOku.mantiksal(veri["aktif"]) ?? true,
-                  olusturma: BelgeOku.zaman(veri, "createdAt"), anahtar: GizliAnahtar(deger: BelgeOku.metin(veri["apiKey"])))
+                  olusturma: BelgeOku.zaman(veri, "createdAt"))
     }
 }
 
