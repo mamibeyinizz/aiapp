@@ -28,4 +28,26 @@ final class KaynakTests: XCTestCase {
         let amaclar = b["NSLocationTemporaryUsageDescriptionDictionary"] as? [String: String]
         for a in KonumAmaci.allCases { XCTAssertNotNil(amaclar?[a.rawValue], a.rawValue) }
     }
+
+    /// Release paketine deneme ayarı girmesin: korumalardan biri kaldırılırsa burada görülür (asıl denetim: denetim/magaza.sh).
+    func testMagazaKorumalariYerinde() throws {
+        let proje = try DepoDosyasi.metin("ios/project.yml")
+        for satir in ["INFOPLIST_FILE: Info-Magaza.plist", "EXCLUDED_SOURCE_FILE_NAMES: GoogleService-Info-Sahte.plist",
+                      "denetim/magaza.sh", "-remove NSAppTransportSecurity"] {
+            XCTAssertTrue(proje.contains(satir), satir)
+        }
+        let b = Bundle.main.infoDictionary
+        for (ayar, anahtar) in [("MARKETING_VERSION", "CFBundleShortVersionString"), ("CURRENT_PROJECT_VERSION", "CFBundleVersion")] {
+            let deger = b?[anahtar] as? String ?? "yok"
+            XCTAssertTrue(proje.contains("\(ayar): \"\(deger)\""), "\(anahtar): \(deger)")
+        }
+    }
+
+    func testGizlilikBildirimiPaketteVeKonumuBeyanEder() throws {
+        let u = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let kok = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: u), format: nil) as? [String: Any])
+        let turler = (kok["NSPrivacyCollectedDataTypes"] as? [[String: Any]] ?? []).compactMap { $0["NSPrivacyCollectedDataType"] as? String }
+        XCTAssertEqual(Set(turler), Set(["Name", "UserID", "OtherUserContent", "PreciseLocation", "OtherDataTypes"].map { "NSPrivacyCollectedDataType\($0)" }))
+        XCTAssertEqual(kok["NSPrivacyTracking"] as? Bool, false)
+    }
 }
