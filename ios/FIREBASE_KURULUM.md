@@ -1,7 +1,7 @@
 # Firebase iOS yapılandırması (Mac gerekmez)
 
-Bugün uygulama `App/Kaynaklar/GoogleService-Info-Sahte.plist` ile derlenir: canlı sisteme bağlanamaz, girişte bunu söyler.
-Gerçek dosya eklenince kod değişmeden canlı projeye bağlanır.
+Bugün uygulama `App/Kaynaklar/GoogleService-Info-Sahte.plist` ile derlenir: canlı sisteme bağlanamaz, girişte bunu söyler. Bu yalnız **Debug** derlemesinde böyledir.
+**Release (mağaza) derlemesi gerçek dosya olmadan durur** (`denetim/magaza.sh`): sahte dosya, yerel ağ izni ve demo modu o pakete girmez.
 
 **Bundle ID onaylandı:** `com.qrmenuofficial.qrservis`. Kaydedildikten sonra değiştirilemez.
 
@@ -14,9 +14,10 @@ Gerçek dosya eklenince kod değişmeden canlı projeye bağlanır.
 
 Dosya adı tam olarak `GoogleService-Info.plist` olmalı; ikinci kez indirdiyseniz `(1)` ekini silin.
 
-## 2. Dosyayı depoya ekle
-1. GitHub'da bu dalı açın → `ios/App/Kaynaklar` klasörü → **Add file** → **Upload files**.
-2. Dosyayı bırakın → **Commit changes**. CI kendiliğinden çalışır.
+## 2. Dosyayı saklayın, depoya yüklemeyin
+1. Dosyayı bilgisayarınızda ya da parola yöneticinizde saklayın. `ios/.gitignore` adını tanır, depoya girmez; sohbete de yapıştırmayın.
+2. Apple hesabı açılınca Codemagic'te şifreli ortam değişkeni yapılacak: içerik base64, adı `GOOGLE_SERVICE_INFO_PLIST`, **Secure** işaretli.
+3. Mağaza iş akışı dosyayı `xcodegen generate`'ten **önce** `ios/App/Kaynaklar/GoogleService-Info.plist` yoluna yazacak. Bu adım henüz yok (`codemagic.yaml` Faz 5'in Apple kısmında değişecek).
 
 `GoogleService-Info-Sahte.plist` yerinde kalsın: testler her zaman onu kullanır, canlı veriye dokunmaz.
 

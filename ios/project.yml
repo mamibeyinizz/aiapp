@@ -6,6 +6,8 @@ options:
     iOS: "16.0"
   createIntermediateGroups: true
   developmentLanguage: tr
+  # Release'in bilgi listesi (Info-Magaza.plist): aynısı, yerel ağ izni olmadan. Üretilemezse Debug etkilenmez, Release denetimde durur.
+  postGenCommand: cp App/Info.plist Info-Magaza.plist && plutil -remove NSAppTransportSecurity Info-Magaza.plist || echo "UYARI Info-Magaza.plist üretilemedi"
 
 packages:
   Firebase:
@@ -15,7 +17,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0" # iOS'un kendi sürümü; Android versionName/versionCode ile ilgisi yok
+    MARKETING_VERSION: "1.0.0" # iOS'un kendi sürümü; Android versionName/versionCode ile ilgisi yok
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     # Sertifikasız simülatör imzası: anahtar zinciri (Firebase Auth) tamamen imzasız uygulamada çalışmaz.
@@ -38,6 +40,15 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.qrmenuofficial.qrservis
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         OTHER_LDFLAGS: "$(inherited) -ObjC"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+      configs:
+        Release:
+          INFOPLIST_FILE: Info-Magaza.plist
+          EXCLUDED_SOURCE_FILE_NAMES: GoogleService-Info-Sahte.plist
+    preBuildScripts:
+      - name: Magaza denetimi
+        script: bash "$SRCROOT/denetim/magaza.sh"
+        basedOnDependencyAnalysis: false
     info:
       path: App/Info.plist
       properties:
@@ -62,7 +73,7 @@ targets:
         NSLocationTemporaryUsageDescriptionDictionary:
           Vardiya: "Yaklaşık konum şubede olduğunuzu doğrulamaya yetmez. Tam konum yalnız vardiya başlatılırken bir kez kullanılır."
           SubeKonumu: "Yaklaşık konum şubenin yerini belirlemeye yetmez. Tam konum bir kez okunur; siz kaydederseniz şubenin konumu olur."
-        # Yalnız yerel ağ adreslerine düz HTTP: Firebase emülatör testleri. İnternet trafiği HTTPS kalır.
+        # Yalnız Debug: yerel ağ adreslerine düz HTTP (Firebase emülatör testleri). Release'te bu anahtar yok (postGenCommand).
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
 

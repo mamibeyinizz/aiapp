@@ -9,5 +9,8 @@ xcuserdata/
 *.p12
 *.mobileprovision
 App/Info.plist
+Info-Magaza.plist
+# Gerçek Firebase dosyası depoya girmez (FIREBASE_KURULUM.md)
+GoogleService-Info.plist
 sonuc/
 goruntuler/
