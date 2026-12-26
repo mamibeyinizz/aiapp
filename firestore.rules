@@ -210,7 +210,8 @@ service cloud.firestore {
 
       allow delete: if isAdmin() || (isManager() &&
         resource.data.get('rol', '') in managedRoles() &&
-        resource.data.branchId == myBranch());
+        resource.data.branchId == myBranch()) ||
+        (signedIn() && request.auth.uid == userId && resource.data.get('rol', '') != 'admin');
     }
 
     // ───────── branches ─────────
